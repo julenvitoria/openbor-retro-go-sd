@@ -60,12 +60,20 @@
 #define     GAME_SPEED          200
 #define		THINK_SPEED			2
 #define		COUNTER_SPEED		(GAME_SPEED*2)
+#ifdef GNW /* GNW: BOR rarely has 30 on screen; 48 x 2.6 KB (docs/console-fit.md) */
+#define		MAX_ENTS		48
+#else
 #define		MAX_ENTS			150
+#endif
 #define		MAX_PANELS			52
 #define		MAX_WEAPONS			10
 #define		MAX_COLOUR_MAPS		30
 #define		MAX_NAME_LEN		40
+#ifdef GNW /* GNW: BOR's largest level has 166 (docs/console-fit.md) */
+#define		LEVEL_MAX_SPAWNS		200
+#else
 #define		LEVEL_MAX_SPAWNS	600
+#endif
 #define		LEVEL_MAX_PANELS	100
 #define		LEVEL_MAX_HOLES		40
 #define		LEVEL_MAX_WALLS		40
@@ -73,7 +81,11 @@
 #define     LEVEL_MAX_FGLAYERS  10
 #define     LEVEL_MAX_TEXTOBJS  50
 #define     LEVEL_MAX_FILESTREAMS 50
+#ifdef GNW /* GNW: BOR's levels use none (docs/console-fit.md) */
+#define		LEVEL_MAX_PALETTES		4
+#else
 #define     LEVEL_MAX_PALETTES  40	// altered palettes
+#endif
 #define		MAX_LEVELS			100
 #define		MAX_DIFFICULTIES	10
 #define		MAX_SPECIALS		8	// Added for customizable freespecials

@@ -12,7 +12,11 @@
 #include "Interpreter.h"
 #include "pp_parser.h"
 
+#ifdef GNW /* GNW: 2048 is 106 KB; a mod that needs more sets maxglobalvars in data/script.txt */
+#define MAX_GLOBAL_VAR 64
+#else
 #define MAX_GLOBAL_VAR 2048
+#endif
 #define MAX_KEY_LEN    24
 
 typedef struct {

@@ -50,6 +50,9 @@ CORE_C_INCLUDES := -Icompat -I../include -I../common -I$(TL) -I$(OB) -I$(OB)/sou
 # retro_emulator_file_t (ACTIVE_FILE), as in the TIC-80 core. The heap is
 # ours (ob_heap.c). The engine: no SDL, no PNG writer, no Vorbis for now
 # (BOR's music is its own ADPCM; libpng/Tremor are phase 2).
+# -fsigned-char: the engine was written for x86, where char is signed; on
+# ARM it is not, and a -1 kept in a char (spawnplayer_count, ...) turns 255:
+# the player never spawned.
 CORE_C_DEFS := \
 -DCOVERFLOW=1 \
 -DCHEAT_CODES=1 \
@@ -58,6 +61,7 @@ CORE_C_DEFS := \
 -DGNW -DGNW_CONSOLE -DGNW_NO_PNG -DGNW_NO_VORBIS \
 -Dstricmp=strcasecmp -Dstrnicmp=strncasecmp \
 -std=gnu99 -fcommon -fpermissive -Wno-all \
+-fsigned-char \
 $(EXTRA_DEFS)
 
 OPT ?= -Os

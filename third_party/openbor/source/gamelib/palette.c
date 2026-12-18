@@ -115,6 +115,20 @@ int palette_find(unsigned char *pal, int r, int g, int b) {
 
 
 
+#ifdef GNW /* GNW */
+/* The old buffer of the table about to be rebuilt (openbor.c,
+   create_blending_tables): built in place, so a level change does not free
+   64 KB and ask for it again. */
+unsigned char *palette_lut_reuse;
+static unsigned char *palette_lut_alloc(void) {
+	unsigned char *p = palette_lut_reuse;
+	palette_lut_reuse = NULL;
+	return p ? p : (unsigned char *) malloc(256 * 256);
+}
+#else
+#define palette_lut_alloc() ((unsigned char *) malloc(256 * 256))
+#endif
+
 // Create a lookup table used for shadows (multiply in photoshop)
 unsigned char *palette_table_multiply(unsigned char *pal) {
 	int fg, bg;
@@ -124,7 +138,7 @@ unsigned char *palette_table_multiply(unsigned char *pal) {
 	if(pal == NULL)
 		return NULL;
 
-	lut = (unsigned char *) malloc(256 * 256);
+	lut = palette_lut_alloc();
 	if(lut == NULL)
 		return NULL;
 
@@ -154,7 +168,7 @@ unsigned char *palette_table_screen(unsigned char *pal) {
 	if(pal == NULL)
 		return NULL;
 
-	lut = (unsigned char *) malloc(256 * 256);
+	lut = palette_lut_alloc();
 	if(lut == NULL)
 		return NULL;
 
@@ -184,7 +198,7 @@ unsigned char *palette_table_overlay(unsigned char *pal) {
 	if(pal == NULL)
 		return NULL;
 
-	lut = (unsigned char *) malloc(256 * 256);
+	lut = palette_lut_alloc();
 	if(lut == NULL)
 		return NULL;
 
@@ -211,7 +225,7 @@ unsigned char *palette_table_hardlight(unsigned char *pal) {
 	if(pal == NULL)
 		return NULL;
 
-	lut = (unsigned char *) malloc(256 * 256);
+	lut = palette_lut_alloc();
 	if(lut == NULL)
 		return NULL;
 
@@ -242,7 +256,7 @@ unsigned char *palette_table_dodge(unsigned char *pal) {
 	if(pal == NULL)
 		return NULL;
 
-	lut = (unsigned char *) malloc(256 * 256);
+	lut = palette_lut_alloc();
 	if(lut == NULL)
 		return NULL;
 
@@ -287,7 +301,7 @@ unsigned char *palette_table_half(unsigned char *pal) {
 	if(pal == NULL)
 		return NULL;
 
-	lut = (unsigned char *) malloc(256 * 256);
+	lut = palette_lut_alloc();
 	if(lut == NULL)
 		return NULL;
 

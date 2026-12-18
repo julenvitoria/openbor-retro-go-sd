@@ -1891,6 +1891,27 @@ int create_blending_tables(unsigned char *palette, unsigned char *tables[], int 
 	if(!palette || !tables)
 		return 0;
 
+#ifdef GNW /* GNW: rebuild each table in its old buffer (palette.c) */
+	{
+		extern unsigned char *palette_lut_reuse;
+		unsigned char *old[MAX_BLENDINGS];
+		memcpy(old, tables, sizeof(old));
+		memset(tables, 0, MAX_BLENDINGS * sizeof(unsigned char *));
+		for(i = 0; i < MAX_BLENDINGS; i++) {
+			if(!usemap || usemap[i]) {
+				palette_lut_reuse = old[i];
+				old[i] = NULL;
+				tables[i] = (blending_table_functions[i]) (palette);
+				palette_lut_reuse = NULL;
+				if(!tables[i])
+					return 0;
+			}
+		}
+		for(i = 0; i < MAX_BLENDINGS; i++)
+			free(old[i]);
+		return 1;
+	}
+#endif
 	memset(tables, 0, MAX_BLENDINGS * sizeof(unsigned char *));
 	for(i = 0; i < MAX_BLENDINGS; i++) {
 		if(!usemap || usemap[i]) {
@@ -1945,9 +1966,13 @@ void unload_background() {
 	int i;
 	if(background)
 		clearscreen(background);
+#ifndef GNW /* GNW: kept for create_blending_tables to rebuild in place */
 	for(i = 0; i < MAX_BLENDINGS; i++) {
 		freeAndNull((void**) &blendings[i]);
 	}
+#else
+	(void) i;
+#endif
 }
 
 
@@ -2221,12 +2246,43 @@ void freepanels() {
 	panel_height = 0;
 }
 
+#ifdef GNW /* GNW */
+/* A sprite the flash image has (panels, front panels): a RAM header with the
+   centre loadsprite2 would give it (-clipl, -clipt) and the pixels in flash.
+   width/height: the bitmap's size before clipping, as loadbitmap had it.
+   NULL: not in the image. Freed like any sprite: the header is the block. */
+static s_sprite *gnw_image_sprite(const char *filename, int *width, int *height) {
+	const gnw_image_entry *ge = gnw_image_find_image(filename);
+	const uint8_t *base = gnw_image_base();
+	s_sprite *sp;
+	if(!ge || ge->pixelformat != pixelformat || !(sp = malloc(sizeof(*sp))))
+		return NULL;
+	if(width)
+		*width = ge->width + ge->clipl + ge->clipr;
+	if(height)
+		*height = ge->height + ge->clipt + ge->clipb;
+	sp->centerx = ge->width ? -ge->clipl : 0;
+	sp->centery = ge->width ? -ge->clipt : 0;
+	sp->width = ge->width;
+	sp->height = ge->height;
+	sp->pixelformat = ge->pixelformat;
+	sp->mask = NULL;
+	sp->palette = ge->pal_off ? (unsigned char *) base + ge->pal_off : NULL;
+	sp->data = (int *) (base + ge->blob_off);
+	return sp;
+}
+#endif
+
 s_sprite *loadsprite2(char *filename, int *width, int *height) {
 	size_t size;
 	s_bitmap *bitmap = NULL;
 	s_sprite *sprite = NULL;
 	int clipl, clipr, clipt, clipb;
 
+#ifdef GNW /* GNW */
+	if((sprite = gnw_image_sprite(filename, width, height)))
+		return sprite;
+#endif
 	bitmap = loadbitmap(filename, packfile, pixelformat);
 	if(!bitmap)
 		return NULL;
@@ -2309,6 +2365,12 @@ int loadfrontpanel(char *filename) {
 
 	if(frontpanels_loaded >= MAX_PANELS)
 		return 0;
+#ifdef GNW /* GNW */
+	if((frontpanels[frontpanels_loaded] = gnw_image_sprite(filename, NULL, NULL))) {
+		++frontpanels_loaded;
+		return 1;
+	}
+#endif
 	bitmap = loadbitmap(filename, packfile, pixelformat);
 	if(!bitmap)
 		return 0;
@@ -7470,8 +7532,24 @@ void free_level(s_level * lv) {
 		free(tempnode);
 		tempnode = tempnode2;
 	}
+#ifdef GNW /* GNW: the block is kept for the next level (level_block) */
+	return;
+#endif
 	freeAndNull((void**) &lv);
 }
+
+#ifdef GNW /* GNW */
+/* s_level is one 88 KB block: taken by the first level and kept for the
+   next ones, which then need not find 88 KB in one piece again. */
+static s_level *level_block(void) {
+	static s_level *block;
+	if(!block)
+		block = malloc(sizeof(s_level));
+	if(block)
+		memset(block, 0, sizeof(s_level));
+	return block;
+}
+#endif
 
 
 void unload_level() {
@@ -7670,7 +7748,11 @@ void load_level(char *filename) {
 
 	memset(&next, 0, sizeof(s_spawn_entry));
 
+#ifdef GNW /* GNW */
+	level = level_block();
+#else
 	level = calloc(1, sizeof(s_level));
+#endif
 	if(!level) {
 		eoom:
 		errormessage = (char*) E_OUT_OF_MEMORY;
@@ -17738,8 +17820,18 @@ void spawnplayer(int index) {
 	currentspawnplayer = index;
 	player[index].ent = smartspawn(&p);
 
-	if(player[index].ent == NULL)
-		shutdown(1, "Fatal: unable to spawn player from '%s'", &p.name);
+	if(player[index].ent == NULL) {
+#ifdef GNW /* GNW: which entities hold the slots */
+		int k, used = 0;
+		for(k = 0; k < MAX_ENTS; k++)
+			if(ent_list[k]->exists) {
+				used++;
+				printf("ent %d: %s\n", k, ent_list[k]->model ? ent_list[k]->model->name : "?");
+			}
+		printf("%d of %d entities in use\n", used, MAX_ENTS);
+#endif
+		shutdown(1, "Fatal: unable to spawn player from '%s'", p.name);
+	}
 
 	player[index].ent->playerindex = index;
 	if(nomaxrushreset[4] >= 1)
@@ -18895,6 +18987,12 @@ void borShutdown(const char *caller, int status, char *msg, ...) {
 	}
 
 	PLOG("%s", buf);
+#ifdef GNW_CONSOLE /* GNW: an error is shown on the screen, not a silent exit */
+	if(status) {
+		void gnw_shutdown_error(const char *caller, const char *msg);
+		gnw_shutdown_error(caller, buf);
+	}
+#endif
 
 	savesettings();
 

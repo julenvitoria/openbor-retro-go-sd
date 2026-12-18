@@ -9,7 +9,10 @@
  *
  * Only PIXEL_8 sprites (what an 8-bit mod loads); anything else is left to
  * the engine, which decodes into RAM when a name is not in the image.
- * Every file of the pack goes in the image's pack directory (-x included).
+ * Every file of the pack goes in the image's pack directory (-x included);
+ * .wav and .txt files are also kept whole in the image: the engine plays
+ * the sounds from there instead of loading them into RAM, and reads the
+ * text (models, levels) from there instead of the SD card.
  */
 #include <stdio.h>
 #include <stdlib.h>
@@ -22,6 +25,8 @@
 #include "sprite.h"
 #include "packfile.h"
 #include "gnw_image.h"
+#include "screen.h"
+#include "data.h"
 
 typedef struct {
 	char *name;
@@ -42,8 +47,17 @@ static int cmp_item(const void *a, const void *b) {
 typedef struct {
 	char *name;
 	uint32_t order;         /* position in the pack: the first duplicate wins */
+	int whole;              /* keep its bytes in the image */
 	gnw_pack_entry e;
 } dirent_t;
+
+/* kept whole in the image: sounds (soundmix.c plays them from there) and
+   text (packfile.c reads it from there: models and levels load without the
+   SD card's seeks) */
+static int keep_whole(const char *n) {
+	size_t l = strlen(n);
+	return l > 4 && (!strcasecmp(n + l - 4, ".wav") || !strcasecmp(n + l - 4, ".txt"));
+}
 
 static int cmp_dir(const void *a, const void *b) {
 	const dirent_t *x = a, *y = b;
@@ -74,6 +88,8 @@ int main(int argc, char **argv) {
 	uint64_t blob_total = 0;
 	dirent_t *dirs = NULL;
 	int ndirs = 0, dcap = 0;
+	uint64_t whole_total = 0;
+	int nfonts = 0;
 
 	if(argc < 3) {
 		fprintf(stderr, "usage: %s <pack> <out.gnw> [-x prefix]...\n", argv[0]);
@@ -130,6 +146,8 @@ int main(int argc, char **argv) {
 		dirs[ndirs].e.hash = gnw_image_hash(name);
 		dirs[ndirs].e.start = rd32(pak + p + 4);
 		dirs[ndirs].e.size = rd32(pak + p + 8);
+		dirs[ndirs].e.data_off = 0;
+		dirs[ndirs].whole = keep_whole(name);
 		ndirs++;
 		p += len;
 		for(k = 0; name[k]; k++)
@@ -190,6 +208,64 @@ int main(int argc, char **argv) {
 		freebitmap(bmp);
 	}
 
+	/* fonts: the glyphs font_load() cuts from each sheet, cut and encoded
+	   as it does, named "<sheet>#<n>"; the clip in clipl/clipt, the cell
+	   size in clipr/clipb (font.c: font_load_image) */
+	for(i = 0; i < font_init_itemcount; i++) {
+		const char *fp = font_init[i].path;
+		s_screen *screen = NULL;
+		s_bitmap *bitmap;
+		int tw, th, x, y, idx = 0, k, skip = 0;
+		for(k = 0; k < nexcl; k++)
+			if(!strncmp(fp, excl[k], strlen(excl[k])))
+				skip = 1;
+		if(skip || testpackfile((char *) fp, packfile) < 0 || !loadscreen((char *) fp, packfile, NULL, PIXEL_8, &screen))
+			continue;
+		tw = screen->width / 16;
+		th = screen->height / 16;
+		bitmap = allocbitmap(tw, th, PIXEL_8);
+		for(y = 0; y < 16; y++)
+			for(x = 0; x < 16; x++) {
+				char gname[160];
+				int cx = 0, cy = 0;
+				unsigned size;
+				s_sprite *spr;
+				item_t *it;
+				getbitmap(x * tw, y * th, tw, th, bitmap, screen);
+				clipbitmap(bitmap, &cx, NULL, &cy, NULL);
+				size = fakey_encodesprite(bitmap);
+				spr = calloc(1, size + 16);
+				encodesprite(-cx, -cy, bitmap, spr);
+				if(nitems == cap) {
+					cap = cap ? cap * 2 : 256;
+					items = realloc(items, cap * sizeof(*items));
+				}
+				it = &items[nitems++];
+				memset(it, 0, sizeof(*it));
+				snprintf(gname, sizeof(gname), "%s#%d", fp, idx++);
+				it->name = strdup(gname);
+				it->hash = gnw_image_hash(gname);
+				it->e.hash = it->hash;
+				it->e.clipl = cx;
+				it->e.clipt = cy;
+				it->e.clipr = tw;
+				it->e.clipb = th;
+				it->e.width = spr->width;
+				it->e.height = spr->height;
+				it->e.pixelformat = PIXEL_8;
+				if(spr->width && spr->height) {
+					it->e.blob_size = size - ANYNUMBER - sizeof(s_sprite);
+					it->blob = malloc(it->e.blob_size);
+					memcpy(it->blob, spr->data, it->e.blob_size);
+				}
+				blob_total += it->e.blob_size;
+				free(spr);
+			}
+		freebitmap(bitmap);
+		freescreen(&screen);
+		nfonts++;
+	}
+
 	qsort(items, nitems, sizeof(*items), cmp_item);
 	qsort(dirs, ndirs, sizeof(*dirs), cmp_dir);
 	{                       /* drop later duplicates */
@@ -212,6 +288,13 @@ int main(int argc, char **argv) {
 			dirs[i].e.name_off = off;
 			off += strlen(dirs[i].name) + 1;
 		}
+		for(i = 0; i < ndirs; i++)
+			if(dirs[i].whole) {
+				off = (off + 3) & ~3u;
+				dirs[i].e.data_off = off;
+				off += dirs[i].e.size;
+				whole_total += dirs[i].e.size;
+			}
 		for(i = 0; i < nitems; i++) {
 			off = (off + 3) & ~3u;
 			items[i].e.blob_off = off;
@@ -244,6 +327,12 @@ int main(int argc, char **argv) {
 			fwrite(items[i].name, strlen(items[i].name) + 1, 1, f);
 		for(i = 0; i < ndirs; i++)
 			fwrite(dirs[i].name, strlen(dirs[i].name) + 1, 1, f);
+		for(i = 0; i < ndirs; i++)
+			if(dirs[i].whole) {
+				long pos = ftell(f);
+				fwrite(zero, 1, (dirs[i].e.data_off - pos), f);
+				fwrite(pak + dirs[i].e.start, 1, dirs[i].e.size, f);
+			}
 		for(i = 0; i < nitems; i++) {
 			long pos = ftell(f);
 			fwrite(zero, 1, (items[i].e.blob_off - pos), f);
@@ -256,8 +345,8 @@ int main(int argc, char **argv) {
 		}
 		fwrite(zero, 1, hd.file_size - ftell(f), f);
 		fclose(f);
-		printf("%d sprites, %llu bytes of sprite data, %d pack files, image %u bytes\n", nitems,
-		       (unsigned long long) blob_total, ndirs, hd.file_size);
+		printf("%d fonts; %d sprites, %llu bytes of sprite data, %d pack files (%llu bytes kept whole), image %u bytes\n",
+		       nfonts, nitems, (unsigned long long) blob_total, ndirs, (unsigned long long) whole_total, hd.file_size);
 	}
 	return 0;
 }

@@ -12,10 +12,11 @@
  *   gnw_image_header
  *   gnw_image_entry[count], sorted by (hash, name)
  *   gnw_pack_entry[dir_count], sorted by (hash, name)
+ *   names (see below), then blobs and whole files, each 4-byte aligned
  *   names (NUL-terminated; sprites as the engine asks for them: lower case,
  *   '/'; pack files as the pack spells them)
- *   blobs, each 4-byte aligned: line table + RLE (encodesprite's data[]),
- *   then the palette if the entry has one
+ *   a sprite's blob: line table + RLE (encodesprite's data[]), then the
+ *   palette if the entry has one; a file kept whole (sounds): its bytes
  */
 #ifndef GNW_IMAGE_H
 #define GNW_IMAGE_H
@@ -23,7 +24,7 @@
 #include <stdint.h>
 
 #define GNW_IMAGE_MAGIC   0x4E47424Fu /* "OBGN" */
-#define GNW_IMAGE_VERSION 2
+#define GNW_IMAGE_VERSION 3
 
 typedef struct {
 	uint32_t magic;
@@ -53,7 +54,8 @@ typedef struct {
 	uint32_t name_off;
 	uint32_t start;         /* where the file's bytes are in the pack */
 	uint32_t size;
-} gnw_pack_entry;           /* 16 bytes; the first of duplicate names only */
+	uint32_t data_off;      /* its bytes in the image too; 0: only in the pack */
+} gnw_pack_entry;           /* 20 bytes; the first of duplicate names only */
 
 uint32_t gnw_image_hash(const char *name);
 /* Point the lookup at a loaded image (NULL: none). Returns 0 if invalid. */
@@ -66,5 +68,9 @@ const uint8_t *gnw_image_base(void);
    sanitized name). 1: found; 0: not in the pack; -1: no image attached. */
 int gnw_image_pack_find(const char *name, uint32_t *start, uint32_t *size);
 uint32_t gnw_image_pack_size(void);
+/* A pack file kept whole in the image (sounds), by its sanitized name, or
+   NULL. And whether a pointer is into the image (not to be freed). */
+const uint8_t *gnw_image_pack_data(const char *name, uint32_t *size);
+int gnw_image_contains(const void *p);
 
 #endif

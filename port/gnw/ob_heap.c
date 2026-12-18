@@ -20,9 +20,18 @@
 
 #include "ob_heap.h"
 
-static tlsf_t heap;
+/* Two TLSF heaps. A block of BIG_MIN or more (the screens, a level, a blend
+   table: 64-90 KB each) goes in the top BIG_POOL bytes of RAM_EMU, the rest
+   below and in DTCM, AHB and ITCM; each spills into the other when full.
+   In one heap the models' thousands of small blocks cut the free space into
+   pieces, and a level asking for 88 KB found 120 KB free but no 88 KB in
+   one place. */
+#define BIG_MIN  (16 * 1024)
+#define BIG_POOL (400 * 1024)
+static tlsf_t heap, big;
+static uintptr_t big_lo, big_hi;
 static size_t heap_size, heap_used, heap_peak, heap_blocks;
-#define MAX_REGIONS 4
+#define MAX_REGIONS 5
 static int nregions;
 static pool_t pools[MAX_REGIONS];
 /* for a probe: allocations refused, the size of the last one, and what the
@@ -50,7 +59,15 @@ size_t ob_heap_largest_free(int k)
 
 int ob_heap_regions(void) { return nregions; }
 
-static void *refused(size_t n)
+static size_t pool_free(tlsf_t t)
+{
+    size_t m = 0;
+    if (t) tlsf_walk_pool(tlsf_get_pool(t), largest_free, &m);
+    return m;
+}
+
+#define refused(n) refused_by(n, (uint32_t)(uintptr_t)__builtin_return_address(0))
+static void *refused_by(size_t n, uint32_t caller)
 {
     ob_heap_fails++;
     ob_heap_fail_size = (uint32_t)n;
@@ -61,8 +78,10 @@ static void *refused(size_t n)
     }
     ob_heap_fail_largest = (uint32_t)m;
     ob_heap_fail_free = (uint32_t)(heap_size - heap_used);
-    printf("openbor: out of memory: %u bytes asked, %u free, largest %u\n",
-           (unsigned)n, (unsigned)(heap_size - heap_used), (unsigned)m);
+    printf("openbor: out of memory: %u bytes asked by %08x, %u free, largest %u"
+           " (small %u, big %u)\n", (unsigned)n, (unsigned)caller,
+           (unsigned)(heap_size - heap_used), (unsigned)m,
+           (unsigned)pool_free(heap), (unsigned)pool_free(big));
 #ifdef OB_HEAP_SITES
     /* measuring build: stop here, so the probe reads the table as it was */
     extern void wdog_refresh(void);
@@ -73,12 +92,39 @@ static void *refused(size_t n)
 
 bool ob_heap_init(void *mem, size_t size)
 {
-    heap = tlsf_create_with_pool(mem, size);
-    heap_size = heap ? size : 0;
+    size_t low = size;
+    if (size >= BIG_POOL + 128 * 1024) low = (size - BIG_POOL) & ~(size_t)7;
+    heap = tlsf_create_with_pool(mem, low);
+    heap_size = heap ? low : 0;
     heap_used = heap_peak = 0;
     nregions = heap ? 1 : 0;
     if (heap) pools[0] = tlsf_get_pool(heap);
+    big = NULL;
+    if (heap && low < size) {
+        big = tlsf_create_with_pool((uint8_t *)mem + low, size - low);
+        if (big) {
+            big_lo = (uintptr_t)mem + low;
+            big_hi = (uintptr_t)mem + size;
+            pools[nregions++] = tlsf_get_pool(big);
+            heap_size += size - low;
+        }
+    }
     return heap != NULL;
+}
+
+static tlsf_t owner(void *p)
+{
+    return big && (uintptr_t)p >= big_lo && (uintptr_t)p < big_hi ? big : heap;
+}
+
+/* a block of n bytes from the heap its size calls for, else the other */
+static void *take(size_t n)
+{
+    tlsf_t first = big && n >= BIG_MIN ? big : heap;
+    tlsf_t other = first == big ? heap : big;
+    void *p = tlsf_malloc(first, n);
+    if (!p && other) p = tlsf_malloc(other, n);
+    return p;
 }
 
 static void count(void *p, int sign)
@@ -148,7 +194,7 @@ static void *site_base(void *p)
 __attribute__((noinline)) void *malloc(size_t n)
 {
     if (!heap) return NULL;
-    void *p = tlsf_malloc(heap, (n ? n : 1) + SITE_HDR);
+    void *p = take((n ? n : 1) + SITE_HDR);
     if (!p) return refused(n);
     count(p, 1);
     return site_take(p, n, LR());
@@ -159,7 +205,7 @@ void free(void *p)
     if (!p || !heap) return;
     p = site_base(p);
     count(p, -1);
-    tlsf_free(heap, p);
+    tlsf_free(owner(p), p);
 }
 
 /* tlsf_malloc, not malloc: GCC turns malloc + memset(0) into a call to
@@ -168,7 +214,7 @@ __attribute__((noinline)) void *calloc(size_t a, size_t b)
 {
     if (!heap || (b && a > SIZE_MAX / b)) return NULL;
     size_t n = a * b;
-    void *p = tlsf_malloc(heap, (n ? n : 1) + SITE_HDR);
+    void *p = take((n ? n : 1) + SITE_HDR);
     if (!p) return refused(n);
     count(p, 1);
     p = site_take(p, n, LR());
@@ -180,7 +226,7 @@ __attribute__((noinline)) void *realloc(void *p, size_t n)
 {
     if (!heap) return NULL;
     if (!p) {
-        void *q = tlsf_malloc(heap, (n ? n : 1) + SITE_HDR);
+        void *q = take((n ? n : 1) + SITE_HDR);
         if (!q) return refused(n);
         count(q, 1);
         return site_take(q, n, LR());
@@ -188,7 +234,11 @@ __attribute__((noinline)) void *realloc(void *p, size_t n)
     if (!n) { free(p); return NULL; }
     p = site_base(p);
     size_t old = tlsf_block_size(p);
-    void *q = tlsf_realloc(heap, p, n + SITE_HDR);
+    void *q = tlsf_realloc(owner(p), p, n + SITE_HDR);
+    if (!q && (q = take(n + SITE_HDR))) {    /* in the other heap */
+        memcpy(q, p, old < n + SITE_HDR ? old : n + SITE_HDR);
+        tlsf_free(owner(p), p);
+    }
     if (!q) {                                /* the old block stays, as C says */
         (void)site_take(p, old - SITE_HDR, LR());
         return refused(n);

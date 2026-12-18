@@ -32,11 +32,26 @@ s_font fonts[MAX_FONTS];
 int font_heights[MAX_FONTS];
 int font_monowidths[MAX_FONTS];
 
+#ifdef GNW /* GNW */
+#include "gnw_image.h"
+/* a font from the flash image: one block of 256 headers, the glyphs' pixels
+   in flash */
+static s_sprite *font_block[MAX_FONTS];
+#endif
+
 void font_unload(int which) {
 	int i;
 
 	which %= MAX_FONTS;
 
+#ifdef GNW /* GNW */
+	if(font_block[which]) {
+		free(font_block[which]);
+		font_block[which] = NULL;
+		for(i = 0; i < 256; i++)
+			fonts[which].token[i] = NULL;
+	}
+#endif
 	for(i = 0; i < 256; i++) {
 		if(fonts[which].token[i] != NULL)
 			free(fonts[which].token[i]);
@@ -44,6 +59,49 @@ void font_unload(int which) {
 	}
 	fonts[which].font_loaded = 0;
 }
+
+#ifdef GNW /* GNW */
+/* The glyphs openbor_mkimage cut from the font sheet as font_load does,
+   named "<file>#<n>": the clip in clipl/clipt, the cell size in
+   clipr/clipb. 0: the font is not (all) there. */
+static int font_load_image(int which, const char *filename, int monospace) {
+	const gnw_image_entry *e[256];
+	const uint8_t *base = gnw_image_base();
+	char name[192];
+	s_sprite *hd;
+	int i, tw, th;
+	if(!base)
+		return 0;
+	for(i = 0; i < 256; i++) {
+		snprintf(name, sizeof(name), "%s#%d", filename, i);
+		if(!(e[i] = gnw_image_find(name)) || e[i]->pal_off)
+			return 0;
+	}
+	if(!(hd = malloc(256 * sizeof(*hd))))
+		return 0;
+	font_block[which] = hd;
+	tw = e[0]->clipr;
+	th = e[0]->clipb;
+	font_monowidths[which] = tw;
+	font_heights[which] = th;
+	for(i = 0; i < 256; i++) {
+		hd[i].centerx = e[i]->width ? -e[i]->clipl : 0;
+		hd[i].centery = e[i]->width ? -e[i]->clipt : 0;
+		hd[i].width = e[i]->width;
+		hd[i].height = e[i]->height;
+		hd[i].pixelformat = e[i]->pixelformat;
+		hd[i].mask = NULL;
+		hd[i].palette = NULL;
+		hd[i].data = (int *) (base + e[i]->blob_off);
+		fonts[which].token[i] = &hd[i];
+		fonts[which].token_width[i] = monospace ? tw : (hd[i].width + (tw / 10));
+		if(fonts[which].token_width[i] <= 1)
+			fonts[which].token_width[i] = tw / 3;
+	}
+	fonts[which].font_loaded = 1;
+	return 1;
+}
+#endif
 
 
 
@@ -60,6 +118,11 @@ int font_load(int which, char *filename, char *packfile, int monospace) {
 	which %= MAX_FONTS;
 
 	font_unload(which);
+
+#ifdef GNW /* GNW */
+	if(pixelformat == PIXEL_8 && font_load_image(which, filename, monospace))
+		return 1;
+#endif
 
 	if(!loadscreen(filename, packfile, NULL, pixelformat, &screen))
 		goto err;

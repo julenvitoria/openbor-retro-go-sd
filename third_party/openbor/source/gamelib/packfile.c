@@ -74,6 +74,10 @@ int printFileUsageStatistics = 0;
 //
 // Actual file handles.
 static int packhandle[MAXPACKHANDLES] = { -1, -1, -1, -1, -1, -1, -1, -1 };
+#ifdef GNW /* GNW: a file the flash image holds whole is read from there */
+#define FLASH_FD 0x7fff
+static const uint8_t *packflash[MAXPACKHANDLES];
+#endif
 
 // Own file pointers and sizes
 static unsigned int packfilepointer[MAXPACKHANDLES];
@@ -314,7 +318,15 @@ int openPackfile(const char *filename, const char *packfilename) {
 	   of reading the whole directory off the SD card on every open */
 	{
 		uint32_t start, size;
-		int found = gnw_image_pack_find(buf, &start, &size);
+		const uint8_t *data = gnw_image_pack_data(buf, &size);
+		int found;
+		if(data) {
+			packflash[h] = data;
+			packhandle[h] = FLASH_FD;
+			packfilesize[h] = size;
+			return h;
+		}
+		found = gnw_image_pack_find(buf, &start, &size);
 		if(found == 0)
 			return -1;
 		if(found == 1) {
@@ -536,6 +548,13 @@ int readPackfile(int handle, void *buf, int len) {
 		return -1;
 	if(len + packfilepointer[handle] > packfilesize[handle])
 		len = packfilesize[handle] - packfilepointer[handle];
+#ifdef GNW /* GNW */
+	if(realhandle == FLASH_FD) {
+		memcpy(buf, packflash[handle] + packfilepointer[handle], len);
+		packfilepointer[handle] += len;
+		return len;
+	}
+#endif
 	if((len = read(realhandle, buf, len)) == -1)
 		return -1;
 	packfilepointer[handle] += len;
@@ -647,6 +666,9 @@ int closePackfile(int handle) {
 		PDEBUG("packhandle -1\n");
 		return -1;
 	}
+#ifdef GNW /* GNW */
+	if(packhandle[handle] != FLASH_FD)
+#endif
 	close(packhandle[handle]);
 	packhandle[handle] = -1;
 	return 0;
@@ -706,6 +728,9 @@ int seekPackfile(int handle, int offset, int whence) {
 			return -1;
 	}
 	desiredoffs -= packfilepointer[handle];
+#ifdef GNW /* GNW */
+	if(realhandle != FLASH_FD)
+#endif
 	if((lseek(realhandle, desiredoffs, SEEK_CUR)) == -1)
 		return -1;
 	packfilepointer[handle] += desiredoffs;

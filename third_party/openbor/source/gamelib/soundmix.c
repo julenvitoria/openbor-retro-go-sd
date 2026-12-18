@@ -55,6 +55,7 @@
 
 #define stricmp strcasecmp
 
+
 #define		AUDIOCIDE_VERSION	"2.00"
 #define		MIXSHIFT		     3	// 2 should be OK
 #define		MAXVOLUME		     64	// 64 for backw. compat.
@@ -186,6 +187,53 @@ static int music_type = 0;
 #define		HEX_data	0x61746164
 #define		FMT_PCM		0x0001
 
+#ifdef GNW
+#include "gnw_image.h"
+void sanitize(char *filename);
+
+/* GNW: a WAV kept whole in the flash image is played from there: the
+   sample points into flash instead of a copy in RAM. 0: not there. */
+static int loadwave_image(const char *filename, samplestruct * buf, unsigned int maxsize) {
+	char name[256];
+	const uint8_t *w, *end, *fmt = NULL, *data = NULL;
+	uint32_t size, len = 0;
+	snprintf(name, sizeof(name), "%s", filename);
+	sanitize(name);
+	if(!(w = gnw_image_pack_data(name, &size)) || size < 12 || memcmp(w, "RIFF", 4) || memcmp(w + 8, "WAVE", 4))
+		return 0;
+	end = w + size;
+	for(w += 12; w + 8 <= end;) {
+		uint32_t n = w[4] | w[5] << 8 | w[6] << 16 | (uint32_t) w[7] << 24;
+		if(!memcmp(w, "fmt ", 4) && n >= 16)
+			fmt = w + 8;
+		else if(!memcmp(w, "data", 4)) {
+			data = w + 8;
+			len = n;
+			break;
+		}
+		if(n > (uint32_t) (end - w - 8))
+			return 0;
+		w += 8 + n;
+	}
+	/* 8-bit only: as loadwave reads them, a 16-bit one would need twice
+	   the bytes the data chunk has (left to loadwave) */
+	if(!fmt || !data || (fmt[0] | fmt[1] << 8) != 1 || (fmt[14] | fmt[15] << 8) != 8)
+		return 0;
+	if(len > (uint32_t) (end - data))
+		len = end - data;
+	if(len > maxsize)
+		len = maxsize;
+	buf->sampleptr = (void *) data;
+	buf->soundlen = len;
+	buf->bits = 8;
+	buf->frequency = fmt[4] | fmt[5] << 8 | fmt[6] << 16 | (uint32_t) fmt[7] << 24;
+	buf->channels = fmt[2] | fmt[3] << 8;
+	if(buf->channels != 1 && buf->channels != 2)
+		return 0;
+	return len;
+}
+#endif
+
 static int loadwave(char *filename, char *packname, samplestruct * buf, unsigned int maxsize) {
 	struct {
 		u32 riff;
@@ -211,6 +259,14 @@ static int loadwave(char *filename, char *packname, samplestruct * buf, unsigned
 
 	if(buf == NULL)
 		return 0;
+
+#ifdef GNW
+	{
+		int n = loadwave_image(filename, buf, maxsize);
+		if(n)
+			return n;
+	}
+#endif
 
 	if((handle = openpackfile(filename, packname)) == -1)
 		return 0;
@@ -311,6 +367,9 @@ void sound_free_sample(int which) {
 	if(which < 0 || which >= MAX_SAMPLES)
 		return;
 	if(sampledata[which].sampleptr != NULL) {
+#ifdef GNW
+		if(!gnw_image_contains(sampledata[which].sampleptr))
+#endif
 		free(sampledata[which].sampleptr);
 		sampledata[which].sampleptr = NULL;
 		memset(&sampledata[which], 0, sizeof(samplestruct));

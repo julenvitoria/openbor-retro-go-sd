@@ -367,6 +367,18 @@ static void fail(const char *what, const char *detail)
     }
 }
 
+/* openbor.c's borShutdown with an error: show it, wait for B */
+void gnw_shutdown_error(const char *caller, const char *msg)
+{
+    char line[48];
+    size_t n = 0;
+    while (msg[n] && msg[n] != '\n' && msg[n] != '\r' && n < sizeof line - 1) n++;
+    memcpy(line, msg, n);
+    line[n] = 0;
+    printf("openbor: shutdown from %s: %s\n", caller, msg);
+    fail(line, caller);
+}
+
 static void *heap_block(void *p, size_t n, size_t cap, size_t *out)
 {
     *out = 0;

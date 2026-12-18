@@ -1,15 +1,17 @@
 # Does Beats of Rage fit on the console?
 
-**Not yet.** Measured under gwemu with the console build (arm-none-eabi-gcc
-15.2, `-Os`), BOR boots, draws its first frame and then runs out of heap
-while it loads the five characters it keeps loaded from the start. That is
-before the title screen and before any level. The plan below finds about
-1.1 MB of cuts. That would bring level 1 to roughly 650–700 KB against an
-800 KB heap. The plan is not done yet, and that estimate is not measured.
+**Level 1 now runs under gwemu.** With the console build (arm-none-eabi-gcc
+15.2, `-Os`), BOR boots, plays its intro, shows the title and the character
+select, loads level 1 and plays it: Kula walks right and fights the first
+enemies. The heap peaks at **768,092 B of 819,728 B**, so about 50 KB is
+left in level 1. Not yet tested: the other levels, a whole playthrough, and
+the real console.
 
-Run of 2026-12-18, firmware `8080bb1f` (DosAT's gwemu build). The pack is
-`BOR.PAK` with names made lower case (`tools/paknorm.py`). The sprite image
-holds the characters level 1 uses (2.4 MB; how it was made is at the end).
+Runs of 2026-12-18/19 with firmware `8080bb1f` (DosAT's gwemu build). The
+pack is `BOR.PAK` with names made lower case (`tools/paknorm.py`). The flash
+image (3.9 MB) holds what level 1 uses: the five start-up characters, level
+1's enemies and items, the street backgrounds, the fonts, every WAV and
+every text file. How it was made is at the end.
 
 ## The memory there is
 
@@ -19,118 +21,118 @@ holds the characters level 1 uses (2.4 MB; how it was made is at the end).
 | DTCM | 104 KB free | heap: **102 KB** |
 | AHB SRAM | 79 KB free | heap: **67 KB** (12 K left for the firmware's flash-cache table) |
 | ITCM | 64 KB | the sprite blitter and pixel copies, 5.6 KB; the rest is heap: **58 KB** |
-| **Heap, total** | **819,728 B** | TLSF over the four regions (`ob_heap.c`) |
-| Flash (cache) | – | engine code 330 KB (`openbor.ro`); sprite image (5.9 MB for all of BOR) |
+| **Heap, total** | **819,728 B** | two TLSF heaps over the four regions (`ob_heap.c`) |
+| Flash (cache) | – | engine code 333 KB (`openbor.ro`); the image (10.6 MB for all of BOR) |
 
-The firmware reports these numbers itself at start (`openbor: heap 572 KB +
-DTCM 102 KB ...`). The heap is four separate regions, and the largest is
-572 KB. The 77 KB screen and any larger block must fit in that one.
+The heap is split in two. Blocks of 16 KB or more go in the top 400 KB of
+RAM_EMU: the screens, the level and the blend tables, 64–90 KB each.
+Everything else goes in the rest of RAM_EMU, in DTCM, AHB and ITCM. When
+one side is full, a block goes to the other. With one heap, the models'
+thousands of small blocks cut the free space into pieces. Level 1 then
+failed to get 88 KB in one block while 120 KB was free.
 
-The biggest items in `.bss` (136 KB in all) are `queue` 36,000 (the sprite
-queue), `fonts` 16,416, `sampledata` 10,240, two script code stacks of
-8,192, the sound ring 8,192, and several of 4,096.
+## Where it stands (gwemu, measured)
 
-## What happened (gwemu, measured)
+| Point | Heap in use | Note |
+|---|---:|---|
+| start-up models loaded | 486 KB | 5 characters, fonts, sounds |
+| title and menus | 521–598 KB | intro scenes play (`playgif` takes a third screen) |
+| level 1 loaded, playing | **763 KB** (peak **768 KB**) | no refusals; enemies fought |
 
-| Time | Heap in use | Engine |
-|---:|---:|---|
-| t+8 s | 330–385 KB | menu.txt, fonts, sounds loaded |
-| t+12 s | 541 KB (peak 596 KB) | first frame drawn; "Loading models" |
-| t+16 s | 691–697 KB | Flash loaded, Kula loading |
-| t+20 s | **793 KB** | out of memory: 12,288 B asked; 25 KB free, but the largest free block is 1.4 KB |
+Before tonight's cuts, the engine ran out of heap at 794 KB. That happened
+while it loaded the third of its five start-up characters, before the title.
 
-The normal build fails in `setDrawMethod` (`assert m != NULL`) while it
-loads Max, the third character. Its peak is 794,108 B.
+### Live heap by caller in level 1 (ARM, measured)
 
-### Live heap by caller when it failed (ARM, measured)
-
-These numbers are from the measuring build (`make EXTRA_DEFS=-DOB_HEAP_SITES`),
-which keeps a table of live bytes per calling function. Its own 8-byte header
-on each block makes it fail one model earlier.
+These figures come from the measuring build (`make EXTRA_DEFS=-DOB_HEAP_SITES`),
+taken while level 1 loads. Its own 8-byte header on each of 7,547 blocks
+adds about 60 KB to the total.
 
 | Live bytes | Blocks | Caller | What it is |
 |---:|---:|---|---|
-| 274,782 | 19 | `sound_alloc_sample` | sound effects, PCM in RAM |
-| 145,570 | 1,024 | `font_load` | 4 fonts × 256 glyphs, decoded to RAM sprites |
-| 106,496 | 1 | `Script_Global_Init` | script global variable table (BOR has no scripts) |
-| 76,822 | 1 | `allocscreen` | the 320×240 8-bit screen |
-| 15,223 | 1 | `load_cached_model` | the model being read (text) |
-| ~45,000 | ~2,200 | `List_*`, `strdup` | name lists, hash tables, sprite file names |
-| ~40,000 | ~700 | `addframe`, `alloc_anim`, `loadsprite`, `init_model` | 2–3 models' animations and sprite headers |
-| ~45,000 | – | the rest | |
-| **749,262** | **5,134** | | |
+| 153,644 | 2 | `allocscreen` | the 320×240 screen and the level background |
+| 88,112 | 1 | `load_level` | `s_level` (200 spawn points × 348 B) |
+| 85,440 | 48 | `alloc_ent` | the entity pool, plus ~512 B of arrays per entity |
+| 65,536 | 1 | `palette_table_multiply` | shadows' blend table (level 1 adds a second one, *screen*) |
+| 32,768 | 4 | `font_load_image` | 4 × 256 glyph headers; the pixels are in flash |
+| 22,320 | 93 | `alloc_anim` | animations of the loaded models |
+| 20,832 | 1,302 | `alloc_script` | per-entity script slots |
+| 20,016 | 556 | `addframe` | frame data |
+| 19,306 | 850 | `strdup` | names |
+| 18,432 | 1 | `prepare_sprite_map` | |
+| 16,768 | 524 | `loadsprite` | sprite headers; the pixels are in flash |
+| ~170,000 | ~3,600 | the rest | lists, hash tables, models |
+| **715,306** | **7,547** | | |
 
-## What level 1 would add (not reached)
-
-These sizes come from the ARM compiler (`sizeof` in an ARM build), not from
-a run. The background bitmaps use the PC profile's figure, which is pixel
-data and so the same size on ARM.
-
-| Item | ARM size | Note |
-|---|---:|---|
-| entity pool: `MAX_ENTS` 150 × 1,780 B | ~270 KB | allocated all at once at the first level |
-| `s_level` | 265,040 | `spawnpoints[600]` × 348 B = 208,800; `palettes[40]` × 1 K = 40,960 |
-| level backgrounds and panels (`loadsprite2`, `loadfrontpanel`) | ~290 KB | data/bgs is not in the sprite image yet |
-| blend tables | 131,072 | two 64 K palette tables |
-| the 2 other start-up models and level 1's enemies | ~60 KB | headers and lists; their pixels are in flash |
-
-Level 1 would need roughly **1.75 MB** as things are, against **0.8 MB**.
-
-## What to take out or move, and what each saves
+## What was done, and what each gave back
 
 | # | Change | Saves | How |
 |---|---|---:|---|
-| 1 | Sound effects into the flash image | **~275 KB** (measured) | `mkimage` stores each WAV's PCM. `loadwave` points `sampleptr` into flash instead of `malloc` + read. The mixer only reads it. |
-| 2 | Fonts into the flash image | **~140 KB** (measured 146) | `mkimage` encodes the glyph sprites as `font_load` cuts them. `font_load` takes them from flash like `loadsprite` does. |
-| 3 | Script globals only when a mod has scripts | **~105 KB** (measured 106) | Allocate on first use, or size the table from the mod's scripts. BOR has none. |
-| 4 | `LEVEL_MAX_SPAWNS` 600 → 200 | **139 KB** (computed) | BOR's largest level has 166 spawns (`data/extra.txt`). Better still, allocate `spawnpoints` per level for the count read. |
-| 5 | `LEVEL_MAX_PALETTES` 40 → 4 | **36 KB** (computed) | BOR's levels use none. |
-| 6 | `MAX_ENTS` 150 → 64 | **~150 KB** (computed) | BOR rarely has more than ~30 at once. Watch for the limit in `spawn` instead of silently dropping. |
-| 7 | Backgrounds and panels into the flash image | **~250 KB** (PC profile) | `mkimage` without `-x data/bgs/`: the background is drawn from a sprite or bitmap in flash. The image grows by about 1 MB. |
-| 8 | Blend tables on demand | **up to 128 KB** | BOR draws no alpha in most scenes. Build a table on its first use, or precompute it into the image (palettes are fixed per mod). |
-| 9 | Sprite names from the image | ~10–20 KB | `strdup` of the file name in `loadsprite`: point at the image's name instead. |
-| | **Total** | **~1.1–1.2 MB** | |
+| 1 | Sound effects into the flash image | **275 KB** | `mkimage` keeps each WAV whole. `loadwave` points `sampleptr` at it; the mixer only reads it. |
+| 2 | Fonts into the flash image | **113 KB** (146 → 33) | `mkimage` cuts and encodes the glyphs as `font_load` does. `font_load` builds 256 headers in one block that point into flash. |
+| 3 | `MAX_GLOBAL_VAR` 2048 → 64 | **103 KB** | BOR has no scripts. A mod that needs more sets `maxglobalvars` in `data/script.txt`. |
+| 4 | `LEVEL_MAX_SPAWNS` 600 → 200 | **139 KB** | BOR's largest level has 166 spawns. |
+| 5 | `LEVEL_MAX_PALETTES` 40 → 4 | **36 KB** | BOR's levels use none. |
+| 6 | `MAX_ENTS` 150 → 48 | **~250 KB** | About 2.5 KB each with their arrays and script slots. BOR rarely has 30 at once. |
+| 7 | Panels and front panels into the flash image | **~250 KB** (PC profile) | `loadsprite2` and `loadfrontpanel` take them from the image, like `loadsprite`. |
+| 8 | Blend tables rebuilt in place | fragmentation | The tables are no longer freed and asked for again at each level. Each is still 64 KB of RAM. |
+| 9 | `s_level` kept for the next level | fragmentation | It is one 88 KB block. |
+| 10 | Two heaps, big and small blocks apart | fragmentation | See above. |
 
-1–5 are small changes and give back 695 KB. That alone takes the start-up
-phase from 794 KB to about 100 KB plus the models. 6–8 are needed for the
-first level. After all of them, level 1 is around 650–700 KB against
-800 KB. That leaves a margin that fragmentation across the four regions
-will eat into. It has to be measured again in gwemu once the changes are
-in.
+Two more changes were needed to reach the level:
 
-## Other findings from this run
+- **Text from the flash image.** `mkimage` also keeps every `.txt` whole
+  (272 KB for BOR). `openPackfile` reads such a file with `memcpy` from
+  flash instead of from the card. Loading level 1 dropped from more than
+  15 s to a few seconds in gwemu. That will also help on the console.
+- **`-fsigned-char`.** The engine was written for x86, where `char` is
+  signed. On ARM it is not, so the -1 in `spawnplayer_count` (a `char`)
+  became 255. The player was then never spawned: "unable to spawn player".
+  The whole core is now built with signed `char`.
 
-- **Opening a file in the pack read the pack's whole directory off the
-  card, every time.** That is about 1,750 entries of 268 bytes each through
-  FatFs. The sprite image now carries the pack's directory: 1,753 entries,
-  76 KB of flash. `openPackfile` looks a file up there and seeks straight to
-  it. The 200 PC frames compared are identical with and without it.
-- **Every open seeks into a 62 MB file.** FatFs then walks the file's
-  cluster chain from its first cluster. On a card with 1 KB clusters
-  (mformat's FAT32 default at 128 MB) that is 61,000 links per open, and
-  loading crawled. With 16 KB clusters it is 3,900. A real card has 16–32 KB
-  clusters. The test card is now FAT16 with 16 KB clusters
-  (`tools/gwemu_card.py`).
-- **Caching the sprite image into flash** takes the firmware longer than a
-  60-second gwemu run for the full 5.9 MB image. A 2.4 MB image (level 1's
-  characters) caches in about 30 s. The run directory then keeps the
+The PC runner checks every change. 5,000 frames of BOR with the same input
+give the same picture with and without the image, frame for frame. The
+audio matches too.
+
+## What is left, if more room is needed
+
+| Change | Would save | Note |
+|---|---:|---|
+| Blend tables precomputed into the image | 64–128 KB per level | A table depends on the palette, and BOR has about 16 background palettes. At 2 tables each that is about 2 MB of flash. |
+| Level background bitmap in flash | 77 KB | The engine writes to that screen (`clearscreen`, `loadscreen`), so a flash copy needs care. |
+| Sprite names from the image | 10–20 KB | `strdup` of each file name in `loadsprite`. |
+
+Other levels load other enemies. A boss level with larger models may need
+more than the 50 KB that level 1 leaves free.
+
+## Other findings
+
+- **gwemu runs in real time.** When the PC is busy, the run gets further
+  in 58 s or less far. `timelines/boot-level1.tl` presses GAME every 2 s
+  until 20 s, then walks right and attacks.
+- **Engine errors are shown on the screen.** `borShutdown` with an error
+  prints the message and shows it, and waits for B. Before, the engine went
+  back to the launcher, and the warm reset wiped the log.
+- **Opening a file in the pack** read the pack's whole directory off the
+  card each time. The image now carries the directory (1,753 entries,
+  76 KB), and `openPackfile` seeks straight to the file.
+- **Cluster size.** On a card with 1 KB clusters, every open walked 61,000
+  FAT links. The test card is FAT16 with 16 KB clusters
+  (`tools/gwemu_card.py`). A real card has 16–32 KB clusters.
+- **Caching the image into flash** goes at about 60 KB/s in gwemu. A
+  3.9 MB image takes two 58-second runs. The run directory then keeps the
   flash and the card, so the next run starts with the cache in place.
-- `putchar` was calling itself: GCC turns `printf("%c", c)` into
-  `putchar(c)`. It is fixed.
 
 ## How this was measured
 
 ```
-# PC: the image for level 1 (the 5 start-up characters and level 1's)
-build/run/pc/openbor_mkimage bor.pak bor_l1.gnw -x data/scenes/ -x data/bgs/ \
-    -x data/chars/<each other character>/ ...
+# PC: the image for level 1: the start-up characters, level 1's, the street
+build/run/pc/openbor_mkimage bor.pak bor_gw2.gnw -x data/scenes/ \
+    -x data/chars/<each other character>/ -x data/bgs/<each other set>/ ...
 # the card: core, openbor.ro, the pack, its image, a CONFIG that starts it
-tools/gwemu_card.py build/run/gwemu/sd_bor.img bor.pak bor_l1.gnw
-# gwemu, DosAT's probe (58 s timeline)
-probe.py --target gwemu --retrogo --keep-temp --firmware-dir <fw with the cached extflash> \
-    --sd <card> --elf port/gnw/build/openbor_core.elf --timeline timelines/boot-title.tl \
-    --watch ob_stage,ob_frames,ob_heap_used,ob_heap_peak,ob_heap_fails,ob_heap_fail_size \
-    --bytes-save ob_heap_sites:1536:sites.bin
+tools/gwemu_card.py build/run/gwemu/sd_bor.img bor.pak bor_gw2.gnw
+# gwemu, DosAT's probe (58 s): tools/gwemu_probe.sh wraps probe.py
+TL=boot-level1 tools/gwemu_probe.sh NAME [--bytes-save ob_heap_sites:1536:sites.bin]
 ```
 
 Probe globals:
@@ -140,3 +142,6 @@ Probe globals:
 - `ob_heap_*`: kept live on every allocation.
 - `ob_io_opens`, `ob_io_reads`, `ob_io_bytes`, `ob_io_seeks`.
 - `ob_heap_sites`: the measuring build only.
+
+A refused allocation prints who asked for it, along with the largest free
+block in each heap.
