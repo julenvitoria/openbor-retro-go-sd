@@ -44,22 +44,37 @@ static struct { long frame; u32 keys; } events[MAX_EVENTS];
 static int nevents = 0;
 static u32 held_keys = 0;
 
-/* ---- timer: virtual, advanced by one 60 Hz frame per flip --------------- */
+/* ---- timer: virtual, advanced by one 60 Hz frame per flip ---------------
+ * Some engine loops (fade_out) poll the clock without flipping; a real
+ * clock would still move, so every poll after the first one since the last
+ * flip advances it by 1 ms. Deterministic, and it cannot deadlock. */
 
 static unsigned virtual_ms = 0;
+static unsigned polls_since_flip = 0;
+static unsigned lastinterval = 0;
 
-void borTimerInit(void) { virtual_ms = 0; }
+static unsigned virtual_now(void) {
+	if(polls_since_flip++)
+		virtual_ms++;
+	return virtual_ms;
+}
+
+void borTimerInit(void) { virtual_ms = 0; lastinterval = 0; }
 void borTimerExit(void) { }
 
-unsigned timer_gettick(void) { return virtual_ms; }
+unsigned timer_gettick(void) { return virtual_now(); }
 
-/* Engine asks how many 'freq' ticks passed since the last call. */
+/* Same arithmetic as sdl/timer.c, on the virtual clock (GETTIME_FREQ ms). */
 unsigned timer_getinterval(unsigned freq) {
-	static unsigned last = 0;
-	unsigned now = virtual_ms * (freq / 1000 ? freq / 1000 : 1);
-	unsigned diff = now - last;
-	last = now;
-	return diff;
+	unsigned tickspassed, ebx, blocksize, now;
+	now = virtual_now();
+	ebx = now - lastinterval;
+	blocksize = 1000 / freq;
+	ebx += 1000 % freq;
+	tickspassed = ebx / blocksize;
+	ebx -= ebx % blocksize;
+	lastinterval += ebx;
+	return tickspassed;
 }
 
 /* ---- video -------------------------------------------------------------- */
@@ -120,7 +135,9 @@ int video_copy_screen(s_screen *src) {
 	if(dump_every > 0 && frame_no % dump_every == 0)
 		dump_ppm(src);
 	frame_no++;
-	virtual_ms = (unsigned) (frame_no * 1000 / 60);
+	/* one 60 Hz frame per flip: 16/17/17 ms */
+	virtual_ms += (unsigned) (frame_no * 1000 / 60 - (frame_no - 1) * 1000 / 60);
+	polls_since_flip = 0;
 	apply_input();
 	if(frame_no >= frames_max) {
 		printf("[pc] %ld frames done\n", frame_no);
