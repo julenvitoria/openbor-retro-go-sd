@@ -1,8 +1,10 @@
 # Headless PC build of the OpenBOR engine with the port's platform layer.
 # Run from the repo root: make -f port/pc/Makefile
 OB      := third_party/openbor
-OUT     := build/run/pc/obj
-BIN     := build/run/pc/openbor_pc
+# VARIANT=name builds into obj-name / openbor_pc-name, with EXTRA_DEFS added
+# (no flags stamp: a variant gets its own objects instead)
+OUT     := build/run/pc/obj$(if $(VARIANT),-$(VARIANT))
+BIN     := build/run/pc/openbor_pc$(if $(VARIANT),-$(VARIANT))
 ENGINE  := openbor.c data.c openborscript.c \
   source/adpcmlib/adpcm.c \
   $(addprefix source/gamelib/,draw.c draw16.c draw32.c font.c anigif.c bitmap.c \
@@ -21,7 +23,7 @@ INCDIRS := port/include $(OB) $(OB)/source $(OB)/source/adpcmlib $(OB)/source/ga
   $(OB)/source/scriptlib $(OB)/source/preprocessorlib $(OB)/source/randlib \
   $(OB)/source/pnglib $(OB)/source/gfxlib
 CFLAGS  ?= -O2 -g
-CFLAGS  += -std=gnu99 -fcommon -DGNW -DLINUX $(addprefix -I,$(INCDIRS)) \
+CFLAGS  += $(EXTRA_DEFS) -std=gnu99 -fcommon -DGNW -DLINUX $(addprefix -I,$(INCDIRS)) \
   $(shell pkg-config --cflags vorbisfile libpng zlib)
 LIBS    := $(shell pkg-config --libs vorbisfile libpng zlib) -lm
 

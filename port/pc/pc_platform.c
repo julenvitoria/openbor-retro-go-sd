@@ -25,6 +25,7 @@
 #include "timer.h"
 #include "types.h"
 #include "packfile.h"
+#include "soundmix.h"
 
 char packfile[128] = { "bor.pak" };
 char savesDir[128] = { "Saves" };
@@ -57,7 +58,11 @@ static void heap_sample(void) {
 void heapprof_report(void);
 #endif
 
+static void sound_close(void);
+static void sound_frame(void);
+
 static void report(const char *why) {
+	sound_close();
 	heap_sample();
 #ifdef HEAPPROF
 	heapprof_report();
@@ -166,6 +171,7 @@ int video_copy_screen(s_screen *src) {
 	/* one 60 Hz frame per flip: 16/17/17 ms */
 	virtual_ms += (unsigned) (frame_no * 1000 / 60 - (frame_no - 1) * 1000 / 60);
 	polls_since_flip = 0;
+	sound_frame();
 	apply_input();
 	heap_sample();
 	if(frame_no >= frames_max) {
@@ -183,10 +189,76 @@ void vga_setpalette(unsigned char *palette) { memcpy(cur_palette, palette, sizeo
 void vga_set_color_correction(int gm, int br) { (void) gm; (void) br; }
 void vga_vwait(void) { }
 
-/* ---- sound: mixer runs, output discarded --------------------------------- */
+/* ---- sound: the mixer is pulled once per frame, as on the console ---------
+ * Each flip mixes that frame's share of samples (rate / 60, carried exactly)
+ * through update_sample(); OPENBOR_WAV=<file> writes them to a WAV so two
+ * builds can be compared sample for sample. */
 
-int SB_playstart(int bits, int samplerate) { (void) bits; (void) samplerate; return 1; }
-void SB_playstop(void) { }
+static int snd_bits, snd_rate, snd_on;
+static FILE *wav;
+static unsigned long wav_bytes;
+#define SND_MAX_BYTES 4096 /* GNW_MIX_MAX_VALUES * 2; a frame at 44.1 kHz 16-bit stereo is 2940 */
+static unsigned char snd_buf[SND_MAX_BYTES];
+
+static void wav_header(void) {
+	unsigned char h[44];
+	unsigned ch = 2, rate = snd_rate, bits = snd_bits, align = ch * bits / 8;
+	unsigned long riff = 36 + wav_bytes;
+	memcpy(h, "RIFF", 4);
+	h[4] = riff; h[5] = riff >> 8; h[6] = riff >> 16; h[7] = riff >> 24;
+	memcpy(h + 8, "WAVEfmt ", 8);
+	h[16] = 16; h[17] = h[18] = h[19] = 0;
+	h[20] = 1; h[21] = 0; h[22] = ch; h[23] = 0;
+	h[24] = rate; h[25] = rate >> 8; h[26] = rate >> 16; h[27] = rate >> 24;
+	rate *= align;
+	h[28] = rate; h[29] = rate >> 8; h[30] = rate >> 16; h[31] = rate >> 24;
+	h[32] = align; h[33] = 0; h[34] = bits; h[35] = 0;
+	memcpy(h + 36, "data", 4);
+	h[40] = wav_bytes; h[41] = wav_bytes >> 8; h[42] = wav_bytes >> 16; h[43] = wav_bytes >> 24;
+	fseek(wav, 0, SEEK_SET);
+	fwrite(h, 1, 44, wav);
+	fseek(wav, 0, SEEK_END);
+}
+
+static void sound_frame(void) {
+	unsigned long a, b;
+	int bytes;
+	if(!snd_on)
+		return;
+	a = (unsigned long) (frame_no - 1) * snd_rate / 60;
+	b = (unsigned long) frame_no * snd_rate / 60;
+	bytes = (int) (b - a) * 2 * (snd_bits / 8);
+	if(bytes > SND_MAX_BYTES)
+		bytes = SND_MAX_BYTES;
+	update_sample(snd_buf, bytes);
+	if(wav) {
+		fwrite(snd_buf, 1, bytes, wav);
+		wav_bytes += bytes;
+	}
+}
+
+static void sound_close(void) {
+	if(wav) {
+		wav_header();
+		fclose(wav);
+		wav = NULL;
+	}
+}
+
+int SB_playstart(int bits, int samplerate) {
+	const char *path = getenv("OPENBOR_WAV");
+	snd_bits = bits;
+	snd_rate = samplerate;
+	snd_on = 1;
+	printf("[pc] sound %d Hz %d-bit stereo\n", samplerate, bits);
+	if(path && !wav) {
+		wav = fopen(path, "wb");
+		if(wav)
+			wav_header();
+	}
+	return 1;
+}
+void SB_playstop(void) { snd_on = 0; }
 void SB_setvolume(char dev, char volume) { (void) dev; (void) volume; }
 void SB_updatevolume(int volume) { (void) volume; }
 

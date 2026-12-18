@@ -65,7 +65,15 @@
 #define		SB_BUFFER_SIZE_MASK	 0x7FFF
 #define		SB_WBUFFER_SIZE		 0x4000
 #define		SB_WBUFFER_SIZE_MASK 0x3FFF
+#ifdef GNW /* GNW */
+/* The platform pulls one frame of sound at a time through update_sample(),
+   at most GNW_MIX_MAX_VALUES 16-bit values (44.1 kHz stereo: 1470 a frame);
+   mixbuf holds one s32 per value. */
+#define		GNW_MIX_MAX_VALUES	 2048
+#define		MIXBUF_SIZE		     (GNW_MIX_MAX_VALUES * 4)
+#else
 #define		MIXBUF_SIZE		     SB_BUFFER_SIZE*8
+#endif
 #define		PREMIX_SIZE		     1024
 #define		MIX_BLOCK_SIZE		 32
 
@@ -78,7 +86,16 @@
 #define		CHANNEL_PLAYING		1
 #define		CHANNEL_LOOPING		2
 #define		MUSIC_NUM_BUFFERS	4
+#ifdef GNW /* GNW */
+/* 4 x 4096 samples: ~11 frames of 44.1 kHz stereo ahead of the mixer.
+   The PC runner's WAV is identical at 16K, 4K, 2K and 1K (BOR, 5000 frames) */
+#ifndef GNW_MUSIC_BUF_SIZE
+#define		GNW_MUSIC_BUF_SIZE	4096
+#endif
+#define		MUSIC_BUF_SIZE		GNW_MUSIC_BUF_SIZE
+#else
 #define		MUSIC_BUF_SIZE		(16*1024)	// In samples
+#endif
 #define		SOUND_MONO			1
 #define		SOUND_STEREO		2
 

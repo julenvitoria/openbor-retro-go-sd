@@ -50,3 +50,17 @@ output: `mixbuf` in soundmix.c is `SB_BUFFER_SIZE*8` (256 K here) and
 music is `MUSIC_NUM_BUFFERS` (4) × `MUSIC_BUF_SIZE` (16 K samples) × 2 B
 plus an 8 K ADPCM input buffer. Both can shrink once the console's audio
 callback size is fixed; verify by dumping the mixed PCM on the PC first.
+
+## Update: sound buffers (2026-12-18, evening)
+
+The PC runner now pulls one frame of sound per flip through
+`update_sample()`, as the console will, and `OPENBOR_WAV=<file>` writes
+it out (44.1 kHz 16-bit stereo, BOR's default). With that as the check:
+
+- `mixbuf`: 256 K -> 8 K (`GNW_MIX_MAX_VALUES` 2048; a frame is 1470).
+- music: 4 × 16 K samples -> 4 × 4 K (`GNW_MUSIC_BUF_SIZE`), 128 K + 8 K
+  -> 32 K + 2 K. The WAV of 5000 frames of BOR (`input_play3.txt`) is
+  byte-identical at 16 K, 4 K, 2 K and 1 K; 4 K keeps ~11 frames ahead
+  for frames that run late on the console.
+
+Profiler peak: 4.55 MB -> 4.19 MB.
