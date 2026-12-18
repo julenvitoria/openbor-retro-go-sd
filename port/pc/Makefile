@@ -1,0 +1,37 @@
+# Headless PC build of the OpenBOR engine with the port's platform layer.
+# Run from the repo root: make -f port/pc/Makefile
+OB      := third_party/openbor
+OUT     := build/run/pc/obj
+BIN     := build/run/pc/openbor_pc
+ENGINE  := openbor.c data.c openborscript.c \
+  source/adpcmlib/adpcm.c \
+  $(addprefix source/gamelib/,draw.c draw16.c draw32.c font.c anigif.c bitmap.c \
+    screen.c screen16.c screen32.c loadimg.c palette.c packfile.c filecache.c \
+    pixelformat.c soundmix.c spritef.c spriteq.c spritex8p16.c spritex8p32.c \
+    texture.c texture16.c texture32.c commands.c models.c movie.c menus.c filters.c) \
+  $(addprefix source/scriptlib/,StackedSymbolTable.c ScriptVariant.c SymbolTable.c \
+    Instruction.c Interpreter.c ImportCache.c ParserSet.c Parser.c Lexer.c Stack.c \
+    List.c SolidList.c) \
+  source/preprocessorlib/pp_lexer.c source/preprocessorlib/pp_parser.c \
+  source/randlib/rand32.c source/pnglib/pngdec.c source/stringptr.c source/utils.c \
+  source/stristr.c
+SRCS    := $(addprefix $(OB)/,$(ENGINE)) port/pc/pc_platform.c
+OBJS    := $(patsubst %.c,$(OUT)/%.o,$(SRCS))
+INCDIRS := port/include $(OB) $(OB)/source $(OB)/source/adpcmlib $(OB)/source/gamelib \
+  $(OB)/source/scriptlib $(OB)/source/preprocessorlib $(OB)/source/randlib \
+  $(OB)/source/pnglib $(OB)/source/gfxlib
+CFLAGS  ?= -O2 -g
+CFLAGS  += -std=gnu99 -fcommon -DGNW -DLINUX $(addprefix -I,$(INCDIRS)) \
+  $(shell pkg-config --cflags vorbisfile libpng zlib)
+LIBS    := $(shell pkg-config --libs vorbisfile libpng zlib) -lm
+
+$(BIN): $(OBJS)
+	$(CC) -o $@ $^ $(LIBS)
+
+$(OUT)/%.o: %.c
+	@mkdir -p $(dir $@)
+	$(CC) $(CFLAGS) -c $< -o $@
+
+clean:
+	rm -rf $(OUT) $(BIN)
+.PHONY: clean

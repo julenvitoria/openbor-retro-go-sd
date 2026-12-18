@@ -1,0 +1,269 @@
+/*
+ * Headless PC platform layer for the OpenBOR Game & Watch port.
+ *
+ * Replaces the engine's sdl/ directory with no SDL at all: a virtual clock
+ * (deterministic, frame-stepped), scripted input, no sound output and
+ * frame dumps to PPM. The same entry points are what the console build
+ * provides on top of the Retro-Go SDK.
+ *
+ * Usage: openbor_pc <pak-or-dir> [frames] [dump-every] [input-script]
+ *   input script: lines "<frame> <keys>" where keys is a list of letters
+ *   (u d l r a b x y s=start e=select) held from that frame on; "-" = none.
+ */
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/stat.h>
+#include "gnwport.h"
+#include "video.h"
+#include "vga.h"
+#include "control.h"
+#include "sblaster.h"
+#include "timer.h"
+#include "types.h"
+#include "packfile.h"
+
+char packfile[128] = { "bor.pak" };
+char savesDir[128] = { "Saves" };
+char logsDir[128] = { "Logs" };
+char screenShotsDir[128] = { "ScreenShots" };
+
+int opengl = 0;
+u8 pDeltaBuffer[480 * 2592];
+char *GfxBlitterNames[64] = { "None", NULL }; /* only read by the menu */
+
+/* ---- run configuration ------------------------------------------------ */
+
+static long frames_max = 600;
+static long dump_every = 0;
+static long frame_no = 0;
+static const char *dump_dir = "build/run/pc/frames";
+
+#define MAX_EVENTS 256
+static struct { long frame; u32 keys; } events[MAX_EVENTS];
+static int nevents = 0;
+static u32 held_keys = 0;
+
+/* ---- timer: virtual, advanced by one 60 Hz frame per flip --------------- */
+
+static unsigned virtual_ms = 0;
+
+void borTimerInit(void) { virtual_ms = 0; }
+void borTimerExit(void) { }
+
+unsigned timer_gettick(void) { return virtual_ms; }
+
+/* Engine asks how many 'freq' ticks passed since the last call. */
+unsigned timer_getinterval(unsigned freq) {
+	static unsigned last = 0;
+	unsigned now = virtual_ms * (freq / 1000 ? freq / 1000 : 1);
+	unsigned diff = now - last;
+	last = now;
+	return diff;
+}
+
+/* ---- video -------------------------------------------------------------- */
+
+static s_videomodes cur_mode;
+static u8 cur_palette[256 * 3];
+
+int video_set_mode(s_videomodes videomodes) {
+	cur_mode = videomodes;
+	printf("[pc] video mode %dx%d pixel=%d\n", videomodes.hRes, videomodes.vRes,
+	       videomodes.pixel);
+	return 1;
+}
+
+static void dump_ppm(s_screen *src) {
+	char name[256];
+	int x, y;
+	FILE *f;
+	mkdir(dump_dir, 0777);
+	snprintf(name, sizeof(name), "%s/f%06ld.ppm", dump_dir, frame_no);
+	f = fopen(name, "wb");
+	if(!f)
+		return;
+	fprintf(f, "P6\n%d %d\n255\n", src->width, src->height);
+	for(y = 0; y < src->height; y++) {
+		for(x = 0; x < src->width; x++) {
+			unsigned char rgb[3];
+			if(src->pixelformat == PIXEL_8 || src->pixelformat == PIXEL_x8) {
+				u8 i = ((u8 *) src->data)[y * src->width + x];
+				rgb[0] = cur_palette[i * 3];
+				rgb[1] = cur_palette[i * 3 + 1];
+				rgb[2] = cur_palette[i * 3 + 2];
+			} else if(src->pixelformat == PIXEL_16) {
+				u16 p = ((u16 *) src->data)[y * src->width + x];
+				rgb[0] = (p >> 11) << 3;
+				rgb[1] = ((p >> 5) & 63) << 2;
+				rgb[2] = (p & 31) << 3;
+			} else {
+				u32 p = ((u32 *) src->data)[y * src->width + x];
+				rgb[0] = p;
+				rgb[1] = p >> 8;
+				rgb[2] = p >> 16;
+			}
+			fwrite(rgb, 1, 3, f);
+		}
+	}
+	fclose(f);
+}
+
+static void apply_input(void) {
+	int i;
+	for(i = 0; i < nevents; i++)
+		if(events[i].frame == frame_no)
+			held_keys = events[i].keys;
+}
+
+int video_copy_screen(s_screen *src) {
+	if(dump_every > 0 && frame_no % dump_every == 0)
+		dump_ppm(src);
+	frame_no++;
+	virtual_ms = (unsigned) (frame_no * 1000 / 60);
+	apply_input();
+	if(frame_no >= frames_max) {
+		printf("[pc] %ld frames done\n", frame_no);
+		exit(0);
+	}
+	return 1;
+}
+
+void video_clearscreen(void) { }
+void video_fullscreen_flip(void) { }
+void video_stretch(int enable) { (void) enable; }
+
+void vga_setpalette(unsigned char *palette) { memcpy(cur_palette, palette, sizeof(cur_palette)); }
+void vga_set_color_correction(int gm, int br) { (void) gm; (void) br; }
+void vga_vwait(void) { }
+
+/* ---- sound: mixer runs, output discarded --------------------------------- */
+
+int SB_playstart(int bits, int samplerate) { (void) bits; (void) samplerate; return 1; }
+void SB_playstop(void) { }
+void SB_setvolume(char dev, char volume) { (void) dev; (void) volume; }
+void SB_updatevolume(int volume) { (void) volume; }
+
+/* ---- control ------------------------------------------------------------- */
+
+static const char *keynames[GNW_KEY_COUNT] = {
+	"None", "Up", "Down", "Left", "Right", "A", "B", "X", "Y",
+	"Start", "Select", "Game", "Time", "Shot"
+};
+
+void control_exit(void) { }
+void control_init(int joy_enable) { (void) joy_enable; }
+int control_usejoy(int enable) { (void) enable; return 0; }
+int control_getjoyenabled(void) { return 0; }
+
+void control_setkey(s_playercontrols *pcontrols, unsigned int flag, int key) {
+	int k;
+	if(!pcontrols)
+		return;
+	for(k = 0; k < 32; k++)
+		if(flag & (1u << k))
+			pcontrols->settings[k] = key;
+}
+
+int control_scankey(void) {
+	int k;
+	for(k = 1; k < GNW_KEY_COUNT; k++)
+		if(held_keys & (1u << k))
+			return k;
+	return 0;
+}
+
+char *control_getkeyname(unsigned int keycode) {
+	return (char *) (keycode < GNW_KEY_COUNT ? keynames[keycode] : "?");
+}
+
+void control_update(s_playercontrols **playercontrols, int numplayers) {
+	int p, k;
+	for(p = 0; p < numplayers; p++) {
+		s_playercontrols *pc = playercontrols[p];
+		u32 flags = 0;
+		if(!pc)
+			continue;
+		if(p == 0)
+			for(k = 0; k < 32; k++) {
+				int key = pc->settings[k];
+				if(key > 0 && key < GNW_KEY_COUNT && (held_keys & (1u << key)))
+					flags |= 1u << k;
+			}
+		pc->newkeyflags = flags & ~pc->keyflags;
+		pc->keyflags = flags;
+	}
+}
+
+void control_rumble(int port, int msec) { (void) port; (void) msec; }
+int keyboard_getlastkey(void) { return control_scankey(); }
+
+/* ---- misc ----------------------------------------------------------------- */
+
+void savepng(const char *filename, s_screen *screen, u8 *pal) {
+	(void) filename; (void) screen; (void) pal;
+}
+
+void borExit(int reset) {
+	(void) reset;
+	printf("[pc] borExit after %ld frames\n", frame_no);
+	exit(0);
+}
+
+static u32 parse_keys(const char *s) {
+	u32 k = 0;
+	for(; *s; s++) {
+		switch(*s) {
+			case 'u': k |= 1u << GNW_KEY_UP; break;
+			case 'd': k |= 1u << GNW_KEY_DOWN; break;
+			case 'l': k |= 1u << GNW_KEY_LEFT; break;
+			case 'r': k |= 1u << GNW_KEY_RIGHT; break;
+			case 'a': k |= 1u << GNW_KEY_A; break;
+			case 'b': k |= 1u << GNW_KEY_B; break;
+			case 'x': k |= 1u << GNW_KEY_X; break;
+			case 'y': k |= 1u << GNW_KEY_Y; break;
+			case 's': k |= 1u << GNW_KEY_START; break;
+			case 'e': k |= 1u << GNW_KEY_SELECT; break;
+		}
+	}
+	return k;
+}
+
+static void load_script(const char *path) {
+	char line[128], keys[64];
+	long fr;
+	FILE *f = fopen(path, "r");
+	if(!f) {
+		printf("[pc] no input script %s\n", path);
+		return;
+	}
+	while(nevents < MAX_EVENTS && fgets(line, sizeof(line), f)) {
+		if(sscanf(line, "%ld %63s", &fr, keys) == 2) {
+			events[nevents].frame = fr;
+			events[nevents].keys = parse_keys(keys);
+			nevents++;
+		}
+	}
+	fclose(f);
+}
+
+int main(int argc, char *argv[]) {
+	char *ob_argv[1] = { "openbor" };
+	if(argc < 2) {
+		fprintf(stderr, "usage: %s <pak-or-dir> [frames] [dump-every] [input-script]\n", argv[0]);
+		return 1;
+	}
+	snprintf(packfile, sizeof(packfile), "%s", argv[1]);
+	if(argc > 2)
+		frames_max = atol(argv[2]);
+	if(argc > 3)
+		dump_every = atol(argv[3]);
+	if(argc > 4)
+		load_script(argv[4]);
+	mkdir(savesDir, 0777);
+	mkdir(logsDir, 0777);
+	packfile_mode(0);
+	openborMain(1, ob_argv);
+	borExit(0);
+	return 0;
+}
