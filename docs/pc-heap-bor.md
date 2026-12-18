@@ -6,9 +6,9 @@ Engine: rofl0r 3.0 fork as vendored. Pack: BOR 1.0029 `BOR.PAK`
 character select and level 1 (`build/run/pc/input_play2.txt`).
 x86-64, so pointer-heavy structures are larger than on the Cortex-M7.
 
-Peak live heap: 7.77 MB counted by the profiler at its peak (mallinfo on
-the plain build: 4.44 MB, at frame 1886, loading level 1). Top call sites
-at the profiler's peak:
+Peak live heap: 7.77 MB counted by the profiler. (The plain build's
+mallinfo figure, 4.44 MB, misses glibc's mmap'd large blocks: use the
+profiler.) Top call sites at the profiler's peak:
 
 | Bytes | Site | What it is | On the console |
 |---:|---|---|---|
@@ -35,3 +35,12 @@ pool), models/animations metadata (tens of K), level state and mixer
 buffers. That supports the plan in `version-study.md`: a PC tool that
 turns the pack into a flash image, and the engine reading sprites,
 sounds and fonts from flash.
+
+## Update: pack read cache dropped (same day)
+
+`openpackfile()` always switches back to the uncached readers, so the
+3 MB `filecache` that `pak_init()` sets up is never read from. The GNW
+build now skips `pak_init()` (marked `GNW` edit in packfile.c). BOR still
+plays the same; profiler peak 7.77 MB -> 4.55 MB. Next largest: decoded
+sprites (~2.2 MB with `loadsprite2`), which the flash pack tool will
+take out of RAM.

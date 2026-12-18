@@ -760,6 +760,11 @@ int pak_init() {
 		printf("pak_init already initialized!");
 		return 0;
 	}
+#ifdef GNW /* GNW */
+	/* openpackfile() always switches back to the uncached readers, so the
+	   3 MB read-ahead cache is never used: do not allocate it. */
+	return 0;
+#endif
 
 	if(isRawData()) {
 		pak_initialized = 1;
