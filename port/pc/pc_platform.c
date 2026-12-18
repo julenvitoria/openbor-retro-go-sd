@@ -14,6 +14,9 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#ifdef __GLIBC__
+#include <malloc.h>
+#endif
 #include "gnwport.h"
 #include "video.h"
 #include "vga.h"
@@ -37,6 +40,31 @@ char *GfxBlitterNames[64] = { "None", NULL }; /* only read by the menu */
 static long frames_max = 600;
 static long dump_every = 0;
 static long frame_no = 0;
+static size_t heap_peak = 0;
+static long heap_peak_frame = 0;
+
+static void heap_sample(void) {
+#ifdef __GLIBC__
+	struct mallinfo2 mi = mallinfo2();
+	if(mi.uordblks > heap_peak) {
+		heap_peak = mi.uordblks;
+		heap_peak_frame = frame_no;
+	}
+#endif
+}
+
+#ifdef HEAPPROF
+void heapprof_report(void);
+#endif
+
+static void report(const char *why) {
+	heap_sample();
+#ifdef HEAPPROF
+	heapprof_report();
+#endif
+	printf("[pc] %s after %ld frames; heap peak %zu bytes at frame %ld\n", why, frame_no,
+	       heap_peak, heap_peak_frame);
+}
 static const char *dump_dir = "frames"; /* relative to the working dir */
 
 #define MAX_EVENTS 256
@@ -139,8 +167,9 @@ int video_copy_screen(s_screen *src) {
 	virtual_ms += (unsigned) (frame_no * 1000 / 60 - (frame_no - 1) * 1000 / 60);
 	polls_since_flip = 0;
 	apply_input();
+	heap_sample();
 	if(frame_no >= frames_max) {
-		printf("[pc] %ld frames done\n", frame_no);
+		report("done");
 		exit(0);
 	}
 	return 1;
@@ -223,7 +252,7 @@ void savepng(const char *filename, s_screen *screen, u8 *pal) {
 
 void borExit(int reset) {
 	(void) reset;
-	printf("[pc] borExit after %ld frames\n", frame_no);
+	report("borExit");
 	exit(0);
 }
 

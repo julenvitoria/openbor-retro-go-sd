@@ -25,6 +25,15 @@ CFLAGS  += -std=gnu99 -fcommon -DGNW -DLINUX $(addprefix -I,$(INCDIRS)) \
   $(shell pkg-config --cflags vorbisfile libpng zlib)
 LIBS    := $(shell pkg-config --libs vorbisfile libpng zlib) -lm
 
+ifdef HEAPPROF
+SRCS    += port/pc/heapprof.c
+CFLAGS  += -DHEAPPROF -fno-omit-frame-pointer -no-pie -fno-pie
+LIBS    += -no-pie -Wl,--wrap=malloc,--wrap=calloc,--wrap=realloc,--wrap=free
+OUT     := build/run/pc/obj-heapprof
+BIN     := build/run/pc/openbor_pc_heapprof
+OBJS    := $(patsubst %.c,$(OUT)/%.o,$(SRCS))
+endif
+
 $(BIN): $(OBJS)
 	$(CC) -o $@ $^ $(LIBS)
 

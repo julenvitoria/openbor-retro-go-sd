@@ -1,0 +1,37 @@
+# Heap use of Beats of Rage on the PC runner (2026-12-18)
+
+Engine: rofl0r 3.0 fork as vendored. Pack: BOR 1.0029 `BOR.PAK`
+(normalised with `tools/paknorm.py`). Run: `openbor_pc_heapprof`
+(`make -f port/pc/Makefile HEAPPROF=1`), 5000 frames through the menus,
+character select and level 1 (`build/run/pc/input_play2.txt`).
+x86-64, so pointer-heavy structures are larger than on the Cortex-M7.
+
+Peak live heap: 7.77 MB counted by the profiler at its peak (mallinfo on
+the plain build: 4.44 MB, at frame 1886, loading level 1). Top call sites
+at the profiler's peak:
+
+| Bytes | Site | What it is | On the console |
+|---:|---|---|---|
+| 3,145,792 | `filecache_init` | read-ahead cache for packs on CD/SD | drop: pack data lives in flash |
+| 1,977,728 | `loadsprite` | decoded 8-bit sprites | pre-decode into flash, keep pointers |
+| 345,000 | `alloc_ent` | entity pool (MAX_ENTS × sizeof(entity)) | lower MAX_ENTS; ~1.8 K each on ARM |
+| 311,208 | `loadwave` | sound effects (PCM) | play from flash |
+| 283,888 | `load_level` | level background/layers | flash if 8-bit, else RAM per level |
+| 262,144 | `sound_init` | mixer buffers | size for 1 channel group at 32 kHz |
+| 255,075 | `loadsprite2` | sprites loaded as bitmaps (icons, panels) | flash |
+| 154,858 | `font_load` | fonts | flash |
+| 131,072 | `sound_open_adpcm` | music stream buffer | smaller buffer |
+| 114,688 | `Script_Global_Init` | script globals table | shrink (BOR has no scripts) |
+| 99,068 | `allocscreen` | 320×240 8-bit screens | RAM (needed) |
+| 82,656 | `alloc_script` | per-entity script slots | shrink / lazy |
+| 71,680 | `pak_init` | pack read buffers | drop with flash packs |
+| 131,072 | `palette_table_*` | blend tables (2 × 64 K) | flash or on demand |
+
+Everything above the line of "needed in RAM" is either a cache we do not
+need, asset data that can be pre-decoded into flash by the PC pack tool,
+or a fixed pool that can be sized down. What must stay in RAM for BOR is
+roughly: screens (~100 K), entities (~100-150 K on ARM with a smaller
+pool), models/animations metadata (tens of K), level state and mixer
+buffers. That supports the plan in `version-study.md`: a PC tool that
+turns the pack into a flash image, and the engine reading sprites,
+sounds and fonts from flash.
