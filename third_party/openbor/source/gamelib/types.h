@@ -116,7 +116,13 @@ typedef struct spritestruct {
 	char pixelformat;
 	struct spritestruct *mask;
 	unsigned char *palette;
+#ifdef GNW /* GNW */
+	/* line table + RLE: right after this header when encoded in RAM, or in
+	   the flash sprite image (port/common/gnw_image.h) */
+	int *data;
+#else
 	int data[ANYNUMBER];
+#endif
 } s_sprite;
 
 struct sprite_list {

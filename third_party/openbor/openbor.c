@@ -14,6 +14,9 @@
 #include "debug.h"
 #include "data.h"
 #include "openbor.h"
+#ifdef GNW /* GNW */
+#include "gnw_image.h"
+#endif
 #include "commands.h"
 #include "models.h"
 #include "movie.h"
@@ -2388,10 +2391,19 @@ int loadsprite(char *filename, int ofsx, int ofsy, int bmpformat) {
 				if(sprite_map[i].ofsx == ofsx && sprite_map[i].ofsy == ofsy)
 					return i;
 				else {
+#ifdef GNW /* GNW: the clip box comes with the flash image's entry */
+					const gnw_image_entry *ge = gnw_image_find_image(filename);
+					if(ge && ge->pixelformat == bmpformat) {
+						clipl = ge->clipl; clipr = ge->clipr; clipt = ge->clipt; clipb = ge->clipb;
+						bitmap = NULL;
+					} else
+#endif
+					{
 					bitmap = loadbitmap(filename, packfile, bmpformat);
 					if(bitmap == NULL)
 						shutdown(1, "Unable to load file '%s'\n", filename);
 					clipbitmap(bitmap, &clipl, &clipr, &clipt, &clipb);
+					}
 					prepare_sprite_map(sprites_loaded + 1);
 					sprite_map[sprites_loaded].filename = sprite_map[i].filename;
 					sprite_map[sprites_loaded].sprite = sprite_map[i].sprite;
@@ -2399,7 +2411,8 @@ int loadsprite(char *filename, int ofsx, int ofsy, int bmpformat) {
 					sprite_map[sprites_loaded].ofsy = ofsy;
 					sprite_map[sprites_loaded].centerx = ofsx - clipl;
 					sprite_map[sprites_loaded].centery = ofsy - clipt;
-					freebitmap(bitmap);
+					if(bitmap)
+						freebitmap(bitmap);
 					++sprites_loaded;
 					return sprites_loaded - 1;
 				}
@@ -2407,6 +2420,30 @@ int loadsprite(char *filename, int ofsx, int ofsy, int bmpformat) {
 		}
 	}
 
+#ifdef GNW /* GNW: pixel data from the flash sprite image, header in RAM */
+	{
+		const gnw_image_entry *ge = gnw_image_find_image(filename);
+		if(ge && ge->pixelformat == bmpformat) {
+			const uint8_t *base = gnw_image_base();
+			s_sprite *sp;
+			clipl = ge->clipl; clipr = ge->clipr; clipt = ge->clipt; clipb = ge->clipb;
+			curr = malloc(sizeof(s_sprite_list));
+			sp = malloc(sizeof(s_sprite));
+			if(!curr || !sp || !(curr->filename = strdup(filename)))
+				shutdown(1, (char*) E_OUT_OF_MEMORY);
+			sp->centerx = ofsx - clipl;
+			sp->centery = ofsy - clipt;
+			sp->width = ge->width;
+			sp->height = ge->height;
+			sp->pixelformat = ge->pixelformat;
+			sp->mask = NULL;
+			sp->palette = ge->pal_off ? (unsigned char *) base + ge->pal_off : NULL;
+			sp->data = (int *) (base + ge->blob_off);
+			curr->sprite = sp;
+			goto gnw_listed;
+		}
+	}
+#endif
 	bitmap = loadbitmap(filename, packfile, bmpformat);
 	if(bitmap == NULL)
 		shutdown(1, "Unable to load file '%s'\n", filename);
@@ -2425,6 +2462,9 @@ int loadsprite(char *filename, int ofsx, int ofsy, int bmpformat) {
 		shutdown(1, (char*) E_OUT_OF_MEMORY);
 	}
 	encodesprite(ofsx - clipl, ofsy - clipt, bitmap, curr->sprite);
+#ifdef GNW
+	gnw_listed:
+#endif
 	if(sprite_list == NULL) {
 		sprite_list = curr;
 		sprite_list->next = NULL;
@@ -2440,7 +2480,8 @@ int loadsprite(char *filename, int ofsx, int ofsy, int bmpformat) {
 	sprite_map[sprites_loaded].ofsy = ofsy;
 	sprite_map[sprites_loaded].centerx = ofsx - clipl;
 	sprite_map[sprites_loaded].centery = ofsy - clipt;
-	freebitmap(bitmap);
+	if(bitmap)
+		freebitmap(bitmap);
 	++sprites_loaded;
 	return sprites_loaded - 1;
 }

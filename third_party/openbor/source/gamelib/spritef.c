@@ -1103,6 +1103,9 @@ unsigned encodesprite(int centerx, int centery, s_bitmap * bitmap, s_sprite * de
 			dest->pixelformat = bitmap->pixelformat;
 			dest->mask = NULL;
 			dest->palette = NULL;
+#ifdef GNW /* GNW */
+			dest->data = (int *) (dest + 1);
+#endif
 		}
 		return sizeof(s_sprite);
 	}
@@ -1119,7 +1122,13 @@ unsigned encodesprite(int centerx, int centery, s_bitmap * bitmap, s_sprite * de
 		dest->pixelformat = bitmap->pixelformat;
 		dest->mask = NULL;
 	}
+#ifdef GNW /* GNW: data is a pointer; dest may be NULL (size only) */
+	if(dest)
+		dest->data = (int *) (dest + 1);
+	linetab = (int *) ((char *) dest + sizeof(s_sprite));
+#else
 	linetab = (int *) (dest->data);
+#endif
 	data = (unsigned char *) (linetab + h);
 
 	for(y = 0; y < h; y++, src += w) {

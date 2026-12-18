@@ -1,0 +1,51 @@
+/*
+ * Sprite image: a pack's sprites encoded on the PC (tools: openbor_mkimage)
+ * and kept in flash on the console. loadsprite() takes a sprite's pixel data
+ * from here instead of decoding the GIF into RAM; the sprite's header (which
+ * the engine writes: centre, palette, mask) stays in RAM.
+ *
+ * File layout, little-endian, all offsets from the start of the file:
+ *   gnw_image_header
+ *   gnw_image_entry[count], sorted by (hash, name)
+ *   names (NUL-terminated, as the engine asks for them: lower case, '/')
+ *   blobs, each 4-byte aligned: line table + RLE (encodesprite's data[]),
+ *   then the palette if the entry has one
+ */
+#ifndef GNW_IMAGE_H
+#define GNW_IMAGE_H
+
+#include <stdint.h>
+
+#define GNW_IMAGE_MAGIC   0x4E47424Fu /* "OBGN" */
+#define GNW_IMAGE_VERSION 1
+
+typedef struct {
+	uint32_t magic;
+	uint32_t version;
+	uint32_t count;
+	uint32_t file_size;
+	uint32_t pack_size;     /* size of the .PAK it was made from (a check) */
+	uint32_t reserved[3];
+} gnw_image_header;
+
+typedef struct {
+	uint32_t hash;          /* FNV-1a of the name */
+	uint32_t name_off;
+	uint32_t blob_off;      /* line table + RLE */
+	uint32_t blob_size;     /* without the palette */
+	uint32_t pal_off;       /* 0: none */
+	int16_t clipl, clipr, clipt, clipb;
+	uint16_t width, height;
+	uint8_t pixelformat;
+	uint8_t pad[3];
+} gnw_image_entry;          /* 36 bytes */
+
+uint32_t gnw_image_hash(const char *name);
+/* Point the lookup at a loaded image (NULL: none). Returns 0 if invalid. */
+int gnw_image_attach(const uint8_t *image, uint32_t size);
+const gnw_image_entry *gnw_image_find(const char *name);
+/* The lookup loadbitmap() would do: extension resolved as openimage(). */
+const gnw_image_entry *gnw_image_find_image(const char *name);
+const uint8_t *gnw_image_base(void);
+
+#endif

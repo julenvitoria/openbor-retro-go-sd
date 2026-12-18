@@ -17,9 +17,9 @@ ENGINE  := openbor.c data.c openborscript.c \
   source/preprocessorlib/pp_lexer.c source/preprocessorlib/pp_parser.c \
   source/randlib/rand32.c source/pnglib/pngdec.c source/stringptr.c source/utils.c \
   source/stristr.c
-SRCS    := $(addprefix $(OB)/,$(ENGINE)) port/pc/pc_platform.c
+SRCS    := $(addprefix $(OB)/,$(ENGINE)) port/common/gnw_image.c port/pc/pc_platform.c
 OBJS    := $(patsubst %.c,$(OUT)/%.o,$(SRCS))
-INCDIRS := port/include $(OB) $(OB)/source $(OB)/source/adpcmlib $(OB)/source/gamelib \
+INCDIRS := port/include port/common $(OB) $(OB)/source $(OB)/source/adpcmlib $(OB)/source/gamelib \
   $(OB)/source/scriptlib $(OB)/source/preprocessorlib $(OB)/source/randlib \
   $(OB)/source/pnglib $(OB)/source/gfxlib
 CFLAGS  ?= -O2 -g
@@ -39,10 +39,21 @@ endif
 $(BIN): $(OBJS)
 	$(CC) -o $@ $^ $(LIBS)
 
+# the sprite image tool: the engine without the runner's main()
+MKIMAGE := build/run/pc/openbor_mkimage
+MKOBJS  := $(filter-out $(OUT)/port/pc/pc_platform.o,$(OBJS)) $(OUT)/port/pc/pc_platform_nomain.o $(OUT)/port/pc/mkimage.o
+$(MKIMAGE): $(MKOBJS)
+	$(CC) -o $@ $^ $(LIBS)
+$(OUT)/port/pc/pc_platform_nomain.o: port/pc/pc_platform.c
+	@mkdir -p $(dir $@)
+	$(CC) $(CFLAGS) -DGNW_NO_MAIN -c $< -o $@
+mkimage: $(MKIMAGE)
+all: $(BIN) $(MKIMAGE)
+
 $(OUT)/%.o: %.c
 	@mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) -c $< -o $@
 
 clean:
 	rm -rf $(OUT) $(BIN)
-.PHONY: clean
+.PHONY: clean mkimage all

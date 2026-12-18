@@ -14,6 +14,9 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <sys/mman.h>
+#include <fcntl.h>
+#include <unistd.h>
 #ifdef __GLIBC__
 #include <malloc.h>
 #endif
@@ -26,6 +29,7 @@
 #include "types.h"
 #include "packfile.h"
 #include "soundmix.h"
+#include "gnw_image.h"
 
 char packfile[128] = { "bor.pak" };
 char savesDir[128] = { "Saves" };
@@ -365,6 +369,28 @@ static void load_script(const char *path) {
 	fclose(f);
 }
 
+/* OPENBOR_IMAGE=<file.gnw>: the flash sprite image, mapped (not malloc'd,
+   so the heap figures are what the console's would be) */
+static void attach_image(void) {
+	const char *path = getenv("OPENBOR_IMAGE");
+	struct stat st;
+	void *m;
+	int fd;
+	if(!path)
+		return;
+	fd = open(path, O_RDONLY);
+	if(fd < 0 || fstat(fd, &st) || (m = mmap(NULL, st.st_size, PROT_READ, MAP_PRIVATE, fd, 0)) == MAP_FAILED) {
+		printf("[pc] cannot map %s\n", path);
+		exit(1);
+	}
+	if(!gnw_image_attach(m, (uint32_t) st.st_size)) {
+		printf("[pc] %s is not a sprite image\n", path);
+		exit(1);
+	}
+	printf("[pc] sprite image %s, %ld bytes\n", path, (long) st.st_size);
+}
+
+#ifndef GNW_NO_MAIN
 int main(int argc, char *argv[]) {
 	char *ob_argv[1] = { "openbor" };
 	if(argc < 2) {
@@ -381,7 +407,9 @@ int main(int argc, char *argv[]) {
 	mkdir(savesDir, 0777);
 	mkdir(logsDir, 0777);
 	packfile_mode(0);
+	attach_image();
 	openborMain(1, ob_argv);
 	borExit(0);
 	return 0;
 }
+#endif
