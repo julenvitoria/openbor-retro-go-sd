@@ -1,3 +1,7 @@
 build/
 *.pak
 *.PAK
+port/gnw/build/
+port/gnw/*.bin
+port/gnw/*.ro
+*.gnw

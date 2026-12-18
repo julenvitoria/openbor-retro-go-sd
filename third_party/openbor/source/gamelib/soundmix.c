@@ -44,7 +44,8 @@
 #include "soundmix.h"
 #include "packfile.h"
 
-#ifdef DC
+#ifdef GNW_NO_VORBIS /* GNW */
+#elif defined(DC)
 #include <ivorbisfile.h>
 #elif TREMOR
 #include <tremor/ivorbisfile.h>
@@ -989,6 +990,7 @@ int sound_query_adpcm(char *artist, char *title) {
 	return 1;
 }
 
+#ifndef GNW_NO_VORBIS /* GNW */
 /////////////////////////// Ogg Vorbis decoding ///////////////////////////////
 // Plombo's Ogg Vorbis decoder for OpenBOR. Uses libvorbisfile or libvorbisidec.
 
@@ -1209,6 +1211,17 @@ int sound_query_ogg(char *artist, char *title) {
 
 	return 1;
 }
+
+#else /* GNW_NO_VORBIS: no Tremor in this build; an .ogg is not found */
+void sound_close_ogg() { }
+int sound_open_ogg(char *filename, char *packname, int volume, int loop, u32 music_offset) {
+	(void) filename; (void) packname; (void) volume; (void) loop; (void) music_offset;
+	return 0;
+}
+void sound_update_ogg() { }
+void sound_ogg_tempo(int music_tempo) { (void) music_tempo; }
+int sound_query_ogg(char *artist, char *title) { (void) artist; (void) title; return 0; }
+#endif
 
 /////////////////////////////// INIT / EXIT //////////////////////////////////
 

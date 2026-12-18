@@ -153,7 +153,7 @@ int packfile_is_dir(void) {
 	return packfile[strlen(packfile) - 1] == '/';
 }
 
-void getSaveFileName(char name[256], savefile_type type) {
+void getSaveFileName(char name[256], unsigned int type) { /* GNW: as utils.h declares it (an enum is a byte on ARM EABI) */
 
 	char mod[256] = { "" };
 	const char* ext = "";

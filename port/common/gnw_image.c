@@ -64,9 +64,9 @@ const gnw_image_entry *gnw_image_find(const char *name) {
 }
 
 /* As loadimg.c's openimage(): a name with a 3-letter extension is taken as
-   it is, one without gets .gif, .pcx, .bmp, .png tried in that order. */
+   it is, one without gets .gif, .bmp, .pcx, .png tried in that order. */
 const gnw_image_entry *gnw_image_find_image(const char *name) {
-	static const char *ext[] = { "gif", "pcx", "bmp", "png" };
+	static const char *ext[] = { "gif", "bmp", "pcx", "png" };   /* loadimg.c's enum order */
 	char buf[132];
 	size_t l = strlen(name);
 	const char *dot = strrchr(name, '.');

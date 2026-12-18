@@ -1,0 +1,131 @@
+/*
+ * OpenBOR core: RAM_EMU + ITCM hot + flash cold sidecar (gngeo's scheme).
+ *
+ * RAM_EMU: the entry, the SDK bridge, the platform layer (gnw_main, the
+ * heap, the libc glue, the sprite image lookup), the flash loader,
+ * libgcc/libm, all .data and .bss. Then the heap (ob_heap.c).
+ *
+ * ITCM: the 8-bit sprite blitter (spritef.o), run every frame. ITCM code
+ * must never call into the flash blob: it is copied before the loader
+ * rebases anything (check the map: no veneer to 0xCAFE.. from .core_itcm).
+ *
+ * Flash: every other engine object's code and constants, linked at the
+ * sentinel 0xCAFE0000 and shipped as /cores/openbor.ro. At start
+ * gnw_flash_ro.c caches it in the QSPI flash, rebasing each 0xCAFE.. word
+ * in it as it is written, then each one in RAM_EMU (.data, the veneers).
+ * Nothing in flash may run while the firmware writes the flash (its cache
+ * calls): only app_main, before the engine starts, does that.
+ */
+
+INCLUDE gnw_ram_emu.ld
+INCLUDE gnw_itcm_core.ld
+
+MEMORY
+{
+  RAM_EMU    (xrw) : ORIGIN = __RAM_EMU_START__, LENGTH = __RAM_EMU_LENGTH__
+  ITCM       (xrw) : ORIGIN = __ITCM_CORE_START__, LENGTH = __ITCM_CORE_LENGTH__
+  FLASH_COLD (rx)  : ORIGIN = 0xCAFE0000,         LENGTH = 0x01000000
+}
+
+PHDRS
+{
+  text  PT_LOAD FLAGS(5);
+  data  PT_LOAD FLAGS(6);
+  itcm  PT_LOAD FLAGS(5);
+  flash PT_LOAD FLAGS(5);
+}
+
+SECTIONS
+{
+  .core_entry __RAM_EMU_START__ :
+  {
+    KEEP(*(.core_entry))
+    KEEP(*(.gw_core_bridge_probe))
+
+    . = ALIGN(4);
+    _OB_FLASH_RO_CODE_START = .;
+    *gnw_flash_ro.o (.text* .rodata*)
+    . = ALIGN(4);
+    _OB_FLASH_RO_CODE_END = .;
+
+    *gw_core_entry.o (.text* .rodata*)
+    *gw_core_bridge.o (.text* .rodata*)
+    *gw_core_i18n.o (.text* .rodata*)
+    *gnw_main.o (.text* .rodata*)
+    *ob_heap.o (.text* .rodata*)
+    *gnw_libc.o (.text* .rodata*)
+    *gnw_dirent.o (.text* .rodata*)
+    *gnw_image.o (.text* .rodata*)
+    *libgcc.a:* (.text* .rodata*)
+    *libm.a:* (.text* .rodata*)
+    *libc_nano.a:* (.text* .rodata*)
+    *libc.a:* (.text* .rodata*)
+
+    *(.glue_7)
+    *(.glue_7t)
+
+    . = ALIGN(4);
+    __CORE_INIT_ARRAY_START__ = .;
+    KEEP(*(SORT(.init_array.*)))
+    KEEP(*(.init_array*))
+    __CORE_INIT_ARRAY_END__ = .;
+  } >RAM_EMU :text
+
+  .data :
+  {
+    . = ALIGN(4);
+    *(.data*)
+    . = ALIGN(4);
+  } >RAM_EMU :data
+
+  __CORE_CODE_END__ = .;
+
+  .bss (NOLOAD) :
+  {
+    . = ALIGN(8);
+    *(.bss*)
+    *(COMMON)
+    . = ALIGN(8);
+  } >RAM_EMU :data
+
+  __CORE_BSS_END__ = .;
+
+  ASSERT(__CORE_BSS_END__ <= __RAM_EMU_END__,
+         "Error: OpenBOR core RAM_EMU segment overflows RAM_EMU")
+
+  .core_itcm __ITCM_CORE_START__ :
+  {
+    __CORE_ITCM_CODE_START__ = .;
+    *spritef.o (.text*)
+    . = ALIGN(4);
+    __CORE_ITCM_CODE_END__ = .;
+  } >ITCM AT>RAM_EMU :itcm
+
+  __CORE_ITCM_BSS_END__ = __CORE_ITCM_CODE_END__;
+
+  ASSERT(__CORE_ITCM_BSS_END__ <= __ITCM_CORE_START__ + __ITCM_CORE_LENGTH__,
+         "Error: OpenBOR core ITCM segment overflows the 64K ITCM region")
+
+  .ob_flash :
+  {
+    . = ALIGN(4);
+    __ob_flash_start__ = .;
+    *(.text*)
+    *(.rodata*)
+    . = ALIGN(4);
+    __ob_flash_end__ = .;
+  } >FLASH_COLD :flash
+
+  __exidx_start = .;
+  __exidx_end = .;
+
+  /DISCARD/ :
+  {
+    *(.fini_array*)
+    *(.preinit_array*)
+    *(.ARM.exidx*)
+    *(.ARM.extab*)
+    *(.comment)
+    *(.ARM.attributes)
+  }
+}

@@ -37,7 +37,6 @@ char logsDir[128] = { "Logs" };
 char screenShotsDir[128] = { "ScreenShots" };
 
 int opengl = 0;
-u8 pDeltaBuffer[480 * 2592];
 char *GfxBlitterNames[64] = { "None", NULL }; /* only read by the menu */
 
 /* ---- run configuration ------------------------------------------------ */

@@ -19,7 +19,9 @@
 #include "bitmap.h"
 #include "screen.h"
 #include "packfile.h"
+#ifndef GNW_NO_PNG /* GNW */
 #include "png.h"
+#endif
 
 /* required for gif structs */
 #pragma pack (1)
@@ -182,6 +184,7 @@ static int readbmp(unsigned char *buf, unsigned char *pal, int maxwidth, int max
 	return 1;
 }
 
+#ifndef GNW_NO_PNG /* GNW */
 //============================ PNG, use libpng =============================
 static int png_height = 0;
 static png_structp png_ptr = NULL;
@@ -308,6 +311,14 @@ static int readpng(unsigned char *buf, unsigned char *pal, int maxwidth, int max
 	}
 	return 1;
 }
+#else /* GNW_NO_PNG: no libpng in this build; a PNG is not found */
+static void closepng(void) { }
+static int openpng(char *filename, char *packfilename) { (void) filename; (void) packfilename; return 0; }
+static int readpng(unsigned char *buf, unsigned char *pal, int maxwidth, int maxheight) {
+	(void) buf; (void) pal; (void) maxwidth; (void) maxheight;
+	return 0;
+}
+#endif
 
 // ============================== GIF loading ===============================
 

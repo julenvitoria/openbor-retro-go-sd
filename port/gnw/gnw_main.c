@@ -1,0 +1,468 @@
+/*
+ * OpenBOR on the Game & Watch (Retro-Go SD external core): the firmware side
+ * and the engine's platform layer (what sdl/ is on a PC).
+ *
+ * Memory, as the core is linked (openbor_core.ld):
+ *   RAM_EMU  entry, the SDK bridge, this file, the flash loader, the hot
+ *            drawing code, .data, .bss; then the engine's heap (ob_heap.c)
+ *   ITCM     the sprite and screen blitters that run every frame
+ *   flash    the rest of the engine's code and constants, from
+ *            /cores/openbor.ro, cached in the QSPI flash and run in place
+ *   heap     what RAM_EMU has left, with DTCM and part of AHB added
+ *
+ * The pack (.pak) stays on the SD card and is read with the firmware's FILE
+ * (gnw_libc.c). Its sprites come from <pack>.gnw, made on the PC by
+ * openbor_mkimage and cached in flash here: loadsprite() reads them in
+ * place (port/common/gnw_image.h).
+ *
+ * The engine owns its main loop (openborMain): what a core does each frame
+ * -- input, the firmware's menu, sound, the LCD -- happens in
+ * video_copy_screen(), which the engine calls once a frame.
+ */
+#include <stdint.h>
+#include <stdbool.h>
+#include <string.h>
+#include <stdio.h>
+
+#include "common.h"
+#include "gw_lcd.h"
+#include "gw_audio.h"
+#include "rom_manager.h"
+#include "odroid_system.h"
+#include "odroid_overlay.h"
+#include "odroid_settings.h"
+#include "odroid_sdcard.h"
+#include "gw_malloc.h"
+#include "gw_core_bridge.h"
+
+#include "gnwport.h"
+#include "video.h"
+#include "vga.h"
+#include "control.h"
+#include "sblaster.h"
+#include "timer.h"
+#include "types.h"
+/* packfile.h pulls <dirent.h>, whose DIR clashes with FatFs's */
+void packfile_mode(int mode);
+#include "soundmix.h"
+#include "gnw_image.h"
+#include "ob_heap.h"
+#include "gnw_flash_ro.h"
+
+#define APP_ID          1           /* APPID_CORE */
+#define SAMPLE_RATE     44100
+#define FRAME_SAMPLES   (SAMPLE_RATE / 60)
+#define LCD_W           GW_LCD_WIDTH
+#define LCD_H           GW_LCD_HEIGHT
+
+/* What the heap leaves the firmware (TIC-80's figures, measured there):
+   1 KB of RAM_EMU; 12 KB of AHB for the flash cache's table (4 KB), the
+   save slots' list and the files it opens (a FILE and its 1 KB buffer). */
+#define RAM_RESERVE     (1 * 1024)
+#define AHB_LEAVE       (12 * 1024)
+#define DTCM_HEAP_MAX   (128 * 1024)
+#define AHB_HEAP_MAX    (96 * 1024)
+
+extern uint32_t __CORE_BSS_END__;
+
+/* Read by a probe: how far start-up got, frames, heap */
+enum { ST_ENTRY = 1, ST_HEAP, ST_CODE, ST_IMAGE, ST_ENGINE, ST_RUNNING };
+volatile uint32_t ob_stage, ob_frames;
+volatile uint32_t ob_heap_size, ob_heap_used, ob_heap_peak;
+volatile uint32_t ob_image_size, ob_ro_size;
+volatile uint32_t ob_snd_under;
+
+char packfile[128] = { "bor.pak" };
+char savesDir[128] = { "/data/openbor" };
+char logsDir[128] = { "/data/openbor" };
+char screenShotsDir[128] = { "/data/openbor" };
+
+int opengl = 0;
+char *GfxBlitterNames[2] = { "None", NULL };     /* only read by the options menu */
+
+static void fail(const char *what, const char *detail);
+
+/* ------------------------------------------------------------------- input */
+
+static uint32_t held_keys;
+
+/* The G&W's A and B are attack and jump, GAME is Start, TIME the special
+   (FIRE3); on the Zelda console X and Y are FIRE5 and FIRE6. PAUSE/SET stays
+   the firmware's menu (Quit is there). */
+static uint32_t read_keys(const odroid_gamepad_state_t *joy)
+{
+    uint32_t k = 0;
+    if (joy->values[ODROID_INPUT_UP])     k |= 1u << GNW_KEY_UP;
+    if (joy->values[ODROID_INPUT_DOWN])   k |= 1u << GNW_KEY_DOWN;
+    if (joy->values[ODROID_INPUT_LEFT])   k |= 1u << GNW_KEY_LEFT;
+    if (joy->values[ODROID_INPUT_RIGHT])  k |= 1u << GNW_KEY_RIGHT;
+    if (joy->values[ODROID_INPUT_A])      k |= 1u << GNW_KEY_A;
+    if (joy->values[ODROID_INPUT_B])      k |= 1u << GNW_KEY_B;
+    if (joy->values[ODROID_INPUT_START])  k |= 1u << GNW_KEY_START;
+    if (joy->values[ODROID_INPUT_SELECT]) k |= 1u << GNW_KEY_GAME;
+    if (joy->values[ODROID_INPUT_X])      k |= 1u << GNW_KEY_X;
+    if (joy->values[ODROID_INPUT_Y])      k |= 1u << GNW_KEY_Y;
+    return k;
+}
+
+static const char *keynames[GNW_KEY_COUNT] = {
+    "None", "Up", "Down", "Left", "Right", "A", "B", "X", "Y",
+    "Game", "Select", "Time", "Time", "Shot"
+};
+
+void control_exit(void) { }
+void control_init(int joy_enable) { (void)joy_enable; }
+int control_usejoy(int enable) { (void)enable; return 0; }
+int control_getjoyenabled(void) { return 0; }
+
+void control_setkey(s_playercontrols *pcontrols, unsigned int flag, int key)
+{
+    if (!pcontrols) return;
+    for (int k = 0; k < 32; k++)
+        if (flag & (1u << k)) pcontrols->settings[k] = key;
+}
+
+int control_scankey(void)
+{
+    for (int k = 1; k < GNW_KEY_COUNT; k++)
+        if (held_keys & (1u << k)) return k;
+    return 0;
+}
+
+char *control_getkeyname(unsigned int keycode)
+{
+    return (char *)(keycode < GNW_KEY_COUNT ? keynames[keycode] : "?");
+}
+
+void control_update(s_playercontrols **playercontrols, int numplayers)
+{
+    for (int p = 0; p < numplayers; p++) {
+        s_playercontrols *pc = playercontrols[p];
+        uint32_t flags = 0;
+        if (!pc) continue;
+        if (p == 0)
+            for (int k = 0; k < 32; k++) {
+                int key = pc->settings[k];
+                if (key > 0 && key < GNW_KEY_COUNT && (held_keys & (1u << key))) flags |= 1u << k;
+            }
+        pc->newkeyflags = flags & ~pc->keyflags;
+        pc->keyflags = flags;
+    }
+}
+
+void control_rumble(int port, int msec) { (void)port; (void)msec; }
+int keyboard_getlastkey(void) { return control_scankey(); }
+
+/* ------------------------------------------------------------------- timer */
+
+static unsigned lastinterval;
+
+void borTimerInit(void) { lastinterval = HAL_GetTick(); }
+void borTimerExit(void) { }
+unsigned timer_gettick(void) { return HAL_GetTick(); }
+
+/* sdl/timer.c's arithmetic, on the firmware's millisecond tick */
+unsigned timer_getinterval(unsigned freq)
+{
+    unsigned tickspassed, ebx, blocksize, now = HAL_GetTick();
+    ebx = now - lastinterval;
+    blocksize = 1000 / freq;
+    ebx += 1000 % freq;
+    tickspassed = ebx / blocksize;
+    ebx -= ebx % blocksize;
+    lastinterval += ebx;
+    if ((now & 63) == 0) wdog_refresh();     /* loops that poll the clock (fade_out) */
+    return tickspassed;
+}
+
+/* ------------------------------------------------------------------- sound */
+
+/* TIC-80's ring: the DMA plays it at 44.1 kHz mono; each frame the mixer is
+   asked for what the DMA took since the last one, so the sound runs at its
+   own pace whatever the game's frame rate (the music buffers keep ~11
+   frames ahead, soundmix.c). */
+#define RING 4096
+static int16_t ring[RING];
+static volatile uint16_t ring_head, ring_tail;
+static bool snd_on;
+static int16_t mixbuf_s16[2 * 1024];
+
+static int ring_fill(void) { return (ring_head - ring_tail) & (RING - 1); }
+
+static void audio_restart(void)
+{
+    common_emu_state.frame_time_10us = (int16_t)(100000 / 60);
+    audio_stop_playing();
+    audio_clear_buffers();
+    audio_start_playing((uint16_t)FRAME_SAMPLES);
+    pcm_attach(ring, RING, &ring_head, &ring_tail);
+    pcm_audio_enable(1);
+}
+
+static void audio_release(void)
+{
+    pcm_audio_enable(0);
+    audio_stop_playing();
+}
+
+/* keep the ring two frames ahead of the DMA */
+static void audio_fill(void)
+{
+    static int vol, muted, k;
+    if ((k++ & 3) == 0) {
+        muted = common_emu_sound_loop_is_muted();
+        vol = common_emu_sound_get_volume();
+    }
+    /* muted: played at volume 0, never with play = 0 (gmrunner's and
+       TIC-80's lesson: the firmware then stops taking from the ring) */
+    pcm_audio_set(muted ? 0 : vol, 1);
+    if (!snd_on) return;
+    int want = 2 * FRAME_SAMPLES - ring_fill();
+    if (ring_fill() == 0 && ob_frames > 8) ob_snd_under++;
+    while (want > 0) {
+        int n = want > 1024 ? 1024 : want;
+        update_sample((unsigned char *)mixbuf_s16, n * 4);   /* n stereo 16-bit frames */
+        uint16_t h = ring_head;
+        for (int i = 0; i < n; i++) {
+            ring[h] = (int16_t)(((int)mixbuf_s16[2 * i] + mixbuf_s16[2 * i + 1]) >> 1);
+            h = (uint16_t)((h + 1) & (RING - 1));
+        }
+        __asm__ volatile("" ::: "memory");
+        ring_head = h;
+        want -= n;
+    }
+}
+
+int SB_playstart(int bits, int samplerate)
+{
+    /* the engine's default, 44.1 kHz 16-bit: what the ring plays */
+    if (bits != 16 || samplerate != SAMPLE_RATE) return 0;
+    snd_on = true;
+    return 1;
+}
+void SB_playstop(void) { snd_on = false; }
+void SB_setvolume(char dev, char volume) { (void)dev; (void)volume; }
+void SB_updatevolume(int volume) { (void)volume; }
+
+/* ------------------------------------------------------------------- video */
+
+static uint16_t lut[256];
+static s_screen *last_screen;
+
+void vga_setpalette(unsigned char *palette)
+{
+    for (int i = 0; i < 256; i++) {
+        unsigned r = palette[3 * i], g = palette[3 * i + 1], b = palette[3 * i + 2];
+        lut[i] = (uint16_t)(((r & 0xF8) << 8) | ((g & 0xFC) << 3) | (b >> 3));
+    }
+}
+void vga_set_color_correction(int gm, int br) { (void)gm; (void)br; }
+void vga_vwait(void) { }
+
+int video_set_mode(s_videomodes videomodes)
+{
+    return videomodes.hRes <= LCD_W && videomodes.vRes <= LCD_H && videomodes.pixel == 1;
+}
+
+static void wait_swap(void)
+{
+    uint32_t t0 = HAL_GetTick();
+    while (lcd_is_swap_pending()) {
+        wdog_refresh();
+        if (HAL_GetTick() - t0 >= 100) break;
+        cpumon_sleep();
+    }
+}
+
+/* the 8-bit screen through the palette, a row at a time (the LCD's buffers
+   are uncached: each pixel written once, from a row converted in RAM) */
+static void blit(const s_screen *src, uint16_t *fb)
+{
+    static uint16_t row[LCD_W];
+    int w = src->width < LCD_W ? src->width : LCD_W;
+    int h = src->height < LCD_H ? src->height : LCD_H;
+    int x0 = (LCD_W - w) / 2, y0 = (LCD_H - h) / 2;
+    for (int y = 0; y < h; y++) {
+        const uint8_t *s = (const uint8_t *)src->data + y * src->width;
+        for (int x = 0; x < w; x++) row[x] = lut[s[x]];
+        memcpy(fb + (y0 + y) * LCD_W + x0, row, w * 2);
+    }
+}
+
+static void repaint(void)
+{
+    if (last_screen) blit(last_screen, lcd_get_active_buffer());
+}
+
+static void *gnw_screenshot(void)
+{
+    repaint();
+    return lcd_get_active_buffer();
+}
+
+int video_copy_screen(s_screen *src)
+{
+    odroid_gamepad_state_t joy;
+    wdog_refresh();
+    last_screen = src;
+    common_emu_frame_loop();
+    odroid_input_read_gamepad(&joy);
+    odroid_dialog_choice_t options[] = { ODROID_DIALOG_CHOICE_LAST };
+    common_emu_input_loop(&joy, options, &repaint);
+    held_keys = read_keys(&joy);
+    wait_swap();
+    blit(src, lcd_get_active_buffer());
+    common_ingame_overlay();
+    lcd_swap();
+    audio_fill();
+    ob_frames++;
+    if ((ob_frames & 63) == 0) {
+        size_t s, u, p;
+        ob_heap_stats(&s, &u, &p);
+        ob_heap_used = (uint32_t)u;
+        ob_heap_peak = (uint32_t)p;
+    }
+    return 1;
+}
+
+void video_clearscreen(void) { lcd_clear_buffers(); }
+void video_fullscreen_flip(void) { }
+void video_stretch(int enable) { (void)enable; }
+
+/* ---------------------------------------------------------------- the rest */
+
+void savepng(const char *filename, s_screen *screen, u8 *pal)
+{
+    (void)filename; (void)screen; (void)pal;
+}
+
+void borExit(int reset)
+{
+    (void)reset;
+    audio_release();
+    odroid_system_switch_app(0);
+    for (;;) wdog_refresh();
+}
+
+static bool no_state(const char *path) { (void)path; return false; }
+static void core_shutdown(void) { }
+static void sleep_wake(void)
+{
+    odroid_audio_init(SAMPLE_RATE);
+    audio_restart();
+}
+
+static void fail(const char *what, const char *detail)
+{
+    printf("openbor: %s %s\n", what, detail ? detail : "");
+    gw_firmware_abi()->draw_error_screen("OpenBOR", what, detail ? detail : "");
+    lcd_swap();
+    for (;;) {
+        wdog_refresh();
+        odroid_gamepad_state_t joy;
+        odroid_input_read_gamepad(&joy);
+        if (joy.values[ODROID_INPUT_B] || joy.values[ODROID_INPUT_POWER])
+            odroid_system_switch_app(0);
+        HAL_Delay(20);
+    }
+}
+
+static void *heap_block(void *p, size_t n, size_t cap, size_t *out)
+{
+    *out = 0;
+    if (!p) return NULL;
+    uintptr_t a = ((uintptr_t)p + 7) & ~(uintptr_t)7, e = ((uintptr_t)p + n) & ~(uintptr_t)7;
+    if (e <= a) return NULL;
+    *out = e - a < cap ? e - a : cap;
+    return (void *)a;
+}
+
+static void heap_setup(void)
+{
+    ram_start = (uint32_t)&__CORE_BSS_END__;
+    size_t avail = ram_get_free_size();
+    size_t heap_n = avail > RAM_RESERVE ? avail - RAM_RESERVE : 0;
+    void *heap_mem = heap_n ? heap_block(ram_malloc(heap_n), heap_n, SIZE_MAX, &heap_n) : NULL;
+    if (!heap_mem || !ob_heap_init(heap_mem, heap_n)) fail("no memory for the heap", NULL);
+    size_t dn = dtc_get_free_size(), an = ahb_get_free_size(), dtc_n = 0, ahb_n = 0;
+    if (dn > 16 * 1024) {
+        dtc_n = dn - 2 * 1024;
+        void *p = heap_block(dtc_malloc(dtc_n), dtc_n, DTCM_HEAP_MAX, &dtc_n);
+        if (!ob_heap_add(p, dtc_n)) dtc_n = 0;
+    }
+    if (an > AHB_LEAVE + 16 * 1024) {
+        ahb_n = an - AHB_LEAVE;
+        void *p = heap_block(ahb_malloc(ahb_n), ahb_n, AHB_HEAP_MAX, &ahb_n);
+        if (!ob_heap_add(p, ahb_n)) ahb_n = 0;
+    }
+    /* itc_malloc says no with 0xffffffff, not NULL */
+    size_t in = itc_get_free_size(), itc_n = 0;
+    if (in > 4096 + 256) {
+        itc_n = in - 256;
+        void *p = itc_malloc(itc_n);
+        if (p == (void *)0xffffffff) p = NULL;
+        p = heap_block(p, itc_n, SIZE_MAX, &itc_n);
+        if (!ob_heap_add(p, itc_n)) itc_n = 0;
+    }
+    ob_heap_size = (uint32_t)(heap_n + dtc_n + ahb_n + itc_n);
+    printf("openbor: heap %u KB + DTCM %u KB (of %u free) + AHB %u KB (of %u free) + ITCM %u B\n",
+           (unsigned)(heap_n >> 10), (unsigned)(dtc_n >> 10), (unsigned)(dn >> 10), (unsigned)(ahb_n >> 10),
+           (unsigned)(an >> 10), (unsigned)itc_n);
+}
+
+/* <pack>.gnw next to the pack: the sprites, encoded on the PC */
+static void load_image(const char *pak)
+{
+    char path[160];
+    const char *dot = strrchr(pak, '.');
+    size_t n = dot ? (size_t)(dot - pak) : strlen(pak);
+    if (n > sizeof(path) - 5) return;
+    memcpy(path, pak, n);
+    memcpy(path + n, ".gnw", 5);
+    FILE *f = fopen(path, "rb");
+    if (!f) {
+        printf("openbor: no sprite image %s: sprites decoded into RAM\n", path);
+        return;
+    }
+    fclose(f);
+    uint32_t size = 0;
+    const uint8_t *img = odroid_overlay_cache_file_in_flash(path, &size, false);
+    if (!img || !gnw_image_attach(img, size)) fail("bad sprite image", path);
+    ob_image_size = size;
+}
+
+void app_main(uint8_t load, uint8_t start_paused, int8_t save_slot)
+{
+    (void)load; (void)start_paused; (void)save_slot;
+    gw_core_bridge_init();
+    ob_stage = ST_ENTRY;
+
+    common_emu_state.pause_after_frames = 0;
+    odroid_system_init(APP_ID, SAMPLE_RATE);
+    odroid_system_emu_init(&no_state, &no_state, &gnw_screenshot, &core_shutdown, &sleep_wake, NULL, NULL);
+    lcd_clear_buffers();
+    lcd_set_refresh_rate(60000);
+
+    heap_setup();
+    ob_stage = ST_HEAP;
+
+    if (!ob_load_flash_cold()) fail("missing", OB_FLASH_RO_PATH);
+    ob_ro_size = ob_flash_ro_size();
+    ob_stage = ST_CODE;
+
+    if (!ACTIVE_FILE || !ACTIVE_FILE->path[0]) fail("no game selected", NULL);
+    snprintf(packfile, sizeof packfile, "%s", ACTIVE_FILE->path);
+    load_image(packfile);
+    ob_stage = ST_IMAGE;
+
+    odroid_sdcard_mkdir("/data");
+    odroid_sdcard_mkdir(savesDir);
+    audio_restart();
+    packfile_mode(0);
+    ob_stage = ST_ENGINE;
+    {
+        char *argv[1] = { "openbor" };
+        openborMain(1, argv);
+    }
+    borExit(0);
+}
