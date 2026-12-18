@@ -428,6 +428,12 @@ static void load_image(const char *pak)
     uint32_t size = 0;
     const uint8_t *img = odroid_overlay_cache_file_in_flash(path, &size, false);
     if (!img || !gnw_image_attach(img, size)) fail("bad sprite image", path);
+    /* its pack directory holds offsets into one pack: refuse another */
+    f = fopen(pak, "rb");
+    long pak_size = -1;
+    if (f && fseek(f, 0, SEEK_END) == 0) pak_size = ftell(f);
+    if (f) fclose(f);
+    if (pak_size != (long)gnw_image_pack_size()) fail("sprite image made from another pack", path);
     ob_image_size = size;
 }
 

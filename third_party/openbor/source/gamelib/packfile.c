@@ -38,6 +38,9 @@
 #include "filecache.h"
 #include "globals.h"
 #include "openbor.h"
+#ifdef GNW
+#include "gnw_image.h"
+#endif
 
 #include <sys/stat.h>
 
@@ -305,6 +308,28 @@ int openPackfile(const char *filename, const char *packfilename) {
 	sanitize(buf);
 
 	packfilepointer[h] = 0;
+
+#ifdef GNW
+	/* GNW: the pack's directory is in the flash image: one lookup instead
+	   of reading the whole directory off the SD card on every open */
+	{
+		uint32_t start, size;
+		int found = gnw_image_pack_find(buf, &start, &size);
+		if(found == 0)
+			return -1;
+		if(found == 1) {
+			if((handle = open(packfilename, O_RDONLY | O_BINARY, 777)) == -1)
+				return -1;
+			if(lseek(handle, start, SEEK_SET) == -1) {
+				close(handle);
+				return -1;
+			}
+			packhandle[h] = handle;
+			packfilesize[h] = size;
+			return h;
+		}
+	}
+#endif
 
 	// Try to open packfile
 	if((handle = open(packfilename, O_RDONLY | O_BINARY, 777)) == -1) {

@@ -5,3 +5,4 @@ port/gnw/build/
 port/gnw/*.bin
 port/gnw/*.ro
 *.gnw
+__pycache__/

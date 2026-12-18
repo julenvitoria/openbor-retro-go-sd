@@ -20,6 +20,9 @@
 #define MAX_FD 16
 static FILE *fds[MAX_FD];
 
+/* probe counters: is the engine waiting on the card, and how much */
+volatile uint32_t ob_io_opens, ob_io_reads, ob_io_bytes, ob_io_seeks;
+
 int open(const char *path, int flags, ...)
 {
     const char *mode = "rb";
@@ -28,6 +31,7 @@ int open(const char *path, int flags, ...)
     for (int fd = 3; fd < MAX_FD; fd++)
         if (!fds[fd]) {
             FILE *f = fopen(path, mode);
+            ob_io_opens++;
             if (!f) return -1;
             fds[fd] = f;
             return fd;
@@ -46,6 +50,8 @@ int close(int fd)
 int read(int fd, void *buf, size_t n)
 {
     if (fd < 0 || fd >= MAX_FD || !fds[fd]) return -1;
+    ob_io_reads++;
+    ob_io_bytes += n;
     return (int)fread(buf, 1, n, fds[fd]);
 }
 
@@ -62,6 +68,7 @@ int write(int fd, const void *buf, size_t n)
 off_t lseek(int fd, off_t off, int whence)
 {
     if (fd < 0 || fd >= MAX_FD || !fds[fd]) return -1;
+    ob_io_seeks++;
     if (fseek(fds[fd], (long)off, whence)) return -1;
     return (off_t)ftell(fds[fd]);
 }
@@ -102,4 +109,7 @@ int stat(const char *path, struct stat *st)
 
 double atof(const char *s) { return strtod(s, NULL); }
 long atol(const char *s) { return strtol(s, NULL, 10); }
-int putchar(int c) { printf("%c", c); return c; }
+/* the format behind a volatile pointer: GCC turns printf("%c", c) into
+   putchar(c), which here would call itself until the stack runs out */
+static const char *volatile putchar_fmt = "%c";
+int putchar(int c) { printf(putchar_fmt, c); return c; }

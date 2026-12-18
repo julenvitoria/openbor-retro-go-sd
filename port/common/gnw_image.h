@@ -4,10 +4,16 @@
  * from here instead of decoding the GIF into RAM; the sprite's header (which
  * the engine writes: centre, palette, mask) stays in RAM.
  *
+ * It also holds the pack's directory, so openPackfile() finds a file with
+ * one lookup instead of reading the pack's whole directory off the SD card
+ * on every open.
+ *
  * File layout, little-endian, all offsets from the start of the file:
  *   gnw_image_header
  *   gnw_image_entry[count], sorted by (hash, name)
- *   names (NUL-terminated, as the engine asks for them: lower case, '/')
+ *   gnw_pack_entry[dir_count], sorted by (hash, name)
+ *   names (NUL-terminated; sprites as the engine asks for them: lower case,
+ *   '/'; pack files as the pack spells them)
  *   blobs, each 4-byte aligned: line table + RLE (encodesprite's data[]),
  *   then the palette if the entry has one
  */
@@ -17,7 +23,7 @@
 #include <stdint.h>
 
 #define GNW_IMAGE_MAGIC   0x4E47424Fu /* "OBGN" */
-#define GNW_IMAGE_VERSION 1
+#define GNW_IMAGE_VERSION 2
 
 typedef struct {
 	uint32_t magic;
@@ -25,7 +31,9 @@ typedef struct {
 	uint32_t count;
 	uint32_t file_size;
 	uint32_t pack_size;     /* size of the .PAK it was made from (a check) */
-	uint32_t reserved[3];
+	uint32_t dir_count;     /* pack directory: entries */
+	uint32_t dir_off;       /* and where they start */
+	uint32_t reserved;
 } gnw_image_header;
 
 typedef struct {
@@ -40,6 +48,13 @@ typedef struct {
 	uint8_t pad[3];
 } gnw_image_entry;          /* 36 bytes */
 
+typedef struct {
+	uint32_t hash;          /* gnw_image_hash of the name */
+	uint32_t name_off;
+	uint32_t start;         /* where the file's bytes are in the pack */
+	uint32_t size;
+} gnw_pack_entry;           /* 16 bytes; the first of duplicate names only */
+
 uint32_t gnw_image_hash(const char *name);
 /* Point the lookup at a loaded image (NULL: none). Returns 0 if invalid. */
 int gnw_image_attach(const uint8_t *image, uint32_t size);
@@ -47,5 +62,9 @@ const gnw_image_entry *gnw_image_find(const char *name);
 /* The lookup loadbitmap() would do: extension resolved as openimage(). */
 const gnw_image_entry *gnw_image_find_image(const char *name);
 const uint8_t *gnw_image_base(void);
+/* The pack's directory, compared as openPackfile() does (strcmp on the
+   sanitized name). 1: found; 0: not in the pack; -1: no image attached. */
+int gnw_image_pack_find(const char *name, uint32_t *start, uint32_t *size);
+uint32_t gnw_image_pack_size(void);
 
 #endif

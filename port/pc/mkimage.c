@@ -9,6 +9,7 @@
  *
  * Only PIXEL_8 sprites (what an 8-bit mod loads); anything else is left to
  * the engine, which decodes into RAM when a name is not in the image.
+ * Every file of the pack goes in the image's pack directory (-x included).
  */
 #include <stdio.h>
 #include <stdlib.h>
@@ -38,6 +39,22 @@ static int cmp_item(const void *a, const void *b) {
 	return strcmp(x->name, y->name);
 }
 
+typedef struct {
+	char *name;
+	uint32_t order;         /* position in the pack: the first duplicate wins */
+	gnw_pack_entry e;
+} dirent_t;
+
+static int cmp_dir(const void *a, const void *b) {
+	const dirent_t *x = a, *y = b;
+	int c;
+	if(x->e.hash != y->e.hash)
+		return x->e.hash < y->e.hash ? -1 : 1;
+	if((c = strcmp(x->name, y->name)))
+		return c;
+	return x->order < y->order ? -1 : x->order > y->order;
+}
+
 static uint32_t rd32(const uint8_t *p) { return p[0] | p[1] << 8 | p[2] << 16 | (uint32_t) p[3] << 24; }
 
 static int is_image(const char *n) {
@@ -46,7 +63,7 @@ static int is_image(const char *n) {
 }
 
 int main(int argc, char **argv) {
-	const char *excl[16];
+	const char *excl[64];
 	int nexcl = 0, i;
 	FILE *f;
 	uint8_t *pak;
@@ -55,14 +72,21 @@ int main(int argc, char **argv) {
 	item_t *items = NULL;
 	int nitems = 0, cap = 0;
 	uint64_t blob_total = 0;
+	dirent_t *dirs = NULL;
+	int ndirs = 0, dcap = 0;
 
 	if(argc < 3) {
 		fprintf(stderr, "usage: %s <pack> <out.gnw> [-x prefix]...\n", argv[0]);
 		return 1;
 	}
 	for(i = 3; i + 1 < argc; i += 2)
-		if(!strcmp(argv[i], "-x") && nexcl < 16)
+		if(!strcmp(argv[i], "-x")) {
+			if(nexcl == (int) (sizeof(excl) / sizeof(excl[0]))) {
+				fprintf(stderr, "too many -x\n");
+				return 1;
+			}
 			excl[nexcl++] = argv[i + 1];
+		}
 
 	f = fopen(argv[1], "rb");
 	if(!f) {
@@ -97,6 +121,16 @@ int main(int argc, char **argv) {
 		if(!len)
 			break;
 		snprintf(name, sizeof(name), "%s", (const char *) pak + p + 12);
+		if(ndirs == dcap) {
+			dcap = dcap ? dcap * 2 : 512;
+			dirs = realloc(dirs, dcap * sizeof(*dirs));
+		}
+		dirs[ndirs].name = strdup(name);
+		dirs[ndirs].order = ndirs;
+		dirs[ndirs].e.hash = gnw_image_hash(name);
+		dirs[ndirs].e.start = rd32(pak + p + 4);
+		dirs[ndirs].e.size = rd32(pak + p + 8);
+		ndirs++;
 		p += len;
 		for(k = 0; name[k]; k++)
 			if(name[k] == '\\')
@@ -157,13 +191,26 @@ int main(int argc, char **argv) {
 	}
 
 	qsort(items, nitems, sizeof(*items), cmp_item);
+	qsort(dirs, ndirs, sizeof(*dirs), cmp_dir);
+	{                       /* drop later duplicates */
+		int n = 0;
+		for(i = 0; i < ndirs; i++)
+			if(!n || strcmp(dirs[n - 1].name, dirs[i].name))
+				dirs[n++] = dirs[i];
+		ndirs = n;
+	}
 	{
 		gnw_image_header hd;
-		uint32_t names_off = sizeof(hd) + nitems * sizeof(gnw_image_entry), off = names_off;
+		uint32_t dir_off = sizeof(hd) + nitems * sizeof(gnw_image_entry);
+		uint32_t names_off = dir_off + ndirs * sizeof(gnw_pack_entry), off = names_off;
 		uint8_t zero[4] = { 0 };
 		for(i = 0; i < nitems; i++) {
 			items[i].e.name_off = off;
 			off += strlen(items[i].name) + 1;
+		}
+		for(i = 0; i < ndirs; i++) {
+			dirs[i].e.name_off = off;
+			off += strlen(dirs[i].name) + 1;
 		}
 		for(i = 0; i < nitems; i++) {
 			off = (off + 3) & ~3u;
@@ -181,6 +228,8 @@ int main(int argc, char **argv) {
 		hd.count = nitems;
 		hd.file_size = (off + 3) & ~3u;
 		hd.pack_size = (uint32_t) paksize;
+		hd.dir_count = ndirs;
+		hd.dir_off = dir_off;
 		f = fopen(argv[2], "wb");
 		if(!f) {
 			perror(argv[2]);
@@ -189,8 +238,12 @@ int main(int argc, char **argv) {
 		fwrite(&hd, sizeof(hd), 1, f);
 		for(i = 0; i < nitems; i++)
 			fwrite(&items[i].e, sizeof(gnw_image_entry), 1, f);
+		for(i = 0; i < ndirs; i++)
+			fwrite(&dirs[i].e, sizeof(gnw_pack_entry), 1, f);
 		for(i = 0; i < nitems; i++)
 			fwrite(items[i].name, strlen(items[i].name) + 1, 1, f);
+		for(i = 0; i < ndirs; i++)
+			fwrite(dirs[i].name, strlen(dirs[i].name) + 1, 1, f);
 		for(i = 0; i < nitems; i++) {
 			long pos = ftell(f);
 			fwrite(zero, 1, (items[i].e.blob_off - pos), f);
@@ -203,8 +256,8 @@ int main(int argc, char **argv) {
 		}
 		fwrite(zero, 1, hd.file_size - ftell(f), f);
 		fclose(f);
-		printf("%d sprites, %llu bytes of sprite data, image %u bytes\n", nitems,
-		       (unsigned long long) blob_total, hd.file_size);
+		printf("%d sprites, %llu bytes of sprite data, %d pack files, image %u bytes\n", nitems,
+		       (unsigned long long) blob_total, ndirs, hd.file_size);
 	}
 	return 0;
 }

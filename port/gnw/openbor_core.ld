@@ -5,9 +5,10 @@
  * heap, the libc glue, the sprite image lookup), the flash loader,
  * libgcc/libm, all .data and .bss. Then the heap (ob_heap.c).
  *
- * ITCM: the 8-bit sprite blitter (spritef.o), run every frame. ITCM code
- * must never call into the flash blob: it is copied before the loader
- * rebases anything (check the map: no veneer to 0xCAFE.. from .core_itcm).
+ * ITCM: the 8-bit sprite blitter (spritef.o) and the pixel copies it calls
+ * (pixelformat.o), run every frame. The firmware copies ITCM before the
+ * loader runs, so the loader rebases the 0xCAFE.. words there too (the
+ * veneers to the 16/32-bit blitters, which an 8-bit mod never calls).
  *
  * Flash: every other engine object's code and constants, linked at the
  * sentinel 0xCAFE0000 and shipped as /cores/openbor.ro. At start
@@ -97,6 +98,7 @@ SECTIONS
   {
     __CORE_ITCM_CODE_START__ = .;
     *spritef.o (.text*)
+    *pixelformat.o (.text*)
     . = ALIGN(4);
     __CORE_ITCM_CODE_END__ = .;
   } >ITCM AT>RAM_EMU :itcm

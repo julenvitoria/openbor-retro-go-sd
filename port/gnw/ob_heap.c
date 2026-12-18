@@ -30,6 +30,9 @@ static pool_t pools[MAX_REGIONS];
    (a refusal with plenty free in all is fragmentation, not a full heap) */
 volatile uint32_t ob_heap_fails, ob_heap_fail_size;
 volatile uint32_t ob_heap_fail_free, ob_heap_fail_largest;
+/* gnw_main.c: what the probe reads; kept live here, not once a frame, so a
+   load that runs out before the first frame still shows its peak */
+extern volatile uint32_t ob_heap_used, ob_heap_peak;
 
 static void largest_free(void *ptr, size_t size, int used, void *user)
 {
@@ -58,6 +61,13 @@ static void *refused(size_t n)
     }
     ob_heap_fail_largest = (uint32_t)m;
     ob_heap_fail_free = (uint32_t)(heap_size - heap_used);
+    printf("openbor: out of memory: %u bytes asked, %u free, largest %u\n",
+           (unsigned)n, (unsigned)(heap_size - heap_used), (unsigned)m);
+#ifdef OB_HEAP_SITES
+    /* measuring build: stop here, so the probe reads the table as it was */
+    extern void wdog_refresh(void);
+    for (;;) wdog_refresh();
+#endif
     return NULL;
 }
 
@@ -83,6 +93,8 @@ static void count(void *p, int sign)
         heap_used -= n;
         heap_blocks--;
     }
+    ob_heap_used = (uint32_t)heap_used;
+    ob_heap_peak = (uint32_t)heap_peak;
 }
 
 bool ob_heap_add(void *mem, size_t size)
@@ -95,47 +107,96 @@ bool ob_heap_add(void *mem, size_t size)
     return true;
 }
 
-void *malloc(size_t n)
+#ifdef OB_HEAP_SITES
+/* Measuring build only (make EXTRA_DEFS=-DOB_HEAP_SITES): the live bytes per
+   calling function, for the probe to dump (ob_heap_sites: return address,
+   live bytes, block count, OB_HEAP_SITES_N rows). Every block carries 8 more
+   bytes in front holding its row, so the totals run that much high. */
+#define OB_HEAP_SITES_N 128
+volatile uint32_t ob_heap_sites[OB_HEAP_SITES_N][3];
+#define SITE_HDR 8
+
+static void *site_take(void *p, size_t n, uint32_t lr)
+{
+    if (!p) return NULL;
+    uint32_t k;
+    for (k = 0; k < OB_HEAP_SITES_N - 1; k++)
+        if (ob_heap_sites[k][0] == lr || ob_heap_sites[k][0] == 0) break;
+    ob_heap_sites[k][0] = lr;            /* the last row takes the overflow */
+    ob_heap_sites[k][1] += n;
+    ob_heap_sites[k][2]++;
+    ((uint32_t *)p)[0] = k;
+    ((uint32_t *)p)[1] = (uint32_t)n;
+    return (uint8_t *)p + SITE_HDR;
+}
+
+static void *site_base(void *p)
+{
+    uint32_t *h = (uint32_t *)((uint8_t *)p - SITE_HDR);
+    ob_heap_sites[h[0]][1] -= h[1];
+    ob_heap_sites[h[0]][2]--;
+    return h;
+}
+#define LR() ((uint32_t)(uintptr_t)__builtin_return_address(0))
+#else
+#define SITE_HDR 0
+#define site_take(p, n, lr) (p)
+#define site_base(p) (p)
+#define LR() 0
+#endif
+
+__attribute__((noinline)) void *malloc(size_t n)
 {
     if (!heap) return NULL;
-    void *p = tlsf_malloc(heap, n ? n : 1);
+    void *p = tlsf_malloc(heap, (n ? n : 1) + SITE_HDR);
     if (!p) return refused(n);
     count(p, 1);
-    return p;
+    return site_take(p, n, LR());
 }
 
 void free(void *p)
 {
     if (!p || !heap) return;
+    p = site_base(p);
     count(p, -1);
     tlsf_free(heap, p);
 }
 
 /* tlsf_malloc, not malloc: GCC turns malloc + memset(0) into a call to
    calloc, which here is this function -- an endless tail call */
-void *calloc(size_t a, size_t b)
+__attribute__((noinline)) void *calloc(size_t a, size_t b)
 {
     if (!heap || (b && a > SIZE_MAX / b)) return NULL;
     size_t n = a * b;
-    void *p = tlsf_malloc(heap, n ? n : 1);
+    void *p = tlsf_malloc(heap, (n ? n : 1) + SITE_HDR);
     if (!p) return refused(n);
     count(p, 1);
+    p = site_take(p, n, LR());
     memset(p, 0, n);
     return p;
 }
 
-void *realloc(void *p, size_t n)
+__attribute__((noinline)) void *realloc(void *p, size_t n)
 {
     if (!heap) return NULL;
-    if (!p) return malloc(n);
+    if (!p) {
+        void *q = tlsf_malloc(heap, (n ? n : 1) + SITE_HDR);
+        if (!q) return refused(n);
+        count(q, 1);
+        return site_take(q, n, LR());
+    }
     if (!n) { free(p); return NULL; }
+    p = site_base(p);
     size_t old = tlsf_block_size(p);
-    void *q = tlsf_realloc(heap, p, n);
-    if (!q) return refused(n);               /* the old block stays, as C says */
+    void *q = tlsf_realloc(heap, p, n + SITE_HDR);
+    if (!q) {                                /* the old block stays, as C says */
+        (void)site_take(p, old - SITE_HDR, LR());
+        return refused(n);
+    }
     heap_used -= old;
     heap_blocks--;
     count(q, 1);
-    return q;
+    return site_take(q, n, LR());
 }
 
 /* for Lua (third_party/lua/lgc.c, LUA_GC_ROOM): the bytes the heap can still

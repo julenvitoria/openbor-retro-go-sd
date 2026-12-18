@@ -31,6 +31,8 @@ extern uint32_t __ob_flash_start__;
 extern uint32_t __ob_flash_end__;
 extern uint32_t _OB_FLASH_RO_CODE_START;
 extern uint32_t _OB_FLASH_RO_CODE_END;
+extern uint32_t __CORE_ITCM_CODE_START__;
+extern uint32_t __CORE_ITCM_CODE_END__;
 
 static int ob_rebase_cafe_word(uint32_t *word, uint32_t cafe_base, uint32_t cafe_size,
                                 int32_t offset)
@@ -85,6 +87,12 @@ static void ob_patch_ram_to_flash(uint8_t *flash, uint32_t flash_len)
         if (((uintptr_t)ptr & 0x3ffu) == 0)
             wdog_refresh();
     }
+
+    /* ITCM: copied by the firmware before this ran; its veneers to code in
+       the blob still hold 0xCAFE.. addresses */
+    for (ptr = (uint32_t *)&__CORE_ITCM_CODE_START__; ptr < (uint32_t *)&__CORE_ITCM_CODE_END__; ptr++)
+        ob_rebase_cafe_word(ptr, cafe_base, flash_len, offset);
+    __asm__ volatile("dsb\n\tisb" ::: "memory");
 }
 
 static uint32_t s_ob_ro_size;

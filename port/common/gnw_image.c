@@ -5,6 +5,8 @@
 static const uint8_t *img;
 static const gnw_image_entry *entries;
 static uint32_t nentries;
+static const gnw_pack_entry *dir;
+static uint32_t ndir;
 
 uint32_t gnw_image_hash(const char *name) {
 	uint32_t h = 2166136261u;
@@ -22,16 +24,47 @@ int gnw_image_attach(const uint8_t *image, uint32_t size) {
 	img = NULL;
 	entries = NULL;
 	nentries = 0;
+	dir = NULL;
+	ndir = 0;
 	if(!image || size < sizeof(*hd) || hd->magic != GNW_IMAGE_MAGIC || hd->version != GNW_IMAGE_VERSION
-	   || hd->file_size != size || sizeof(*hd) + hd->count * sizeof(gnw_image_entry) > size)
+	   || hd->file_size != size || sizeof(*hd) + hd->count * sizeof(gnw_image_entry) > size
+	   || (hd->dir_off & 3) || hd->dir_off > size || hd->dir_count > (size - hd->dir_off) / sizeof(gnw_pack_entry))
 		return 0;
 	img = image;
 	entries = (const gnw_image_entry *) (image + sizeof(*hd));
 	nentries = hd->count;
+	dir = (const gnw_pack_entry *) (image + hd->dir_off);
+	ndir = hd->dir_count;
 	return 1;
 }
 
 const uint8_t *gnw_image_base(void) { return img; }
+
+uint32_t gnw_image_pack_size(void) {
+	return img ? ((const gnw_image_header *) img)->pack_size : 0;
+}
+
+int gnw_image_pack_find(const char *name, uint32_t *start, uint32_t *size) {
+	uint32_t h, lo = 0, hi;
+	if(!img)
+		return -1;
+	h = gnw_image_hash(name);
+	hi = ndir;
+	while(lo < hi) {        /* first entry with hash >= h */
+		uint32_t mid = (lo + hi) / 2;
+		if(dir[mid].hash < h)
+			lo = mid + 1;
+		else
+			hi = mid;
+	}
+	for(; lo < ndir && dir[lo].hash == h; lo++)
+		if(!strcmp((const char *) img + dir[lo].name_off, name)) {
+			*start = dir[lo].start;
+			*size = dir[lo].size;
+			return 1;
+		}
+	return 0;
+}
 
 static int name_eq(const char *a, const char *b) {
 	for(; *a && *b; a++, b++) {
