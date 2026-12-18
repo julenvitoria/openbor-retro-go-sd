@@ -44,3 +44,9 @@ build now skips `pak_init()` (marked `GNW` edit in packfile.c). BOR still
 plays the same; profiler peak 7.77 MB -> 4.55 MB. Next largest: decoded
 sprites (~2.2 MB with `loadsprite2`), which the flash pack tool will
 take out of RAM.
+
+Next RAM cuts, not done yet because the PC runner does not check sound
+output: `mixbuf` in soundmix.c is `SB_BUFFER_SIZE*8` (256 K here) and
+music is `MUSIC_NUM_BUFFERS` (4) × `MUSIC_BUF_SIZE` (16 K samples) × 2 B
+plus an 8 K ADPCM input buffer. Both can shrink once the console's audio
+callback size is fixed; verify by dumping the mixed PCM on the PC first.
