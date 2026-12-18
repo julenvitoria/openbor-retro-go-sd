@@ -37,7 +37,7 @@ char *GfxBlitterNames[64] = { "None", NULL }; /* only read by the menu */
 static long frames_max = 600;
 static long dump_every = 0;
 static long frame_no = 0;
-static const char *dump_dir = "build/run/pc/frames";
+static const char *dump_dir = "frames"; /* relative to the working dir */
 
 #define MAX_EVENTS 256
 static struct { long frame; u32 keys; } events[MAX_EVENTS];
