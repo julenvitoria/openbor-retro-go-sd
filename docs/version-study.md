@@ -99,6 +99,19 @@ The choice between rofl0r and 2015 depends on the modules: ask the user
 which ones he wants to play, then check each one's `models.txt`/scripts
 against the two engines.
 
+## Modules the user wants (2026-12-18)
+
+1. Beats of Rage itself (Senile Team's original game, BOR.PAK): no
+   scripts, small, 8-bit. Every candidate above plays it; it is the first
+   target and the reference for the PC runner.
+2. A He-Man module (which one is still to be named): check its required
+   build, sprite volume and scripts before settling between rofl0r and
+   the 2015 build.
+
+This keeps the recommendation: OpenBOR 3.0 of the 8-bit era. BOR 1.0029
+would also play target 1, but its DOS/Watcom asm would have to be
+rewritten and it would close the door on any later module.
+
 ## Next steps (phases)
 
 1. Base version and structure: vendor the chosen engine (tools/vendor
