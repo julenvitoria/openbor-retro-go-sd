@@ -105,6 +105,15 @@ def window(rows, name, R):
              heap_kb=y['ob_heap_used'] >> 10, pico_kb=y['ob_heap_peak'] >> 10, fallos=y['ob_heap_fails'],
              fallo_b=y['ob_heap_fail_size'], cortes_sonido=y['ob_snd_under'] - x['ob_snd_under'],
              aperturas=y['ob_io_opens'] - x['ob_io_opens'], bytes_sd=y['ob_io_bytes'] - x['ob_io_bytes'])
+    # the longest stretch with no new frame (a model loaded mid-level), to
+    # the sampling's resolution (rows about 0.25 s apart)
+    gap, last = 0.0, x
+    for r in q[1:]:
+        if r['ob_frames'] != last['ob_frames']:
+            last = r
+        else:
+            gap = max(gap, r['t'] - last['t'])
+    v['parada_max_s'] = round(gap, 2)
     R['ventanas'][name] = v; say('VENTANA', name, json.dumps(v, ensure_ascii=False))
 
 

@@ -123,6 +123,25 @@ difference counts):
 | 5b | +169 KB | no |
 | 6a | +206 KB | no |
 
+**Since then (branch `lazy-models`):** each enemy's model is loaded when it
+first appears and freed when nothing uses it. Up to 10 unused ones stay
+loaded, and the one spawned least recently goes first. Its sprites go with it
+unless another model shares them. Walking each Easy part whole on the PC
+(`OB_LEVEL`, `OB_KILL=240`, `OB_CHEATS=1`, heap profiler), the peak is at most
+925 KiB (3c). Before, level 1a alone needed 988 KiB at load by the same
+measure, and that fits on the console:
+
+| Part | 1a | 1b | 1c | 2 | 3a | 3b | 3c | 4a | 4b | 5a | 5b | 6a | 6b | 6c |
+|---|---|---|---|---|---|---|---|---|---|---|---|---|---|---|
+| Peak, KiB | 911 | 870 | 870 | 862 | 905 | 910 | 925 | 855 | 859 | 873 | 876 | 897 | 903 | 846 |
+
+In gwemu, level 1,
+End Game, the title and a second game refuse nothing, and the title needs
+491 KB instead of 550. A model loaded in the middle of a level stops the
+picture until it is in; gwemu cannot say for how long. Level 6a was not run
+in gwemu: its 6.6 MB image takes the emulated firmware about 100 s to cache,
+and the cache starts again from zero on every run.
+
 The difference is the characters, not the scenery: the backgrounds and
 panels are sprites read from flash. Level 6a brings more kinds of enemy, and
 their models grow `addframe` (+28 KB), `loadsprite` (+25 KB +12 KB),
