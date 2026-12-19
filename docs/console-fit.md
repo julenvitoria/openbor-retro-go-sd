@@ -65,11 +65,53 @@ The fix: `palette.c` refreshes the watchdog once per table row, and
 every call. The window is 127, so refreshing often is safe. PC frames are
 unchanged.
 
-Two problems remain, neither of them new on the console:
+Two messages are not problems of the port:
 
-- `data/sounds/go.wav` and `block.wav` fail to load, in gwemu too.
-- One 8 KB allocation is refused in the menus. gwemu shows no refusal on the
-  same path. It does not stop the level from loading or playing.
+- `data/sounds/go.wav` and `block.wav` fail to load because the BOR pack
+  does not have them (models.txt names them; the pack has neither file).
+- The 8 KB refused in the menus was a music buffer (the intro music does not
+  fit). Its error path leaked the buffers it had taken; it now frees them.
+
+### Game over (fixed)
+
+Two of five long runs restarted after a game over. The firmware's log showed
+the title's 75 KB background refused (113 KB free, the largest piece 40 KB)
+and then `loadscreen`'s assert. The heap was fragmented:
+
+- the level block (88 KB) and the background's blend tables (64 KB each,
+  two in level 1) stay allocated from one level to the next;
+- after a game they sat where the menus had their full screens;
+- a second game then found no 88 KB, then no 64 KB, in one piece.
+
+Now, when a game ends, the level block and the blend tables are given back.
+Before a level takes its big blocks, the menus' background and tables go
+first. `loadscreen` reuses a screen of the same size instead of freeing it
+first. In gwemu, End Game → GAME OVER → hall of fame → title → a new game
+into level 1 refuses nothing; the heap is back to 550 KB at the title, as on
+the first boot. (`bor_console.py --endgame 10 --segunda 5`.)
+
+### The other levels (PC, measured)
+
+A test build can start a game at any level (`GNW_FIRST_LEVEL`). On the PC all
+14 parts of the Easy set load and play with the full sprite image. Their
+memory peak at load, against level 1 (the PC's heap is larger, so only the
+difference counts):
+
+| Level | Peak vs 1a | Fits the console's ~40 KB margin? |
+|---|---:|---|
+| 1b, 4b | −35 to −41 KB | yes |
+| 2, 3a, 4a, 5a, 1c, 6b | −29 to +18 KB | yes |
+| 3c | +61 KB | no |
+| 6c | +93 KB | no |
+| 5b | +169 KB | no |
+| 6a | +206 KB | no |
+
+The difference is the characters, not the scenery: the backgrounds and
+panels are sprites read from flash. Level 6a brings more kinds of enemy, and
+their models grow `addframe` (+28 KB), `loadsprite` (+25 KB +12 KB),
+`alloc_anim` (+23 KB), `prepare_sprite_map` (+16 KB) and `init_model`
+(+29 KB). Those levels need the model data made smaller, or models unloaded
+between levels.
 
 ## Where it stands (gwemu, measured)
 
