@@ -9,7 +9,7 @@ Over the debug probe, through DosAT's gnwmanager and the shared probe rules
 the probe is opened only when no openocd runs, the try comes right after the
 open, the remote input word is set to 0 and the probe closed whatever happens.
 
-1. /CONFIG = CONFIG_SESION with ONLY startup_file, volume 4 and backlight 8
+1. /CONFIG = CONFIG_SESION with ONLY startup_file, volume (4, or --volume) and backlight 8
    changed (the owner's rule), written and read back; /data/off.sav, if
    there, copied to OUT first and removed (it would resume another game).
 2. A clean restart; the core's counters (ob_stage, ob_frames...) are read
@@ -34,6 +34,7 @@ A = argparse.ArgumentParser()
 A.add_argument('out')
 A.add_argument('--pak', default='/roms/openbor/bor.pak')
 A.add_argument('--load', type=float, default=240, help='seconds to wait for the engine to run')
+A.add_argument('--volume', type=int, default=4, help='console volume for the run (the rule is 4; 0 checks the muted path)')
 A.add_argument('--menus', type=float, default=90, help='seconds of GAME presses to reach the level')
 A.add_argument('--play', type=float, default=40, help='seconds played in the level')
 A.add_argument('--emu', action='store_true', help='rehearse under gwemu on build/run/gwemu (its fw and card), no gnwmanager')
@@ -122,7 +123,7 @@ tgt = None
 if a.emu:
     from common.target import GwemuTarget, Image, linked_bank
     G = REPO + '/build/run/gwemu'; fw = G + '/fw'; card = G + '/sd_bor_cached.img'
-    blob = patch(own, startup_file=a.pak, volume=4, backlight=8); assert blob
+    blob = patch(own, startup_file=a.pak, volume=a.volume, backlight=8); assert blob
     open(OUT + '/CONFIG.emu', 'wb').write(blob)
     env = dict(os.environ, PATH=os.path.expanduser('~/.local/opt/mtools/usr/bin:') + os.environ['PATH'])
     subprocess.run(['mcopy', '-o', '-i', card + '@@1M', OUT + '/CONFIG.emu', '::/CONFIG'], check=True, env=env)
@@ -142,9 +143,9 @@ try:
         d = bytes(g.sd_read_file('/data/off.sav')); k = f'{OUT}/off.sav.{int(time.time())}'
         open(k, 'wb').write(d); assert open(k, 'rb').read() == d
         g.sd_unlink('/data/off.sav'); say('off.sav copiado a', k, 'y quitado')
-    blob = patch(own, startup_file=a.pak, volume=4, backlight=8); assert blob, 'CONFIG not recognised'
+    blob = patch(own, startup_file=a.pak, volume=a.volume, backlight=8); assert blob, 'CONFIG not recognised'
     g.sd_write_file('/CONFIG', blob); assert bytes(g.sd_read_file('/CONFIG')) == blob
-    say('CONFIG de prueba escrito: inicio', a.pak, 'volumen 4, brillo 8')
+    say('CONFIG de prueba escrito: inicio', a.pak, 'volumen', a.volume, 'brillo 8')
     sonda.reinicia(b); fase = 'lanzado'; t0 = time.monotonic()
   if True:
     last = None; rows = []
