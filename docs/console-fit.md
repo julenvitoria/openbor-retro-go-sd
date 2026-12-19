@@ -143,7 +143,8 @@ End Game, the title and a second game refuse nothing, and the title needs
   refusal. The menus' 8 KB music refusal is gone too (676 KB in use there
   instead of 711).
 - End Game, the title, then 60 s of a second game: 60 fps, its enemies
-  loaded as they came, no refusal. Later games now have their music.
+  loaded as they came, no refusal (the level music no longer fails to load
+  in a later game; at volume 0 it was not heard).
 - No stretch without a frame in the level as long as the sampling's 0.25 s:
   loading a model mid-level does not show at that resolution. A model loaded in the middle of a level stops the
 picture until it is in; gwemu cannot say for how long. Level 6a was not run
