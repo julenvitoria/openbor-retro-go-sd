@@ -123,7 +123,7 @@ difference counts):
 | 5b | +169 KB | no |
 | 6a | +206 KB | no |
 
-**Since then (branch `lazy-models`):** each enemy's model is loaded when it
+**Since then:** each enemy's model is loaded when it
 first appears and freed when nothing uses it. Up to 10 unused ones stay
 loaded, and the one spawned least recently goes first. Its sprites go with it
 unless another model shares them. Walking each Easy part whole on the PC
@@ -137,7 +137,15 @@ measure, and that fits on the console:
 
 In gwemu, level 1,
 End Game, the title and a second game refuse nothing, and the title needs
-491 KB instead of 550. A model loaded in the middle of a level stops the
+491 KB instead of 550. On the console (20:04–20:11, volume 0, level-1 image):
+
+- 170 s of level 1 to the game over and the hall of fame: 58.5 fps, no
+  refusal. The menus' 8 KB music refusal is gone too (676 KB in use there
+  instead of 711).
+- End Game, the title, then 60 s of a second game: 60 fps, its enemies
+  loaded as they came, no refusal. Later games now have their music.
+- No stretch without a frame in the level as long as the sampling's 0.25 s:
+  loading a model mid-level does not show at that resolution. A model loaded in the middle of a level stops the
 picture until it is in; gwemu cannot say for how long. Level 6a was not run
 in gwemu: its 6.6 MB image takes the emulated firmware about 100 s to cache,
 and the cache starts again from zero on every run.
