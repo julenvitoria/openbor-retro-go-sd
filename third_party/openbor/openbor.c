@@ -320,6 +320,15 @@ unsigned int models_loaded = 0;
 unsigned int models_cached = 0;
 
 entity *ent_list[MAX_ENTS];
+#ifdef GNW
+#define GNW_LAZY 3	/* model->unload: loaded on spawn, freed when unused */
+static int gnw_lazy_depth;
+static int gnw_sprite_owner = -1;	/* the model being loaded on spawn, or -1 */
+static int sprite_slots_free;	/* slots of sprite_map freed with a model */
+static int model_in_use(s_model *m);
+static void free_lazy_model(s_model *m);
+void gnw_free_unused_models(int keep);
+#endif
 entity *self;
 int ent_count = 0;		// log count of entites
 int ent_max = 0;
@@ -2417,7 +2426,55 @@ void freesprites() {
 	}
 	freeAndNull((void**) &sprite_map);
 	sprites_loaded = 0;
+#ifdef GNW
+	sprite_slots_free = 0;
+#endif
 }
+
+#ifdef GNW
+/* GNW: sprites loaded with a model that comes and goes (gnw_lazy_model) are
+   freed with it, unless something else uses them too. Their slots in
+   sprite_map are taken again, so the map does not grow level after level. */
+void prepare_sprite_map(size_t size);
+
+static void sprite_shared(int i) {
+	if(sprite_map[i].owner != gnw_sprite_owner && sprite_map[i].owner != -1)
+		sprite_map[i].owner = -2;
+}
+
+static int sprite_slot(void) {
+	int k;
+	if(sprite_slots_free)
+		for(k = 0; k < sprites_loaded; k++)
+			if(!sprite_map[k].filename) {
+				--sprite_slots_free;
+				return k;
+			}
+	prepare_sprite_map(sprites_loaded + 1);
+	return sprites_loaded++;
+}
+
+static void free_model_sprites(int owner) {
+	int k;
+	s_sprite_list **pp, *node;
+	for(k = 0; k < sprites_loaded; k++) {
+		if(!sprite_map[k].filename || sprite_map[k].owner != owner)
+			continue;
+		if(sprite_map[k].primary) {
+			for(pp = &sprite_list; (node = *pp); pp = &node->next)
+				if(node->sprite == sprite_map[k].sprite) {
+					*pp = node->next;
+					free(node->filename);
+					free(node->sprite);
+					free(node);
+					break;
+				}
+		}
+		memset(&sprite_map[k], 0, sizeof(sprite_map[k]));
+		++sprite_slots_free;
+	}
+}
+#endif
 
 // allocate enough members for sprite_map
 void prepare_sprite_map(size_t size) {
@@ -2449,10 +2506,17 @@ int loadsprite(char *filename, int ofsx, int ofsy, int bmpformat) {
 
 	for(i = 0; i < sprites_loaded; i++) {
 		if(sprite_map != NULL) {
+#ifdef GNW
+			if(!sprite_map[i].filename)
+				continue;	/* a slot freed with its model */
+#endif
 			if(stricmp(sprite_map[i].filename, filename) == 0) {
-				if(sprite_map[i].ofsx == ofsx && sprite_map[i].ofsy == ofsy)
+				if(sprite_map[i].ofsx == ofsx && sprite_map[i].ofsy == ofsy) {
+#ifdef GNW
+					sprite_shared(i);
+#endif
 					return i;
-				else {
+				} else {
 #ifdef GNW /* GNW: the clip box comes with the flash image's entry */
 					const gnw_image_entry *ge = gnw_image_find_image(filename);
 					if(ge && ge->pixelformat == bmpformat) {
@@ -2466,6 +2530,21 @@ int loadsprite(char *filename, int ofsx, int ofsy, int bmpformat) {
 						shutdown(1, "Unable to load file '%s'\n", filename);
 					clipbitmap(bitmap, &clipl, &clipr, &clipt, &clipb);
 					}
+#ifdef GNW
+					{
+						int k = sprite_slot();
+						sprite_shared(i);
+						sprite_map[k].filename = sprite_map[i].filename;
+						sprite_map[k].sprite = sprite_map[i].sprite;
+						sprite_map[k].ofsx = ofsx;
+						sprite_map[k].ofsy = ofsy;
+						sprite_map[k].centerx = ofsx - clipl;
+						sprite_map[k].centery = ofsy - clipt;
+						sprite_map[k].owner = sprite_map[i].owner == gnw_sprite_owner ? gnw_sprite_owner : -2;
+						sprite_map[k].primary = 0;
+						return k;
+					}
+#endif
 					prepare_sprite_map(sprites_loaded + 1);
 					sprite_map[sprites_loaded].filename = sprite_map[i].filename;
 					sprite_map[sprites_loaded].sprite = sprite_map[i].sprite;
@@ -2535,6 +2614,22 @@ int loadsprite(char *filename, int ofsx, int ofsy, int bmpformat) {
 		sprite_list = curr;
 		sprite_list->next = head;
 	}
+#ifdef GNW
+	{
+		int k = sprite_slot();
+		sprite_map[k].filename = sprite_list->filename;
+		sprite_map[k].sprite = sprite_list->sprite;
+		sprite_map[k].ofsx = ofsx;
+		sprite_map[k].ofsy = ofsy;
+		sprite_map[k].centerx = ofsx - clipl;
+		sprite_map[k].centery = ofsy - clipt;
+		sprite_map[k].owner = gnw_sprite_owner;
+		sprite_map[k].primary = 1;
+		if(bitmap)
+			freebitmap(bitmap);
+		return k;
+	}
+#endif
 	prepare_sprite_map(sprites_loaded + 1);
 	sprite_map[sprites_loaded].filename = sprite_list->filename;
 	sprite_map[sprites_loaded].sprite = sprite_list->sprite;
@@ -4396,6 +4491,9 @@ s_model *load_cached_model(char *name, char *owner, char unload) {
 
 	modelCommands cmd;
 	modelAttackCommands atk_cmd;
+#ifdef GNW
+	int gnw_owner_saved = -1;
+#endif
 	s_scripts tempscripts;
 	int *int_ptr;
 
@@ -4405,9 +4503,16 @@ s_model *load_cached_model(char *name, char *owner, char unload) {
 
 	// Model already loaded but we might want to unload after level is completed.
 	if((tempmodel = findmodel(name)) != NULL) {
+#ifdef GNW /* GNW: a lazy load does not change what others loaded */
+		if(!gnw_lazy_depth)
+#endif
 		update_model_loadflag(tempmodel, unload);
 		return tempmodel;
 	}
+#ifdef GNW
+	if(gnw_lazy_depth)
+		unload = GNW_LAZY;
+#endif
 
 	cacheindex = get_cached_model_index(name);
 	if(cacheindex < 0)
@@ -4427,6 +4532,10 @@ s_model *load_cached_model(char *name, char *owner, char unload) {
 
 	//_peek_model_name(cacheindex);
 	newchar = init_model(cacheindex, unload);
+#ifdef GNW
+	gnw_owner_saved = gnw_sprite_owner;
+	gnw_sprite_owner = unload == GNW_LAZY ? cacheindex : -1;
+#endif
 	//newchar->name = name;
 
 	//attention, we increase models_loaded here, this can be dangerous if we access that value later on,
@@ -6081,6 +6190,9 @@ s_model *load_cached_model(char *name, char *owner, char unload) {
 	lCleanup:
 	freeAndNull((void**) &buf);
 	freeAndNull((void**) &scriptbuf);
+#ifdef GNW
+	gnw_sprite_owner = gnw_owner_saved;
+#endif
 
 	if(!shutdownmessage)
 		return newchar;
@@ -7571,6 +7683,7 @@ static void release_blend_tables(void) {
    assert). */
 static void release_level_memory(void) {
 	int i;
+	gnw_free_unused_models(0);	/* the enemies' models (kill_all ran) */
 	free(block);
 	block = NULL;
 	for(i = 0; i < MAX_BLENDINGS; i++)
@@ -7603,6 +7716,21 @@ void unload_level() {
 			if(!temp)
 				break;
 			if(temp->unload) {
+#ifdef GNW
+				if(temp->unload == GNW_LAZY) {
+					/* one an entity still uses (a weapon a player
+					   carries on) goes at a later spawn */
+					if(model_in_use(temp)) {
+						temp = getNextModel();
+						continue;
+					}
+					free_lazy_model(temp);
+					temp = getCurrentModel();
+					continue;
+				}
+				if(temp->index >= 0 && temp->index < models_cached && model_cache[temp->index].model == temp)
+					model_cache[temp->index].model = NULL;
+#endif
 				free_model(temp);
 				temp = getCurrentModel();
 			} else
@@ -7727,6 +7855,9 @@ void load_level(char *filename) {
 	char string[128] = { "" };
 	s_spawn_entry next;
 	s_model *tempmodel, *cached_model;
+#ifdef GNW
+	int gnw_ci;
+#endif
 
 	int i = 0, j = 0, crlf = 0;
 	int usemap[MAX_BLENDINGS];
@@ -7781,6 +7912,9 @@ void load_level(char *filename) {
 	if(!isLoadingScreenTypeBg(loadingbg[1].set))
 		freescreen(&background);
 	release_blend_tables();
+	/* the last level's enemies too: alive or lying there when it ended,
+	   unload_level kept them */
+	gnw_free_unused_models(0);
 	level = level_block();
 #else
 	level = calloc(1, sizeof(s_level));
@@ -8361,6 +8495,15 @@ void load_level(char *filename) {
 #ifdef DEBUG
 				printf("load_level: spawn %s, %s, cached: %p\n", GET_ARG(1), filename, cached_model);
 #endif
+#ifdef GNW /* GNW: loaded when it appears (gnw_lazy_model) */
+				if(!cached_model && (gnw_ci = get_cached_model_index(GET_ARG(1))) >= 0) {
+					next.name = model_cache[gnw_ci].name;
+					next.index = gnw_ci;
+					next.spawntype = 1;
+					crlf = 1;
+					break;
+				}
+#endif
 				if(cached_model)
 					tempmodel = cached_model;
 				else
@@ -8466,6 +8609,13 @@ void load_level(char *filename) {
 				}
 				// Load model (if not loaded already)
 				cached_model = findmodel(GET_ARG(1));
+#ifdef GNW /* GNW: loaded when it is dropped (gnw_lazy_model) */
+				if(!cached_model && (gnw_ci = get_cached_model_index(GET_ARG(1))) >= 0) {
+					next.item = model_cache[gnw_ci].name;
+					next.itemindex = gnw_ci;
+					break;
+				}
+#endif
 				if(cached_model)
 					tempmodel = cached_model;
 				else
@@ -8488,6 +8638,13 @@ void load_level(char *filename) {
 				//spawn with a weapon 2007-2-12 by UTunnels
 				// Load model (if not loaded already)
 				cached_model = findmodel(GET_ARG(1));
+#ifdef GNW /* GNW: loaded when it appears (gnw_lazy_model) */
+				if(!cached_model && (gnw_ci = get_cached_model_index(GET_ARG(1))) >= 0) {
+					next.weapon = model_cache[gnw_ci].name;
+					next.weaponindex = gnw_ci;
+					break;
+				}
+#endif
 				if(cached_model)
 					tempmodel = cached_model;
 				else
@@ -9956,6 +10113,74 @@ void ent_set_model(entity * ent, char *modelname) {
 }
 
 
+#ifdef GNW
+/* GNW: the models a level spawns are loaded when the entity appears and
+   freed once no entity uses them. A level that loaded all its enemies at
+   once (6a: 16 kinds) needed up to 200 KB more than level 1, and the
+   models stayed loaded for the rest of the game. */
+static int model_in_use(s_model *m) {
+	int i;
+	entity *o;
+	for(i = 0; i < ent_max; i++)
+		if(ent_list[i] && ent_list[i]->exists &&
+		   (ent_list[i]->model == m || ent_list[i]->defaultmodel == m))
+			return 1;
+	/* the status bar still shows the last enemy hit, dead or not: its icon
+	   and its colour map are the model's */
+	for(i = 0; i < MAX_PLAYERS; i++)
+		if(player[i].ent && (o = player[i].ent->opponent) &&
+		   (o->model == m || o->defaultmodel == m))
+			return 1;
+	return 0;
+}
+
+static void free_lazy_model(s_model *m) {
+	int index = m->index;
+	if(index >= 0 && index < models_cached && model_cache[index].model == m)
+		model_cache[index].model = NULL;
+	free_model(m);
+	free_model_sprites(index);
+}
+
+/* Unused ones stay loaded while there are GNW_LAZY_KEEP lazy models or
+   fewer: an enemy that comes back soon is not loaded again. The one spawned
+   least recently goes first. */
+#ifndef GNW_LAZY_KEEP
+#define GNW_LAZY_KEEP 10
+#endif
+void gnw_free_unused_models(int keep) {
+	s_model *m, *old;
+	int lazy = 0;
+	for(m = getFirstModel(); m; m = getNextModel())
+		if(m->unload == GNW_LAZY)
+			lazy++;
+	while(lazy >= keep) {
+		old = NULL;
+		for(m = getFirstModel(); m; m = getNextModel())
+			if(m->unload == GNW_LAZY && !model_in_use(m) &&
+			   (!old || m->gnw_last_spawn < old->gnw_last_spawn))
+				old = m;
+		if(!old)
+			break;
+		free_lazy_model(old);
+		lazy--;
+	}
+}
+
+static s_model *gnw_lazy_model(int index) {
+	s_model *m;
+	if(index < 0 || index >= models_cached)
+		return NULL;
+	if(model_cache[index].model)
+		return model_cache[index].model;
+	gnw_free_unused_models(GNW_LAZY_KEEP);
+	gnw_lazy_depth++;
+	m = load_cached_model(model_cache[index].name, "spawn", GNW_LAZY);
+	gnw_lazy_depth--;
+	return m;
+}
+#endif
+
 entity *spawn(float x, float z, float a, int direction, char *name, int index, s_model * model) {
 	entity *e = NULL;
 	int i, id;
@@ -9969,6 +10194,15 @@ entity *spawn(float x, float z, float a, int direction, char *name, int index, s
 		else if(name)
 			model = findmodel(name);
 	}
+#ifdef GNW
+	if(!model) {
+		if(index < 0 && name)
+			index = get_cached_model_index(name);
+		model = gnw_lazy_model(index);
+	}
+	if(model)
+		model->gnw_last_spawn = borTime;
+#endif
 	// Be a bit more tolerant...
 	if(model == NULL) {
 		if(index >= 0)
@@ -12234,6 +12468,10 @@ void set_model_ex(entity * ent, char *modelname, int index, s_model * newmodel, 
 		else
 			newmodel = findmodel(modelname);
 	}
+#ifdef GNW
+	if(!newmodel)
+		newmodel = gnw_lazy_model(index >= 0 ? index : get_cached_model_index(modelname));
+#endif
 	if(!newmodel)
 		shutdown(1, "Can't set model for entity '%s', model not found.\n", ent->name);
 	if(newmodel == model)
@@ -20089,6 +20327,9 @@ void playgame(int *players, unsigned which_set, int useSavedGame) {
 		}
 	}
 #ifdef GNW /* GNW */
+	/* the entities of the last level are still there (playlevel kills
+	   them when the next one starts): gone now, so are their models */
+	kill_all();
 	release_level_memory();
 #endif
 	// clear global script variant list

@@ -21,7 +21,7 @@ open, the remote input word is set to 0 and the probe closed whatever happens.
    to functions; panel captures (each one halts the CPU: not counted).
 The card's /CONFIG is NOT put back here: tarjeta.py --escribe /CONFIG=<the
 session copy> does that, after the last run."""
-import argparse, collections, json, os, re, struct, subprocess, sys, time
+import shutil, argparse, collections, json, os, re, struct, subprocess, sys, time
 ROOT = '/home/kdepc/DosAT-retro-go-sd'
 sys.path[:0] = [ROOT + '/scripts', ROOT + '/build/run/nucleos-comun']
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -39,6 +39,8 @@ A.add_argument('--volume', type=int, default=4, help='console volume for the run
 A.add_argument('--endgame', type=float, default=0, help='after the play, leave through the pause menu\'s End Game (lives to 0) and watch GAME OVER, the hall of fame and the title for this many seconds')
 A.add_argument('--segunda', type=float, default=0, help='after --endgame, start a new game (GAME every 2 s) and play this many seconds of level 1')
 A.add_argument('--lr', type=int, default=0, help='in the level, this many halt samples of PC and LR, far apart: who calls memcpy and the other leaves')
+A.add_argument('--parada', type=int, default=2, help='seconds without a frame that count as a stall in the level')
+A.add_argument('--guarda-flash', action='store_true', help='gwemu: keep the emulated flash (the cached image) for the next run')
 A.add_argument('--menus', type=float, default=90, help='seconds of GAME presses to reach the level')
 A.add_argument('--play', type=float, default=40, help='seconds played in the level')
 A.add_argument('--emu', action='store_true', help='rehearse under gwemu on build/run/gwemu (its fw and card), no gnwmanager')
@@ -147,13 +149,13 @@ R = {'arranca': False, 'ventanas': {}, 'fases': {}}
 tgt = None
 if a.emu:
     from common.target import GwemuTarget, Image, linked_bank
-    G = REPO + '/build/run/gwemu'; fw = G + '/fw'; card = G + '/sd_bor_cached.img'
+    G = os.environ.get('GWEMU_DIR', REPO + '/build/run/gwemu'); fw = G + '/fw'; card = G + '/sd_bor_cached.img'
     blob = patch(own, startup_file=a.pak, volume=a.volume, backlight=8); assert blob
     open(OUT + '/CONFIG.emu', 'wb').write(blob)
     env = dict(os.environ, PATH=os.path.expanduser('~/.local/opt/mtools/usr/bin:') + os.environ['PATH'])
     subprocess.run(['mcopy', '-o', '-i', card + '@@1M', OUT + '/CONFIG.emu', '::/CONFIG'], check=True, env=env)
     tgt = GwemuTarget(Image(bank1=fw + '/qemu_bank1.bin', bank2=fw + '/qemu_bank2.bin', extflash=fw + '/extflash.bin',
-                            sdcard=card, elf=ELF, intflash_bank=linked_bank(fw + '/gw_retro_go_intflash.bin')))
+                            sdcard=card, elf=ELF, intflash_bank=linked_bank(fw + '/gw_retro_go_intflash.bin')), keep_temp=a.guarda_flash)
     tgt.start(); b = tgt.backend
 else:
     b = sonda.abre()
@@ -233,7 +235,8 @@ try:
                 say('reserva rechazada de', r1['ob_heap_fail_size'], 'B: log guardado')
             finally: b.resume()
         reset = r1['ob_io_bytes'] < r0['ob_io_bytes'] or r1['ob_frames'] < r0['ob_frames']
-        stalled = len(rows) > 8 and rows[-8]['ob_frames'] == r1['ob_frames']   # ~2 s without a frame
+        nst = 4 * a.parada   # rows are about 0.25 s apart
+        stalled = len(rows) > nst and rows[-nst]['ob_frames'] == r1['ob_frames']   # a.parada s without a frame
         if reset or stalled:
             press(b, 0)
             say('PARADA' if stalled else 'REINICIO', 'a los %.1f s de juego' % s); R['incidente'] = {'tipo': 'parada' if stalled else 'reinicio', 's': round(s, 1)}
@@ -315,5 +318,15 @@ finally:
         if fase == 'parada': b.resume()
         if fase == 'gnwmanager': say('la preparación falló con gnwmanager en la consola: reinicio limpio'); sonda.reinicia(b)
     except Exception as e: say('cierre:', repr(e))
-    if tgt: tgt.stop()
+    if tgt:
+        d = tgt.tmpdir
+        tgt.stop()
+        if a.guarda_flash and d:
+            # gwemu wrote the flash in its run dir; the next run starts from it
+            src = os.path.join(d, 'extflash.bin')
+            if os.path.exists(src):
+                same = open(src, 'rb').read() == open(fw + '/extflash.bin', 'rb').read()
+                if not same: shutil.copy(src, fw + '/extflash.bin')
+                say('flash de gwemu', 'sin cambios' if same else 'guardada para la siguiente pasada')
+            shutil.rmtree(d, ignore_errors=True)
     else: sonda.cierra(b, reiniciar=False, decir=say)

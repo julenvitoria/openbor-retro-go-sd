@@ -140,6 +140,10 @@ typedef struct {
 	int centerx;
 	int centery;
 	s_sprite *sprite;
+#ifdef GNW
+	short owner;	/* model cache index that loaded it on spawn; -1 kept, -2 shared */
+	char primary;	/* owns the sprite_list node (not a copy at other offsets) */
+#endif
 } s_sprite_map;
 extern s_sprite_map *sprite_map;
 
