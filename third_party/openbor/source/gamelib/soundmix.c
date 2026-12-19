@@ -907,8 +907,16 @@ int sound_open_adpcm(char *filename, char *packname, int volume, int loop, u32 m
 
 	return 1;
 	error_exit:
+#ifdef GNW /* GNW */
+	/* sound_close_music() does nothing here (music_type is -1 since the
+	   close above), so the buffers already taken leaked: 2 KB + 8 KB each,
+	   on every music that did not fit. Close this one directly: it closes
+	   the file, frees what was allocated and resets the handle. */
+	sound_close_adpcm();
+#else
 	sound_close_music();
 	closepackfile(adpcm_handle);
+#endif
 	return 0;
 }
 

@@ -65,6 +65,9 @@ static void sound_close(void);
 static void sound_frame(void);
 
 static void report(const char *why) {
+#ifdef WDOG_METER
+	{ void wdogmeter_report(void); wdogmeter_report(); }
+#endif
 	sound_close();
 	heap_sample();
 #ifdef HEAPPROF
@@ -110,6 +113,9 @@ unsigned timer_getinterval(unsigned freq) {
 	tickspassed = ebx / blocksize;
 	ebx -= ebx % blocksize;
 	lastinterval += ebx;
+#ifdef WDOG_METER
+	{ void wdog_refresh(void); wdog_refresh(); }
+#endif
 	return tickspassed;
 }
 
@@ -167,7 +173,17 @@ static void apply_input(void) {
 			held_keys = events[i].keys;
 }
 
+#ifdef WDOG_METER
+void wdog_refresh(void);
+void wdogmeter_report(void);
+long wdogmeter_frame;
+#endif
+
 int video_copy_screen(s_screen *src) {
+#ifdef WDOG_METER
+	wdogmeter_frame = frame_no;
+	wdog_refresh();
+#endif
 	if(dump_every > 0 && frame_no % dump_every == 0)
 		dump_ppm(src);
 	frame_no++;

@@ -115,7 +115,7 @@ int palette_find(unsigned char *pal, int r, int g, int b) {
 
 
 
-#ifdef GNW_CONSOLE /* GNW */
+#if defined(GNW_CONSOLE) || defined(WDOG_METER) /* GNW */
 /* A table is 64 K palette_find calls of 256 colours each, about 300 ms on
    the console: longer than the firmware's watchdog (~240 ms) allows. */
 void wdog_refresh(void);

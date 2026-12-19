@@ -160,6 +160,7 @@ try:
     R['carga_s'] = round(time.monotonic() - t0, 1)
     if not R['arranca']:
         say('NO ARRANCA, fase', last); shot(b, 'noarranca'); sys.exit(3)
+    if not tgt: b.write_uint32(0x58024530, 1 << 16)   # RCC_RSR.RMVF: from here on, the reset flags are this run's
     ro = b.read_uint32(SYM['ob_ro_flash']); say('código frío en', hex(ro))
     # menus: GAME every 2 s until a level is loaded and drawing
     t1 = time.monotonic(); rows = [counters(b)]; lv0 = None; shots = {6: 'menus-06', 20: 'menus-20'}
@@ -195,6 +196,20 @@ try:
                 time.sleep(0.003)
         else: time.sleep(0.25)
         rows.append(counters(b))
+        # a stop or a restart: keep what shows why (the firmware's error
+        # screen, its log ring, the reset flags), then end the play
+        r0, r1 = rows[-2], rows[-1]
+        reset = r1['ob_io_bytes'] < r0['ob_io_bytes'] or r1['ob_frames'] < r0['ob_frames']
+        stalled = len(rows) > 8 and rows[-8]['ob_frames'] == r1['ob_frames']   # ~2 s without a frame
+        if reset or stalled:
+            press(b, 0)
+            say('PARADA' if stalled else 'REINICIO', 'a los %.1f s de juego' % s); R['incidente'] = {'tipo': 'parada' if stalled else 'reinicio', 's': round(s, 1)}
+            shot(b, 'incidente')
+            try:
+                open(OUT + '/logbuf.txt', 'wb').write(bytes(b.read_memory(0x30000008, 0x1000)).replace(b'\0', b''))
+                R['incidente']['rcc_rsr'] = hex(b.read_uint32(0x58024530))
+            except Exception as e: say('log:', repr(e))
+            rows.pop(); break
     press(b, 0)
     window(rows, 'nivel', R)
     R['pcs'] = len(pcs); R['funciones'] = pcs_to_funcs(pcs, ro)

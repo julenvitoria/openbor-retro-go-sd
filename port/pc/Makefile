@@ -36,6 +36,15 @@ BIN     := build/run/pc/openbor_pc_heapprof
 OBJS    := $(patsubst %.c,$(OUT)/%.o,$(SRCS))
 endif
 
+ifdef WDOGMETER
+SRCS    += port/pc/wdogmeter.c
+CFLAGS  += -DWDOG_METER -fno-omit-frame-pointer -no-pie -fno-pie
+LIBS    += -no-pie -Wl,--wrap=malloc,--wrap=calloc,--wrap=realloc
+OUT     := build/run/pc/obj-wdogmeter
+BIN     := build/run/pc/openbor_pc_wdogmeter
+OBJS    := $(patsubst %.c,$(OUT)/%.o,$(SRCS))
+endif
+
 $(BIN): $(OBJS)
 	$(CC) -o $@ $^ $(LIBS)
 

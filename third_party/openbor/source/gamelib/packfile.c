@@ -550,7 +550,7 @@ int readPackfile(int handle, void *buf, int len) {
 		len = packfilesize[handle] - packfilepointer[handle];
 #ifdef GNW /* GNW */
 	if(realhandle == FLASH_FD) {
-#ifdef GNW_CONSOLE
+#if defined(GNW_CONSOLE) || defined(WDOG_METER)
 		{ void wdog_refresh(void); wdog_refresh(); }	/* no card read to refresh it */
 #endif
 		memcpy(buf, packflash[handle] + packfilepointer[handle], len);
