@@ -65,6 +65,10 @@ static void ob_flash_relocate_cb(uint8_t *buffer, uint32_t length, uint32_t offs
     }
 }
 
+/* for a probe: where the cold code (openbor.ro) sits in flash, so a PC
+   sampled on the console maps back to the ELF (PC - ob_ro_flash + 0xCAFE0000) */
+volatile uint32_t ob_ro_flash;
+
 static void ob_patch_ram_to_flash(uint8_t *flash, uint32_t flash_len)
 {
     uint32_t *ptr = (uint32_t *)&__RAM_EMU_START__;
@@ -77,6 +81,7 @@ static void ob_patch_ram_to_flash(uint8_t *flash, uint32_t flash_len)
     printf("openbor: flash cold @ %p len=%lu cafe=0x%08lx off=0x%08lx\n",
            (void *)flash, (unsigned long)flash_len,
            (unsigned long)cafe_base, (unsigned long)(uint32_t)offset);
+    ob_ro_flash = (uint32_t)(uintptr_t)flash;
 
     while (ptr < end) {
         if (ptr < skip0 || ptr > skip1) {

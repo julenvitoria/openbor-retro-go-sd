@@ -1,0 +1,195 @@
+#!/usr/bin/env python3
+"""bor_console.py OUT -- launch the pack on the REAL console, play into level 1, measure.
+
+    CONFIG_SESION=<the card's /CONFIG saved when this session began> \\
+        bor_console.py consola/run1 [--pak /roms/openbor/bor.pak] [--play 40] [--load 240]
+
+Over the debug probe, through DosAT's gnwmanager and the shared probe rules
+(DosAT build/run/informe-sonda-20261218/LEEME.md; nucleos-comun/sonda.py):
+the probe is opened only when no openocd runs, the try comes right after the
+open, the remote input word is set to 0 and the probe closed whatever happens.
+
+1. /CONFIG = CONFIG_SESION with ONLY startup_file, volume 4 and backlight 8
+   changed (the owner's rule), written and read back; /data/off.sav, if
+   there, copied to OUT first and removed (it would resume another game).
+2. A clean restart; the core's counters (ob_stage, ob_frames...) are read
+   with the CPU running, a few times a second.
+3. GAME (Start) every 2 s until the engine's `level` pointer is set (intro,
+   title, menu, character select), then right held and A every second.
+4. Windows: fps (ob_frames over time), heap in use and peak, refusals, sound
+   underruns; a PC sample burst in the level (DWT_PCSR, CPU running) mapped
+   to functions; panel captures (each one halts the CPU: not counted).
+The card's /CONFIG is NOT put back here: tarjeta.py --escribe /CONFIG=<the
+session copy> does that, after the last run."""
+import argparse, collections, json, os, re, struct, subprocess, sys, time
+ROOT = '/home/kdepc/DosAT-retro-go-sd'
+sys.path[:0] = [ROOT + '/scripts', ROOT + '/build/run/nucleos-comun']
+REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+ELF = REPO + '/port/gnw/build/openbor_core.elf'
+TOOLS = os.path.expanduser('~/arm-gnu-toolchain-15.2.rel1-x86_64-arm-none-eabi/bin/arm-none-eabi-')
+BITS = {'right': 3, 'a': 4, 'game': 9}
+CAFE = 0xCAFE0000
+
+A = argparse.ArgumentParser()
+A.add_argument('out')
+A.add_argument('--pak', default='/roms/openbor/bor.pak')
+A.add_argument('--load', type=float, default=240, help='seconds to wait for the engine to run')
+A.add_argument('--menus', type=float, default=90, help='seconds of GAME presses to reach the level')
+A.add_argument('--play', type=float, default=40, help='seconds played in the level')
+A.add_argument('--emu', action='store_true', help='rehearse under gwemu on build/run/gwemu (its fw and card), no gnwmanager')
+a = A.parse_args()
+OUT = os.path.join(REPO, 'build/run', a.out); os.makedirs(OUT, exist_ok=True)
+CFG = os.environ.get('CONFIG_SESION', '')
+if not os.path.isfile(CFG): raise SystemExit('CONFIG_SESION: the copy of the card\'s /CONFIG saved when this session began')
+own = open(CFG, 'rb').read()
+SYM = {}
+for l in subprocess.run([TOOLS + 'nm', ELF], capture_output=True, text=True).stdout.splitlines():
+    t = l.split()
+    if len(t) == 3: SYM[t[2]] = int(t[0], 16)
+NAMES = ['ob_stage', 'ob_frames', 'ob_heap_used', 'ob_heap_peak', 'ob_heap_fails', 'ob_heap_fail_size', 'ob_snd_under',
+         'ob_io_opens', 'ob_io_bytes', 'level', 'ob_ro_flash']
+for n in NAMES: assert n in SYM, n
+LOG = open(OUT + '/run.log', 'a')
+
+
+def say(*x):
+    s = time.strftime('%H:%M:%S ') + ' '.join(map(str, x))
+    print(s, flush=True); LOG.write(s + '\n'); LOG.flush()
+
+
+def counters(b):
+    r = {n: b.read_uint32(SYM[n]) for n in NAMES}; r['t'] = time.monotonic(); return r
+
+
+def shot(b, name):
+    from PIL import Image
+    b.halt()
+    try:
+        fb = b.read_uint32(0x500010AC); pf = b.read_uint32(0x50001094) & 7
+        pix = bytes(b.read_memory(fb, 76800 * (1 if pf == 5 else 2)))
+    finally: b.resume()
+    if pf == 5: im = Image.frombytes('L', (320, 240), pix)
+    else:
+        im = Image.new('RGB', (320, 240))
+        im.putdata([((v >> 11) << 3, ((v >> 5) & 63) << 2, (v & 31) << 3) for v in struct.unpack('<76800H', pix)])
+    im.save(f'{OUT}/{name}.png'); say('captura', name)
+
+
+def press(b, mask):
+    b.write_uint32(sonda.REMOTO, mask)
+
+
+def window(rows, name, R):
+    q = [r for r in rows if not r.get('cap')]
+    if len(q) < 2: return
+    x, y = q[0], q[-1]; dt = y['t'] - x['t']
+    if dt <= 0: return
+    v = dict(segundos=round(dt, 1), fps=round((y['ob_frames'] - x['ob_frames']) / dt, 1),
+             heap_kb=y['ob_heap_used'] >> 10, pico_kb=y['ob_heap_peak'] >> 10, fallos=y['ob_heap_fails'],
+             fallo_b=y['ob_heap_fail_size'], cortes_sonido=y['ob_snd_under'] - x['ob_snd_under'],
+             aperturas=y['ob_io_opens'] - x['ob_io_opens'], bytes_sd=y['ob_io_bytes'] - x['ob_io_bytes'])
+    R['ventanas'][name] = v; say('VENTANA', name, json.dumps(v, ensure_ascii=False))
+
+
+def pcs_to_funcs(pcs, ro):
+    """PC samples -> function names: the cold code in flash maps back through ob_ro_flash."""
+    addrs = []
+    for p in pcs:
+        p &= ~1
+        if ro and ro <= p < ro + 0x100000: p = p - ro + CAFE
+        addrs.append(p)
+    out = subprocess.run([TOOLS + 'addr2line', '-f', '-e', ELF] + ['0x%x' % x for x in addrs],
+                         capture_output=True, text=True).stdout.splitlines()[::2]
+    c = collections.Counter(out[i] if i < len(out) else '?' for i in range(len(addrs)))
+    return [(f, n, round(100 * n / len(addrs), 1)) for f, n in c.most_common(25)]
+
+
+import sonda
+from common.retrogo_config import patch
+from gnwmanager.gnw import GnW
+R = {'arranca': False, 'ventanas': {}, 'fases': {}}
+tgt = None
+if a.emu:
+    from common.target import GwemuTarget, Image, linked_bank
+    G = REPO + '/build/run/gwemu'; fw = G + '/fw'; card = G + '/sd_bor_cached.img'
+    blob = patch(own, startup_file=a.pak, volume=4, backlight=8); assert blob
+    open(OUT + '/CONFIG.emu', 'wb').write(blob)
+    env = dict(os.environ, PATH=os.path.expanduser('~/.local/opt/mtools/usr/bin:') + os.environ['PATH'])
+    subprocess.run(['mcopy', '-o', '-i', card + '@@1M', OUT + '/CONFIG.emu', '::/CONFIG'], check=True, env=env)
+    tgt = GwemuTarget(Image(bank1=fw + '/qemu_bank1.bin', bank2=fw + '/qemu_bank2.bin', extflash=fw + '/extflash.bin',
+                            sdcard=card, elf=ELF, intflash_bank=linked_bank(fw + '/gw_retro_go_intflash.bin')))
+    tgt.start(); b = tgt.backend
+else:
+    b = sonda.abre()
+fase = 'sin tocar'
+try:
+  if a.emu:
+    fase = 'lanzado'; t0 = time.monotonic()
+  else:
+    b.halt(); fase = 'parada'
+    fase = 'gnwmanager'; g = GnW(b); g.start_gnwmanager()
+    if any(l.strip() == 'off.sav' for l in g.sd_list_dir('/data').splitlines()):
+        d = bytes(g.sd_read_file('/data/off.sav')); k = f'{OUT}/off.sav.{int(time.time())}'
+        open(k, 'wb').write(d); assert open(k, 'rb').read() == d
+        g.sd_unlink('/data/off.sav'); say('off.sav copiado a', k, 'y quitado')
+    blob = patch(own, startup_file=a.pak, volume=4, backlight=8); assert blob, 'CONFIG not recognised'
+    g.sd_write_file('/CONFIG', blob); assert bytes(g.sd_read_file('/CONFIG')) == blob
+    say('CONFIG de prueba escrito: inicio', a.pak, 'volumen 4, brillo 8')
+    sonda.reinicia(b); fase = 'lanzado'; t0 = time.monotonic()
+  if True:
+    last = None; rows = []
+    while time.monotonic() - t0 < a.load:
+        time.sleep(0.5)
+        try: c = counters(b)
+        except Exception as e: say('lectura', repr(e)); continue
+        if c['ob_stage'] != last and c['ob_stage'] in (1, 2, 3, 4, 5):
+            say('fase', c['ob_stage'], 'a los %.1f s' % (c['t'] - t0)); R['fases'][c['ob_stage']] = round(c['t'] - t0, 1)
+            last = c['ob_stage']
+        if last == 5 and c['ob_frames'] > 3: R['arranca'] = True; break
+    R['carga_s'] = round(time.monotonic() - t0, 1)
+    if not R['arranca']:
+        say('NO ARRANCA, fase', last); shot(b, 'noarranca'); sys.exit(3)
+    ro = b.read_uint32(SYM['ob_ro_flash']); say('código frío en', hex(ro))
+    # menus: GAME every 2 s until a level is loaded and drawing
+    t1 = time.monotonic(); rows = [counters(b)]; lv0 = None; shots = {6: 'menus-06', 20: 'menus-20'}
+    while time.monotonic() - t1 < a.menus:
+        s = time.monotonic() - t1
+        press(b, 1 << BITS['game'] if int(s * 2) % 4 == 0 else 0)
+        for at in list(shots):
+            if s >= at: press(b, 0); shot(b, shots.pop(at)); rows.append(dict(counters(b), cap=1))
+        c = counters(b); rows.append(c)
+        if c['level'] and lv0 is None: lv0 = c['ob_frames']      # set when the level starts loading
+        if lv0 is not None and c['ob_frames'] > lv0 + 30: break  # drawing again: loaded
+        time.sleep(0.25)
+    press(b, 0)
+    window(rows, 'menus', R)
+    c = counters(b)
+    if not c['level']:
+        say('no llega al nivel en', a.menus, 's'); shot(b, 'sin-nivel'); sys.exit(4)
+    R['nivel_a_los_s'] = round(time.monotonic() - t0, 1); say('nivel cargado a los', R['nivel_a_los_s'], 's')
+    time.sleep(3); shot(b, 'nivel-entra')
+    # level: walk right, A every second
+    t2 = time.monotonic(); rows = [counters(b)]; pcs = []; shots = {15: 'nivel-15', a.play - 2: 'nivel-fin'}
+    while time.monotonic() - t2 < a.play:
+        s = time.monotonic() - t2
+        press(b, (1 << BITS['right']) | ((1 << BITS['a']) if int(s * 4) % 4 == 0 else 0))
+        for at in list(shots):
+            if s >= at: shot(b, shots.pop(at)); rows.append(dict(counters(b), cap=1))
+        if 8 <= s < 11:                       # 3 s of PC samples, CPU running
+            e = time.monotonic() + 0.25
+            while time.monotonic() < e: pcs.append(b.read_uint32(0xE000101C)); time.sleep(0.003)
+        else: time.sleep(0.25)
+        rows.append(counters(b))
+    press(b, 0)
+    window(rows, 'nivel', R)
+    R['pcs'] = len(pcs); R['funciones'] = pcs_to_funcs(pcs, ro)
+    for f, n, p in R['funciones'][:15]: say('  %5.1f%%  %s' % (p, f))
+finally:
+    json.dump(R, open(OUT + '/run.json', 'w'), ensure_ascii=False, indent=1)
+    try:
+        b.write_uint32(sonda.REMOTO, 0)
+        if fase == 'parada': b.resume()
+        if fase == 'gnwmanager': say('la preparación falló con gnwmanager en la consola: reinicio limpio'); sonda.reinicia(b)
+    except Exception as e: say('cierre:', repr(e))
+    if tgt: tgt.stop()
+    else: sonda.cierra(b, reiniciar=False, decir=say)
