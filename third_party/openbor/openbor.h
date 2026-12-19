@@ -1076,6 +1076,9 @@ typedef struct {
 	s_scripts scripts;
 	s_barstatus hpbarstatus;
 	s_edelay edelay;	// Entity level delay adjustment.
+#ifdef GNW
+	unsigned gnw_last_spawn;	/* borTime of its last spawn: lazy models, least recent freed first */
+#endif
 } s_model;
 
 typedef struct {

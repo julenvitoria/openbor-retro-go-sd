@@ -180,6 +180,37 @@ long wdogmeter_frame;
 #endif
 
 int video_copy_screen(s_screen *src) {
+	/* OB_CHEATS=1: endless lives and health, so a scripted run goes from
+	   level to level (the engine's own cheats, set each frame) */
+	{
+		extern int livescheat, healthcheat;
+		static int cheats = -1;
+		if(cheats < 0)
+			cheats = getenv("OB_CHEATS") != NULL;
+		if(cheats)
+			livescheat = healthcheat = 1;
+	}
+	/* OB_KILL=N: every N frames in a level, the enemies on screen die, so a
+	   run walking right goes through every level whole (each spawn, each
+	   model loaded and freed). OB_SKIP=N: every N frames, the level counts
+	   as completed too (a quick pass through all the levels). */
+	{
+		extern int level_completed;
+		extern void *level;
+		extern void kill_all_enemies(void);
+		static long kill = -1, skip, n;
+		if(kill < 0) {
+			kill = getenv("OB_KILL") ? atol(getenv("OB_KILL")) : 0;
+			skip = getenv("OB_SKIP") ? atol(getenv("OB_SKIP")) : 0;
+		}
+		if(level) {
+			++n;
+			if(skip && n % skip == 0)
+				level_completed = 1;
+			if((kill && n % kill == 0) || (skip && n % skip == 0))
+				kill_all_enemies();
+		}
+	}
 #ifdef WDOG_METER
 	wdogmeter_frame = frame_no;
 	wdog_refresh();
