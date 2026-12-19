@@ -57,8 +57,15 @@ def say(*x):
     print(s, flush=True); LOG.write(s + '\n'); LOG.flush()
 
 
-def counters(b):
-    r = {n: b.read_uint32(SYM[n]) for n in NAMES}; r['t'] = time.monotonic(); return r
+def counters(b, tries=6):
+    """The counters, CPU running. On the console a read now and then loses the target for a moment
+    ("OpenOCD lost contact"): try again rather than end the run."""
+    for k in range(tries):
+        try:
+            r = {n: b.read_uint32(SYM[n]) for n in NAMES}; r['t'] = time.monotonic(); return r
+        except Exception as e:
+            say('lectura perdida (%d): %s' % (k + 1, str(e)[:80])); time.sleep(0.5)
+    raise SystemExit('the target does not answer')
 
 
 def shot(b, name):
@@ -76,7 +83,10 @@ def shot(b, name):
 
 
 def press(b, mask):
-    b.write_uint32(sonda.REMOTO, mask)
+    for k in range(6):
+        try: b.write_uint32(sonda.REMOTO, mask); return
+        except Exception as e: say('pulsación perdida (%d): %s' % (k + 1, str(e)[:80])); time.sleep(0.5)
+    raise SystemExit('the target does not answer')
 
 
 def window(rows, name, R):
@@ -154,7 +164,8 @@ try:
     t1 = time.monotonic(); rows = [counters(b)]; lv0 = None; shots = {6: 'menus-06', 20: 'menus-20'}
     while time.monotonic() - t1 < a.menus:
         s = time.monotonic() - t1
-        press(b, 1 << BITS['game'] if int(s * 2) % 4 == 0 else 0)
+        # no presses once the level exists: one landing as it starts opens the pause menu
+        press(b, 1 << BITS['game'] if lv0 is None and int(s * 2) % 4 == 0 else 0)
         for at in list(shots):
             if s >= at: press(b, 0); shot(b, shots.pop(at)); rows.append(dict(counters(b), cap=1))
         c = counters(b); rows.append(c)
@@ -177,7 +188,10 @@ try:
             if s >= at: shot(b, shots.pop(at)); rows.append(dict(counters(b), cap=1))
         if 8 <= s < 11:                       # 3 s of PC samples, CPU running
             e = time.monotonic() + 0.25
-            while time.monotonic() < e: pcs.append(b.read_uint32(0xE000101C)); time.sleep(0.003)
+            while time.monotonic() < e:
+                try: pcs.append(b.read_uint32(0xE000101C))
+                except Exception: time.sleep(0.2)
+                time.sleep(0.003)
         else: time.sleep(0.25)
         rows.append(counters(b))
     press(b, 0)

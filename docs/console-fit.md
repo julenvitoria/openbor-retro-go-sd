@@ -31,6 +31,46 @@ one side is full, a block goes to the other. With one heap, the models'
 thousands of small blocks cut the free space into pieces. Level 1 then
 failed to get 88 KB in one block while 120 KB was free.
 
+## On the console (2026-12-19, measured)
+
+These figures are from the first runs on real hardware, made with
+`tools/bor_console.py`. The pack was the slim one (title and level 1 only) and
+the image was the level-1 image.
+
+| Point | fps | Heap in use (peak) | Note |
+|---|---:|---:|---|
+| boot to the engine running | | | 26 s the first time (copying the cold code and the image to flash), then 1.5 s |
+| title and menus | 46 | 737 KB (742 KB) | 8 sound underruns; one 8 KB block refused (see below) |
+| level 1 loaded | | | 25 s from boot, with GAME pressed through the menus |
+| level 1, walking and fighting | **55.6** | 737 KB (742 KB) | 2 underruns in 40 s; no card reads |
+
+The level plays at nearly 60 fps with enemies on screen. Sampling the PC with
+the CPU running, the time in level 1 goes to:
+
+- outside the core, 37 %: firmware code, mostly the wait for the LCD swap;
+- `memcpy`, 32 %: copying the 8-bit screen;
+- `blit`, 10 %;
+- `putsprite_8`, 9 %;
+- `update_sample`, 2 %.
+
+The first runs were reset by the firmware's watchdog (WWDG1, about 240 ms with
+no refresh). The firmware shows the error and restarts BOR. Two places run
+longer than that without drawing a frame or reading the card:
+
+- building a blend table: 64 K `palette_find` calls, about 300 ms;
+- loading a model from flash.
+
+The fix: `palette.c` refreshes the watchdog once per table row, and
+`malloc`/`calloc`/`realloc` and the flash read in `packfile.c` refresh it on
+every call. The window is 127, so refreshing often is safe. PC frames are
+unchanged.
+
+Two problems remain, neither of them new on the console:
+
+- `data/sounds/go.wav` and `block.wav` fail to load, in gwemu too.
+- One 8 KB allocation is refused in the menus. gwemu shows no refusal on the
+  same path. It does not stop the level from loading or playing.
+
 ## Where it stands (gwemu, measured)
 
 | Point | Heap in use | Note |

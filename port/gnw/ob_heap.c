@@ -20,6 +20,8 @@
 
 #include "ob_heap.h"
 
+extern void wdog_refresh(void);
+
 /* Two TLSF heaps. A block of BIG_MIN or more (the screens, a level, a blend
    table: 64-90 KB each) goes in the top BIG_POOL bytes of RAM_EMU, the rest
    below and in DTCM, AHB and ITCM; each spills into the other when full.
@@ -84,7 +86,6 @@ static void *refused_by(size_t n, uint32_t caller)
            (unsigned)pool_free(heap), (unsigned)pool_free(big));
 #ifdef OB_HEAP_SITES
     /* measuring build: stop here, so the probe reads the table as it was */
-    extern void wdog_refresh(void);
     for (;;) wdog_refresh();
 #endif
     return NULL;
@@ -191,9 +192,15 @@ static void *site_base(void *p)
 #define LR() 0
 #endif
 
+/* Loading a model or a level runs for seconds without a frame or a card
+   read, and the firmware's WWDG1 resets the console after ~240 ms without a
+   refresh. Every load allocates thousands of times: refresh here. The
+   window is 127, so refreshing often does no harm. */
+
 __attribute__((noinline)) void *malloc(size_t n)
 {
     if (!heap) return NULL;
+    wdog_refresh();
     void *p = take((n ? n : 1) + SITE_HDR);
     if (!p) return refused(n);
     count(p, 1);
@@ -213,6 +220,7 @@ void free(void *p)
 __attribute__((noinline)) void *calloc(size_t a, size_t b)
 {
     if (!heap || (b && a > SIZE_MAX / b)) return NULL;
+    wdog_refresh();
     size_t n = a * b;
     void *p = take((n ? n : 1) + SITE_HDR);
     if (!p) return refused(n);
@@ -225,6 +233,7 @@ __attribute__((noinline)) void *calloc(size_t a, size_t b)
 __attribute__((noinline)) void *realloc(void *p, size_t n)
 {
     if (!heap) return NULL;
+    wdog_refresh();
     if (!p) {
         void *q = take((n ? n : 1) + SITE_HDR);
         if (!q) return refused(n);

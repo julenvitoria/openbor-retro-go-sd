@@ -115,6 +115,15 @@ int palette_find(unsigned char *pal, int r, int g, int b) {
 
 
 
+#ifdef GNW_CONSOLE /* GNW */
+/* A table is 64 K palette_find calls of 256 colours each, about 300 ms on
+   the console: longer than the firmware's watchdog (~240 ms) allows. */
+void wdog_refresh(void);
+#define TABLE_ROW() wdog_refresh()
+#else
+#define TABLE_ROW() ((void) 0)
+#endif
+
 #ifdef GNW /* GNW */
 /* The old buffer of the table about to be rebuilt (openbor.c,
    create_blending_tables): built in place, so a level change does not free
@@ -143,6 +152,7 @@ unsigned char *palette_table_multiply(unsigned char *pal) {
 		return NULL;
 
 	for(fg = 0; fg < 256; fg++) {
+		TABLE_ROW();
 		for(bg = fg; bg < 256; bg++) {
 			red = pal[bg * 3] * pal[fg * 3] / 255;
 			green = pal[bg * 3 + 1] * pal[fg * 3 + 1] / 255;
@@ -173,6 +183,7 @@ unsigned char *palette_table_screen(unsigned char *pal) {
 		return NULL;
 
 	for(fg = 0; fg < 256; fg++) {
+		TABLE_ROW();
 		for(bg = fg; bg < 256; bg++) {
 			red = ((pal[fg * 3] * (255 - pal[bg * 3])) / 255) + pal[bg * 3];
 			green = ((pal[fg * 3 + 1] * (255 - pal[bg * 3 + 1])) / 255) + pal[bg * 3 + 1];
@@ -203,6 +214,7 @@ unsigned char *palette_table_overlay(unsigned char *pal) {
 		return NULL;
 
 	for(fg = 0; fg < 256; fg++) {
+		TABLE_ROW();
 		for(bg = fg; bg < 256; bg++) {
 			red = overlay(pal[bg * 3], pal[fg * 3]);
 			green = overlay(pal[bg * 3 + 1], pal[fg * 3 + 1]);
@@ -230,6 +242,7 @@ unsigned char *palette_table_hardlight(unsigned char *pal) {
 		return NULL;
 
 	for(fg = 0; fg < 256; fg++) {
+		TABLE_ROW();
 		for(bg = fg; bg < 256; bg++) {
 			red = hardlight(pal[bg * 3], pal[fg * 3]);
 			green = hardlight(pal[bg * 3 + 1], pal[fg * 3 + 1]);
@@ -262,6 +275,7 @@ unsigned char *palette_table_dodge(unsigned char *pal) {
 
 
 	for(fg = 0, c2 = 0; fg < 256; fg++, c2 += 3) {
+		TABLE_ROW();
 		for(bg = 0, c1 = 0; bg < 256; bg++) {
 			t2 = pal[c2];
 			t1 = pal[c1++];
@@ -306,6 +320,7 @@ unsigned char *palette_table_half(unsigned char *pal) {
 		return NULL;
 
 	for(fg = 0; fg < 256; fg++) {
+		TABLE_ROW();
 		for(bg = fg; bg < 256; bg++) {
 			red = (pal[bg * 3] + pal[fg * 3] + (++dither & 1)) / 2;
 			green = (pal[bg * 3 + 1] + pal[fg * 3 + 1] + (++dither & 1)) / 2;
