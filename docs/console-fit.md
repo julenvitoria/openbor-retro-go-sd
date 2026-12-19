@@ -91,6 +91,22 @@ first. In gwemu, End Game → GAME OVER → hall of fame → title → a new gam
 into level 1 refuses nothing; the heap is back to 550 KB at the title, as on
 the first boot. (`bor_console.py --endgame 10 --segunda 5`.)
 
+On the console (17:07–17:16, volume 0):
+
+- 170 s of play: the game was lost, back to the title, and two new games
+  started and loaded level 1. No restart; the heap went back to 711 KB.
+- End Game → title → a second game: level 1 at 60 fps, no refusal but one.
+- That one, in every game after the first: the level's music (8 KB) does
+  not find a piece large enough (50 KB free, largest 6 KB), so those games
+  play without music.
+- PC and LR samples in the level (16, 0.4 s apart): 9 in the firmware's
+  frame wait, `memcpy` called by `putsprite_8` 3 times and by `blit` once.
+  The 30 % in `memcpy` is mostly sprites copied from the flash image, not
+  the screen copy.
+- Keeping the sound ring three frames ahead instead of two (branch
+  `audio-3-frames`) gave 2 underruns in 120 s of level, as before: not
+  merged.
+
 ### The other levels (PC, measured)
 
 A test build can start a game at any level (`GNW_FIRST_LEVEL`). On the PC all
