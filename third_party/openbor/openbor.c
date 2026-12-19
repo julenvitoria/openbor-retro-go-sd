@@ -7539,10 +7539,11 @@ void free_level(s_level * lv) {
 }
 
 #ifdef GNW /* GNW */
-/* s_level is one 88 KB block: taken by the first level and kept for the
-   next ones, which then need not find 88 KB in one piece again. */
+/* s_level is one 88 KB block: taken by the first level of a game and
+   kept for the next ones, which then need not find 88 KB in one piece
+   again. release_level_memory() gives it back when the game ends. */
+static s_level *block;
 static s_level *level_block(void) {
-	static s_level *block;
 	if(!block)
 		block = malloc(sizeof(s_level));
 	if(block)
@@ -7551,6 +7552,32 @@ static s_level *level_block(void) {
 }
 #endif
 
+
+#ifdef GNW /* GNW */
+/* The background's blend tables (64 KB each; level 1 keeps two). Given
+   back before a level loads, so its own big blocks find the room they
+   found on the first boot. */
+static void release_blend_tables(void) {
+	int i;
+	for(i = 0; i < MAX_BLENDINGS; i++)
+		freeAndNull((void**) &blendings[i]);
+	set_blendtables(blendings);	/* no copy left pointing at them */
+}
+
+/* When a game ends, give back what its levels kept for each other: the
+   88 KB level block and the blend tables. The menus then find the heap as
+   on the first boot. Kept, they left 113 KB free but no piece of 75 KB,
+   and the title's background after a game over failed (loadscreen's
+   assert). */
+static void release_level_memory(void) {
+	int i;
+	free(block);
+	block = NULL;
+	for(i = 0; i < MAX_BLENDINGS; i++)
+		freeAndNull((void**) &blendings[i]);
+	set_blendtables(blendings);	/* no copy left pointing at them */
+}
+#endif
 
 void unload_level() {
 	s_model *temp;
@@ -7749,6 +7776,11 @@ void load_level(char *filename) {
 	memset(&next, 0, sizeof(s_spawn_entry));
 
 #ifdef GNW /* GNW */
+	/* the menus' 75 KB background and blend tables go before the level's
+	   big blocks are taken (the loading bar does not draw a NULL one) */
+	if(!isLoadingScreenTypeBg(loadingbg[1].set))
+		freescreen(&background);
+	release_blend_tables();
 	level = level_block();
 #else
 	level = calloc(1, sizeof(s_level));
@@ -19086,6 +19118,7 @@ void borShutdown(const char *caller, int status, char *msg, ...) {
 void startup() {
 	int i;
 
+
 	printf("FileCaching System Init......\t");
 	if(pak_init())
 		printf("Enabled\n");
@@ -20011,6 +20044,9 @@ void playgame(int *players, unsigned which_set, int useSavedGame) {
 			} else if(!playlevel(levelorder[which_set][current_level]->filename)) {
 				if(player[0].lives <= 0 && player[1].lives <= 0 && player[2].lives <= 0
 				   && player[3].lives <= 0) {
+#ifdef GNW /* GNW */
+					release_level_memory();
+#endif
 					gameover();
 					if(!noshowhof[which_set])
 						hallfame(1);
@@ -20043,9 +20079,15 @@ void playgame(int *players, unsigned which_set, int useSavedGame) {
 			saveGameFile();
 			saveHighScoreFile();
 			fade_out(0, 0);
+#ifdef GNW /* GNW */
+			release_level_memory();
+#endif
 			hallfame(1);
 		}
 	}
+#ifdef GNW /* GNW */
+	release_level_memory();
+#endif
 	// clear global script variant list
 	max_global_var_index = -1;
 	for(i = 0; i < max_indexed_vars; i++)

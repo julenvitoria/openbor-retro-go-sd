@@ -853,10 +853,21 @@ int loadscreen(char *filename, char *packfile, unsigned char *pal, int format, s
 	unsigned char *p;
 	PDEBUG("loadscreen called packfile: %s, filename %s\n", packfile, filename);
 
+#ifdef GNW /* GNW */
+	/* Reuse the old screen when it has the new image's size and format,
+	   as the check below meant to. Freeing it first left a 75 KB hole that
+	   openimage()'s own buffers then split. After a game over the
+	   high-score background then found no 75 KB block, with 100 KB free. */
+	if(!openimage(filename, packfile))
+		return 0;
+	if((*screen) && ((*screen)->width != res[0] || (*screen)->height != res[1] || (*screen)->pixelformat != format))
+		freescreen(screen);
+#else
 	if((*screen))
 		freescreen(screen);
 	if(!openimage(filename, packfile))
 		return 0;
+#endif
 	if(!(*screen)
 	   || ((*screen)->width != res[0] && (*screen)->height != res[1] && (*screen)->pixelformat != format)) {
 		(*screen) = allocscreen(res[0], res[1], format);

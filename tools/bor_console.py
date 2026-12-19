@@ -27,7 +27,7 @@ sys.path[:0] = [ROOT + '/scripts', ROOT + '/build/run/nucleos-comun']
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ELF = REPO + '/port/gnw/build/openbor_core.elf'
 TOOLS = os.path.expanduser('~/arm-gnu-toolchain-15.2.rel1-x86_64-arm-none-eabi/bin/arm-none-eabi-')
-BITS = {'right': 3, 'a': 4, 'game': 9}
+BITS = {'up': 0, 'down': 1, 'left': 2, 'right': 3, 'a': 4, 'b': 5, 'game': 9}
 CAFE = 0xCAFE0000
 
 A = argparse.ArgumentParser()
@@ -35,6 +35,8 @@ A.add_argument('out')
 A.add_argument('--pak', default='/roms/openbor/bor.pak')
 A.add_argument('--load', type=float, default=240, help='seconds to wait for the engine to run')
 A.add_argument('--volume', type=int, default=4, help='console volume for the run (the rule is 4; 0 checks the muted path)')
+A.add_argument('--endgame', type=float, default=0, help='after the play, leave through the pause menu\'s End Game (lives to 0) and watch GAME OVER, the hall of fame and the title for this many seconds')
+A.add_argument('--segunda', type=float, default=0, help='after --endgame, start a new game (GAME every 2 s) and play this many seconds of level 1')
 A.add_argument('--menus', type=float, default=90, help='seconds of GAME presses to reach the level')
 A.add_argument('--play', type=float, default=40, help='seconds played in the level')
 A.add_argument('--emu', action='store_true', help='rehearse under gwemu on build/run/gwemu (its fw and card), no gnwmanager')
@@ -199,6 +201,14 @@ try:
         # a stop or a restart: keep what shows why (the firmware's error
         # screen, its log ring, the reset flags), then end the play
         r0, r1 = rows[-2], rows[-1]
+        if not tgt and r1['ob_heap_fails'] > r0['ob_heap_fails']:
+            # a refused block during play: stop the CPU before anything that
+            # follows (an assert, a reset) rewrites the log ring
+            b.halt()
+            try:
+                open(OUT + '/logbuf-fallo%d.txt' % r1['ob_heap_fails'], 'wb').write(bytes(b.read_memory(0x30000008, 0x1000)).replace(b'\0', b''))
+                say('reserva rechazada de', r1['ob_heap_fail_size'], 'B: log guardado')
+            finally: b.resume()
         reset = r1['ob_io_bytes'] < r0['ob_io_bytes'] or r1['ob_frames'] < r0['ob_frames']
         stalled = len(rows) > 8 and rows[-8]['ob_frames'] == r1['ob_frames']   # ~2 s without a frame
         if reset or stalled:
@@ -212,6 +222,51 @@ try:
             rows.pop(); break
     press(b, 0)
     window(rows, 'nivel', R)
+    if a.endgame and 'incidente' not in R:
+        # pause, End Game, then skip GAME OVER (A) and the hall of fame (GAME)
+        for at, m in ((0.5, 'game'), (2.0, 'down'), (3.5, 'game'), (6.0, 'a'), (9.0, 'game')):
+            time.sleep(max(0, at - (time.monotonic() - t2 - a.play)))
+            press(b, 1 << BITS[m]); time.sleep(0.3); press(b, 0)
+        t3 = time.monotonic(); rows = [counters(b)]; shots = {1: 'fin-01', 6: 'fin-06', a.endgame - 1: 'fin-ultima'}
+        while time.monotonic() - t3 < a.endgame:
+            s = time.monotonic() - t3
+            for at in list(shots):
+                if s >= at: shot(b, shots.pop(at))
+            time.sleep(0.25); rows.append(counters(b))
+            r0, r1 = rows[-2], rows[-1]
+            if r1['ob_frames'] < r0['ob_frames'] or r1['ob_io_bytes'] < r0['ob_io_bytes']:
+                say('REINICIO tras End Game a los %.1f s' % s); R['incidente'] = {'tipo': 'reinicio-endgame', 's': round(s, 1)}; rows.pop(); break
+            if r1['ob_heap_fails'] > r0['ob_heap_fails']:
+                say('reserva rechazada de', r1['ob_heap_fail_size'], 'B tras End Game')
+                b.halt()
+                try: open(OUT + '/logbuf-endgame%d.txt' % r1['ob_heap_fails'], 'wb').write(bytes(b.read_memory(0x30000008, 0x1000)).replace(b'\0', b''))
+                finally: b.resume()
+        window(rows, 'endgame', R)
+        if a.segunda and 'incidente' not in R:
+            t4 = time.monotonic(); rows = [counters(b)]; lv0 = None
+            while time.monotonic() - t4 < 90:
+                s = time.monotonic() - t4
+                press(b, 1 << BITS['game'] if lv0 is None and int(s * 2) % 4 == 0 else 0)
+                time.sleep(0.25); c = counters(b); rows.append(c)
+                if c['ob_heap_fails'] > rows[-2]['ob_heap_fails']:
+                    say('reserva rechazada de', c['ob_heap_fail_size'], 'B en la segunda partida')
+                    b.halt()
+                    try: open(OUT + '/logbuf-segunda%d.txt' % c['ob_heap_fails'], 'wb').write(bytes(b.read_memory(0x30000008, 0x1000)).replace(b'\0', b''))
+                    finally: b.resume()
+                # (no stall check here: a menu waiting for a key draws no frames)
+                if c['ob_frames'] < rows[-2]['ob_frames']: say('REINICIO en la segunda partida'); R['incidente'] = {'tipo': 'reinicio-segunda'}; break
+                if c['level'] and lv0 is None: lv0 = c['ob_frames']
+                if lv0 is not None and c['ob_frames'] > lv0 + 30: break
+            press(b, 0); window(rows, 'segunda-carga', R)
+            if lv0 is not None and 'incidente' not in R:
+                say('segunda partida: nivel cargado a los %.1f s' % (time.monotonic() - t4))
+                t5 = time.monotonic(); rows = [counters(b)]
+                while time.monotonic() - t5 < a.segunda:
+                    s = time.monotonic() - t5
+                    press(b, (1 << BITS['right']) | ((1 << BITS['a']) if int(s * 4) % 4 == 0 else 0))
+                    time.sleep(0.25); rows.append(counters(b))
+                press(b, 0); shot(b, 'segunda-fin'); window(rows, 'segunda', R)
+            else: say('la segunda partida no llega al nivel'); shot(b, 'segunda-sin-nivel')
     R['pcs'] = len(pcs); R['funciones'] = pcs_to_funcs(pcs, ro)
     for f, n, p in R['funciones'][:15]: say('  %5.1f%%  %s' % (p, f))
 finally:
