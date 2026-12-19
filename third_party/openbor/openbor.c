@@ -19971,6 +19971,9 @@ void playgame(int *players, unsigned which_set, int useSavedGame) {
 	int i;
 	current_level = 0;
 	current_stage = 1;
+#ifdef GNW_FIRST_LEVEL /* GNW test builds only: a new game starts at this level of the set */
+	current_level = GNW_FIRST_LEVEL;
+#endif
 	current_set = which_set;
 
 	if(which_set >= num_difficulties)

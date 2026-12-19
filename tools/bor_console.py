@@ -29,6 +29,7 @@ ELF = REPO + '/port/gnw/build/openbor_core.elf'
 TOOLS = os.path.expanduser('~/arm-gnu-toolchain-15.2.rel1-x86_64-arm-none-eabi/bin/arm-none-eabi-')
 BITS = {'up': 0, 'down': 1, 'left': 2, 'right': 3, 'a': 4, 'b': 5, 'game': 9}
 CAFE = 0xCAFE0000
+FW_ELF = os.path.expanduser('~/game-and-watch-retro-go-sd/build/gw_retro_go.elf')
 
 A = argparse.ArgumentParser()
 A.add_argument('out')
@@ -37,6 +38,7 @@ A.add_argument('--load', type=float, default=240, help='seconds to wait for the 
 A.add_argument('--volume', type=int, default=4, help='console volume for the run (the rule is 4; 0 checks the muted path)')
 A.add_argument('--endgame', type=float, default=0, help='after the play, leave through the pause menu\'s End Game (lives to 0) and watch GAME OVER, the hall of fame and the title for this many seconds')
 A.add_argument('--segunda', type=float, default=0, help='after --endgame, start a new game (GAME every 2 s) and play this many seconds of level 1')
+A.add_argument('--lr', type=int, default=0, help='in the level, this many halt samples of PC and LR, far apart: who calls memcpy and the other leaves')
 A.add_argument('--menus', type=float, default=90, help='seconds of GAME presses to reach the level')
 A.add_argument('--play', type=float, default=40, help='seconds played in the level')
 A.add_argument('--emu', action='store_true', help='rehearse under gwemu on build/run/gwemu (its fw and card), no gnwmanager')
@@ -102,6 +104,27 @@ def window(rows, name, R):
              fallo_b=y['ob_heap_fail_size'], cortes_sonido=y['ob_snd_under'] - x['ob_snd_under'],
              aperturas=y['ob_io_opens'] - x['ob_io_opens'], bytes_sd=y['ob_io_bytes'] - x['ob_io_bytes'])
     R['ventanas'][name] = v; say('VENTANA', name, json.dumps(v, ensure_ascii=False))
+
+
+def pcs_to_names(pcs, ro):
+    """addresses -> function names, one per address (cold code through ob_ro_flash)"""
+    addrs = []
+    for p in pcs:
+        p &= ~1
+        if ro and ro <= p < ro + 0x100000: p = p - ro + CAFE
+        addrs.append(p)
+    out = subprocess.run([TOOLS + 'addr2line', '-f', '-e', ELF] + ['0x%x' % x for x in addrs],
+                         capture_output=True, text=True).stdout.splitlines()[::2]
+    names = [out[i] if i < len(out) else '?' for i in range(len(addrs))]
+    # what the core does not know is the firmware's (the LCD wait, the audio)
+    fw = [i for i, n in enumerate(names) if n == '??']
+    if fw and os.path.exists(FW_ELF):
+        out = subprocess.run([TOOLS + 'addr2line', '-f', '-e', FW_ELF] + ['0x%x' % addrs[i] for i in fw],
+                             capture_output=True, text=True).stdout.splitlines()[::2]
+        for j, i in enumerate(fw):
+            if j < len(out) and out[j] != '??': names[i] = 'fw:' + out[j]
+            else: names[i] = '??%08x' % addrs[i]
+    return names
 
 
 def pcs_to_funcs(pcs, ro):
@@ -222,6 +245,22 @@ try:
             rows.pop(); break
     press(b, 0)
     window(rows, 'nivel', R)
+    if a.lr and 'incidente' not in R:
+        # PC and LR together need a halt: few samples, far apart (the probe
+        # perturbs the target). LR names the caller of a leaf like memcpy.
+        pl = []
+        for k in range(a.lr):
+            press(b, (1 << BITS['right']) | ((1 << BITS['a']) if k % 4 == 0 else 0))
+            time.sleep(0.4)   # well apart: each halt stops the game
+            b.halt()
+            try: pl.append((b.read_register('pc'), b.read_register('lr')))
+            finally: b.resume()
+        press(b, 0)
+        names = pcs_to_names([x for x, _ in pl], ro)
+        callers = pcs_to_names([y for _, y in pl], ro)
+        c = collections.Counter('%s <- %s' % (n, m) for n, m in zip(names, callers))
+        R['pc_lr'] = c.most_common(25)
+        for k, n in R['pc_lr'][:15]: say('  %3d  %s' % (n, k))
     if a.endgame and 'incidente' not in R:
         # pause, End Game, then skip GAME OVER (A) and the hall of fame (GAME)
         for at, m in ((0.5, 'game'), (2.0, 'down'), (3.5, 'game'), (6.0, 'a'), (9.0, 'game')):
