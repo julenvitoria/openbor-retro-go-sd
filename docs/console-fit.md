@@ -68,7 +68,8 @@ unchanged.
 Two messages are not problems of the port:
 
 - `data/sounds/go.wav` and `block.wav` fail to load because the BOR pack
-  does not have them (models.txt names them; the pack has neither file).
+  does not have them. The engine loads a list of default sounds, and BOR
+  ships neither file; OpenBOR on the PC prints the same message.
 - The 8 KB refused in the menus was a music buffer (the intro music does not
   fit). Its error path leaked the buffers it had taken; it now frees them.
 
