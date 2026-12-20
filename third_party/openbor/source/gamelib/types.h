@@ -88,7 +88,10 @@ typedef struct {
 	int height;
 	char pixelformat;
 	unsigned char *palette;
-	unsigned char data[ANYNUMBER];
+	/* GNW: a pointer, not the pixels themselves: they follow the header
+	   (allocscreen) or are in the flash image (a level's background:
+	   loadscreen), so a background takes no RAM but this header */
+	unsigned char *data;
 } s_screen;
 
 typedef struct {

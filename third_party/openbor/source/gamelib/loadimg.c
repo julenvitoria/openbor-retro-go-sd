@@ -19,6 +19,9 @@
 #include "bitmap.h"
 #include "screen.h"
 #include "packfile.h"
+#ifdef GNW
+#include "gnw_image.h"
+#endif
 #ifndef GNW_NO_PNG /* GNW */
 #include "png.h"
 #endif
@@ -854,6 +857,27 @@ int loadscreen(char *filename, char *packfile, unsigned char *pal, int format, s
 	PDEBUG("loadscreen called packfile: %s, filename %s\n", packfile, filename);
 
 #ifdef GNW /* GNW */
+	/* A background in the flash image: a header pointing at its pixels
+	   there, no RAM for them and no GIF decoding (level 1c's 122 KB
+	   background, on top of the decoder's buffers, did not fit) */
+	const gnw_image_entry *ge;
+	if(format == PIXEL_8 && (ge = gnw_image_find_screen(filename))) {
+		if((*screen))
+			freescreen(screen);
+		if(!((*screen) = malloc(sizeof(s_screen))))
+			return 0;
+		(*screen)->width = ge->width;
+		(*screen)->height = ge->height;
+		(*screen)->pixelformat = PIXEL_8;
+		(*screen)->palette = NULL;
+		(*screen)->data = (unsigned char *) gnw_image_base() + ge->blob_off;
+		if(pal && ge->pal_off)
+			memcpy(pal, gnw_image_base() + ge->pal_off, 768);
+		return 1;
+	}
+	/* one from the flash is not written into: a new one in RAM */
+	if((*screen) && gnw_image_contains((*screen)->data))
+		freescreen(screen);
 	/* Reuse the old screen when it has the new image's size and format,
 	   as the check below meant to. Freeing it first left a 75 KB hole that
 	   openimage()'s own buffers then split. After a game over the

@@ -13,6 +13,11 @@
  * .wav and .txt files are also kept whole in the image: the engine plays
  * the sounds from there instead of loading them into RAM, and reads the
  * text (models, levels) from there instead of the SD card.
+ *
+ * Backgrounds are also kept as screens (gnw_image.h): the images directly
+ * in data/bgs/ (title, select, hiscore...) and those a .txt names in a
+ * background, bglayer or fglayer line (bglayers with transparency or alpha
+ * are sprites, so not those). The engine draws them from the flash.
  */
 #include <stdio.h>
 #include <stdlib.h>
@@ -71,6 +76,74 @@ static int cmp_dir(const void *a, const void *b) {
 
 static uint32_t rd32(const uint8_t *p) { return p[0] | p[1] << 8 | p[2] << 16 | (uint32_t) p[3] << 24; }
 
+/* lower case, '/' */
+static void norm(char *n) {
+	for(; *n; n++)
+		if(*n == '\\')
+			*n = '/';
+		else if(*n >= 'A' && *n <= 'Z')
+			*n += 32;
+}
+
+#define MAX_SCREENS 512
+static char *screens[MAX_SCREENS];
+static int nscreens;
+
+/* a background name as a level gives it: extension as openimage() tries */
+static void add_screen(const char *name, char **lnames, int n) {
+	static const char *ext[] = { ".gif", ".bmp", ".pcx", ".png" };
+	char buf[160];
+	const char *dot;
+	int i, k;
+	snprintf(buf, sizeof(buf) - 5, "%s", name);
+	norm(buf);
+	dot = strrchr(buf, '.');
+	for(k = (dot && dot == buf + strlen(buf) - 4) ? -1 : 0; k < 4; k++) {
+		char full[160];
+		snprintf(full, sizeof(full), "%s%s", buf, k < 0 ? "" : ext[k]);
+		for(i = 0; i < n; i++)
+			if(!strcmp(lnames[i], full))
+				break;
+		if(i == n)
+			continue;
+		for(i = 0; i < nscreens; i++)
+			if(!strcmp(screens[i], full))
+				return;
+		if(nscreens < MAX_SCREENS)
+			screens[nscreens++] = strdup(full);
+		return;
+	}
+}
+
+/* the background, bglayer and fglayer lines of a text file */
+static void scan_text(const uint8_t *t, uint32_t size, char **lnames, int n) {
+	uint32_t i = 0;
+	while(i < size) {
+		char line[512], *tok[16];
+		int l = 0, nt = 0;
+		char *q;
+		while(i < size && t[i] != '\n') {
+			if(l < (int) sizeof(line) - 1)
+				line[l++] = t[i];
+			i++;
+		}
+		i++;
+		line[l] = 0;
+		if((q = strchr(line, '#')))
+			*q = 0;
+		for(q = strtok(line, " \t\r"); q && nt < 16; q = strtok(NULL, " \t\r"))
+			tok[nt++] = q;
+		if(nt < 2)
+			continue;
+		if(!strcasecmp(tok[0], "bglayer") && ((nt > 10 && atoi(tok[10])) || (nt > 11 && atoi(tok[11]))))
+			continue;
+		if(!strcasecmp(tok[0], "fglayer") && ((nt > 11 && atoi(tok[11])) || (nt > 12 && atoi(tok[12]))))
+			continue;
+		if(!strcasecmp(tok[0], "background") || !strcasecmp(tok[0], "bglayer") || !strcasecmp(tok[0], "fglayer"))
+			add_screen(tok[1], lnames, n);
+	}
+}
+
 static int is_image(const char *n) {
 	const char *d = strrchr(n, '.');
 	return d && (!strcmp(d, ".gif") || !strcmp(d, ".pcx") || !strcmp(d, ".bmp") || !strcmp(d, ".png"));
@@ -89,7 +162,7 @@ int main(int argc, char **argv) {
 	dirent_t *dirs = NULL;
 	int ndirs = 0, dcap = 0;
 	uint64_t whole_total = 0;
-	int nfonts = 0;
+	int nfonts = 0, nscreens_done = 0;
 
 	if(argc < 3) {
 		fprintf(stderr, "usage: %s <pack> <out.gnw> [-x prefix]...\n", argv[0]);
@@ -266,6 +339,86 @@ int main(int argc, char **argv) {
 		nfonts++;
 	}
 
+	/* backgrounds, as screens */
+	{
+		char **lnames = malloc(ndirs * sizeof(char *));
+		uint64_t screen_total = 0;
+		for(i = 0; i < ndirs; i++) {
+			lnames[i] = strdup(dirs[i].name);
+			norm(lnames[i]);
+		}
+		for(i = 0; i < ndirs; i++) {
+			const char *n = lnames[i];
+			size_t l = strlen(n);
+			if(!strncmp(n, "data/bgs/", 9) && !strchr(n + 9, '/') && is_image(n))
+				add_screen(n, lnames, ndirs);
+			if(l > 4 && !strcmp(n + l - 4, ".txt"))
+				scan_text(pak + dirs[i].e.start, dirs[i].e.size, lnames, ndirs);
+		}
+		for(i = 0; i < nscreens; i++) {
+			s_screen *scr = NULL;
+			unsigned char palbuf[768];
+			char gname[170];
+			item_t *it;
+			int k, skip = 0;
+			for(k = 0; k < nexcl; k++)
+				if(!strncmp(screens[i], excl[k], strlen(excl[k])))
+					skip = 1;
+			if(skip)
+				continue;
+			memset(palbuf, 0, sizeof(palbuf));
+			if(!loadscreen(screens[i], packfile, palbuf, PIXEL_8, &scr)) {
+				fprintf(stderr, "skip (cannot load as a screen): %s\n", screens[i]);
+				continue;
+			}
+			if(nitems == cap) {
+				cap = cap ? cap * 2 : 256;
+				items = realloc(items, cap * sizeof(*items));
+			}
+			it = &items[nitems++];
+			memset(it, 0, sizeof(*it));
+			snprintf(gname, sizeof(gname), "=%s", screens[i]);
+			it->name = strdup(gname);
+			it->hash = gnw_image_hash(gname);
+			it->e.hash = it->hash;
+			it->e.width = scr->width;
+			it->e.height = scr->height;
+			it->e.pixelformat = PIXEL_8;
+			it->e.blob_size = (uint32_t) scr->width * scr->height;
+			it->blob = malloc(it->e.blob_size);
+			memcpy(it->blob, scr->data, it->e.blob_size);
+			it->pal = malloc(768);
+			memcpy(it->pal, palbuf, 768);
+			it->pal_size = 768;
+			screen_total += it->e.blob_size + 768;
+			freescreen(&scr);
+			nscreens_done++;
+		}
+		for(i = 0; i < ndirs; i++)
+			free(lnames[i]);
+		free(lnames);
+		blob_total += screen_total;
+	}
+
+	{                       /* a background kept as a screen is drawn as one:
+				   its sprite would only take room */
+		int n = 0, k;
+		for(i = 0; i < nitems; i++) {
+			int dup = 0;
+			if(items[i].name[0] != '=')
+				for(k = 0; k < nitems && !dup; k++)
+					dup = items[k].name[0] == '=' && !strcmp(items[k].name + 1, items[i].name);
+			if(dup) {
+				blob_total -= items[i].e.blob_size + items[i].pal_size;
+				free(items[i].name);
+				free(items[i].blob);
+				continue;
+			}
+			items[n++] = items[i];
+		}
+		nitems = n;
+	}
+
 	qsort(items, nitems, sizeof(*items), cmp_item);
 	qsort(dirs, ndirs, sizeof(*dirs), cmp_dir);
 	{                       /* drop later duplicates */
@@ -345,6 +498,7 @@ int main(int argc, char **argv) {
 		}
 		fwrite(zero, 1, hd.file_size - ftell(f), f);
 		fclose(f);
+		printf("%d backgrounds; ", nscreens_done);
 		printf("%d fonts; %d sprites, %llu bytes of sprite data, %d pack files (%llu bytes kept whole), image %u bytes\n",
 		       nfonts, nitems, (unsigned long long) blob_total, ndirs, (unsigned long long) whole_total, hd.file_size);
 	}

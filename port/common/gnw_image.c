@@ -139,3 +139,13 @@ const gnw_image_entry *gnw_image_find_image(const char *name) {
 	}
 	return NULL;
 }
+
+const gnw_image_entry *gnw_image_find_screen(const char *name) {
+	char buf[132];
+	size_t l = strlen(name);
+	if(!img || l + 2 > sizeof(buf))
+		return NULL;
+	buf[0] = '=';
+	memcpy(buf + 1, name, l + 1);
+	return gnw_image_find_image(buf);
+}

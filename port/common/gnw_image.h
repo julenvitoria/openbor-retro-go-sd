@@ -17,6 +17,12 @@
  *   '/'; pack files as the pack spells them)
  *   a sprite's blob: line table + RLE (encodesprite's data[]), then the
  *   palette if the entry has one; a file kept whole (sounds): its bytes
+ *
+ * A background (what loadscreen() loads: a level's background and
+ * bglayers, the menus' screens) is also there as a screen: an entry named
+ * "=" + its name, whose blob is loadscreen()'s pixels (width x height,
+ * width a multiple of 4) and whose pal_off is the image's palette (768
+ * bytes). The engine draws it from the flash.
  */
 #ifndef GNW_IMAGE_H
 #define GNW_IMAGE_H
@@ -24,7 +30,7 @@
 #include <stdint.h>
 
 #define GNW_IMAGE_MAGIC   0x4E47424Fu /* "OBGN" */
-#define GNW_IMAGE_VERSION 3
+#define GNW_IMAGE_VERSION 4
 
 typedef struct {
 	uint32_t magic;
@@ -63,6 +69,8 @@ int gnw_image_attach(const uint8_t *image, uint32_t size);
 const gnw_image_entry *gnw_image_find(const char *name);
 /* The lookup loadbitmap() would do: extension resolved as openimage(). */
 const gnw_image_entry *gnw_image_find_image(const char *name);
+/* A background kept as a screen ("=" + name), extension resolved the same way. */
+const gnw_image_entry *gnw_image_find_screen(const char *name);
 const uint8_t *gnw_image_base(void);
 /* The pack's directory, compared as openPackfile() does (strcmp on the
    sanitized name). 1: found; 0: not in the pack; -1: no image attached. */

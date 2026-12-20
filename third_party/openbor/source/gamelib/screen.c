@@ -15,6 +15,9 @@
 #include <string.h>
 #include "types.h"
 #include "screen.h"
+#ifdef GNW
+#include "gnw_image.h"
+#endif
 
 extern float _sinfactors[256];
 #define distortion(x, a) ((int)(_sinfactors[x]*a+0.5))
@@ -38,6 +41,7 @@ s_screen *allocscreen(int width, int height, int pixelformat) {
 		    (s_screen *) malloc(sizeof(s_screen) + width * height * pixelbytes[(int) pixelformat] + ANYNUMBER);
 	if(screen == NULL)
 		return NULL;
+	screen->data = (unsigned char *) (screen + 1);
 	screen->width = width;
 	screen->height = height;
 	screen->pixelformat = pixelformat;
@@ -87,6 +91,10 @@ void copyscreen(s_screen * dest, s_screen * src) {
 void clearscreen(s_screen * s) {
 	if(s == NULL)
 		return;
+#ifdef GNW /* a background in the flash image (loadscreen) is not written to */
+	if(gnw_image_contains(s->data))
+		return;
+#endif
 	memset(s->data, 0, s->width * s->height * pixelbytes[(int) s->pixelformat]);
 }
 
