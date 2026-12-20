@@ -43,6 +43,7 @@ A.add_argument('--parada', type=int, default=2, help='seconds without a frame th
 A.add_argument('--guarda-flash', action='store_true', help='gwemu: keep the emulated flash (the cached image) for the next run')
 A.add_argument('--tramos', type=int, default=0, help='after the play, this many times: end the level (endgame=1 through the probe, as the pause menu does; with endless lives on, the game goes on to the next entry), then walk the next part for --por-tramo s; each part gets its own window, with the load as its longest stall')
 A.add_argument('--desde', type=int, default=0, help='with --tramos: the first skip goes to this entry of the level order (current_level is set to one less first)')
+A.add_argument('--menu', action='store_true', help="boot to the launcher (no game), find the OpenBOR tab by its header logo and save its screenshot as menu-openbor.png")
 A.add_argument('--parada-tramo', type=int, default=15, help='with --tramos: seconds without a frame that end the walk as a stall (gwemu loads slower)')
 A.add_argument('--por-tramo', type=float, default=20, help='seconds walked in each part with --tramos')
 A.add_argument('--menus', type=float, default=90, help='seconds of GAME presses to reach the level')
@@ -101,6 +102,29 @@ def shot(b, name):
         im = Image.new('RGB', (320, 240))
         im.putdata([((v >> 11) << 3, ((v >> 5) & 63) << 2, (v & 31) << 3) for v in struct.unpack('<76800H', pix)])
     im.save(f'{OUT}/{name}.png'); say('captura', name)
+
+
+def menu_shot(b, t0, tabs=24):
+    # the launcher: step through its tabs (RIGHT) and keep the one whose
+    # bottom band shows the core's header logo where gui.c draws it (8, 200)
+    from PIL import Image
+    logo = Image.open(REPO + '/port/gnw/assets/header.png').convert('L')
+    ink = [(x, y) for y in range(logo.height) for x in range(logo.width) if logo.getpixel((x, y)) < 128]
+    inkset = set(ink)
+    rest = [(x, y) for y in range(logo.height) for x in range(logo.width) if (x, y) not in inkset]
+    time.sleep(max(0, (25 if a.emu else 12) - (time.monotonic() - t0)))
+    best = (-1e9, None)
+    for k in range(tabs):
+        name = 'menu-%02d' % k
+        shot(b, name)
+        im = Image.open(f'{OUT}/{name}.png').convert('L')
+        lum = lambda pts: sum(im.getpixel((8 + x, 200 + y)) for x, y in pts) / len(pts)
+        sc = abs(lum(ink) - lum(rest))
+        if sc > best[0]: best = (sc, name)
+        press(b, 1 << BITS['right']); time.sleep(0.25); press(b, 0); time.sleep(1.5 if a.emu else 0.8)
+    say('pestaña de OpenBOR:', best[1], 'contraste %.0f' % best[0])
+    shutil.copy(f'{OUT}/{best[1]}.png', f'{OUT}/menu-openbor.png')
+    R['menu'] = best[1]
 
 
 def press(b, mask):
@@ -209,7 +233,7 @@ tgt = None
 if a.emu:
     from common.target import GwemuTarget, Image, linked_bank
     G = os.environ.get('GWEMU_DIR', REPO + '/build/run/gwemu'); fw = G + '/fw'; card = G + '/sd_bor_cached.img'
-    blob = patch(own, startup_file=a.pak, volume=a.volume, backlight=8); assert blob
+    blob = patch(own, startup_file='' if a.menu else a.pak, volume=a.volume, backlight=8); assert blob
     open(OUT + '/CONFIG.emu', 'wb').write(blob)
     env = dict(os.environ, PATH=os.path.expanduser('~/.local/opt/mtools/usr/bin:') + os.environ['PATH'])
     subprocess.run(['mcopy', '-o', '-i', card + '@@1M', OUT + '/CONFIG.emu', '::/CONFIG'], check=True, env=env)
@@ -229,11 +253,13 @@ try:
         d = bytes(g.sd_read_file('/data/off.sav')); k = f'{OUT}/off.sav.{int(time.time())}'
         open(k, 'wb').write(d); assert open(k, 'rb').read() == d
         g.sd_unlink('/data/off.sav'); say('off.sav copiado a', k, 'y quitado')
-    blob = patch(own, startup_file=a.pak, volume=a.volume, backlight=8); assert blob, 'CONFIG not recognised'
+    blob = patch(own, startup_file='' if a.menu else a.pak, volume=a.volume, backlight=8); assert blob, 'CONFIG not recognised'
     g.sd_write_file('/CONFIG', blob); assert bytes(g.sd_read_file('/CONFIG')) == blob
     say('CONFIG de prueba escrito: inicio', a.pak, 'volumen', a.volume, 'brillo 8')
     sonda.reinicia(b); fase = 'lanzado'; t0 = time.monotonic()
-  if True:
+  if a.menu:
+    menu_shot(b, t0)
+  else:
     last = None; rows = []
     while time.monotonic() - t0 < a.load:
         time.sleep(0.5)
