@@ -5,8 +5,9 @@
  * heap, the libc glue, the sprite image lookup), the flash loader,
  * libgcc/libm, all .data and .bss. Then the heap (ob_heap.c).
  *
- * ITCM: the 8-bit sprite blitter (spritef.o) and the pixel copies it calls
- * (pixelformat.o), run every frame. The firmware copies ITCM before the
+ * ITCM: the 8-bit sprite blitter (spritef.o), the pixel copies it calls
+ * (pixelformat.o, gnw_fastcopy.o: memcpy too) and the background copy
+ * (putscreen, copyscreen_o), run every frame. The firmware copies ITCM before the
  * loader runs, so the loader rebases the sentinel words there too (the
  * veneers to the 16/32-bit blitters, which an 8-bit mod never calls).
  *
@@ -107,6 +108,8 @@ SECTIONS
     __CORE_ITCM_CODE_START__ = .;
     *spritef.o (.text*)
     *pixelformat.o (.text*)
+    *gnw_fastcopy.o (.text*)
+    *screen.o (.text.putscreen .text.putscreen_ .text.copyscreen_o)
     . = ALIGN(4);
     __CORE_ITCM_CODE_END__ = .;
   } >ITCM AT>RAM_EMU :itcm

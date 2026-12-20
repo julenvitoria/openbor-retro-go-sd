@@ -230,6 +230,7 @@ void set_blendtables(unsigned char *tables[]) {
 	}
 
 
+#ifndef GNW_FASTCOPY /* GNW: word-wide versions in port/gnw/gnw_fastcopy.c */
 //copy psrc to pdest, pdest reversed order
 void u8revcpy(unsigned char *pdest, const unsigned char *psrc, unsigned len) {
 	unsigned i, l;
@@ -258,6 +259,7 @@ void u8revpcpy(unsigned char *pdest, const unsigned char *psrc, unsigned char *p
 void u8pcpy(unsigned char *pdest, const unsigned char *psrc, unsigned char *pp, unsigned len) {
 	pcpy_b;
 }
+#endif
 
 //----------16bit
 // reverse copy with a remap table

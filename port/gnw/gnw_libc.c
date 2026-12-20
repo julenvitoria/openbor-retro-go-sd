@@ -14,6 +14,7 @@
 #include <sys/types.h>
 
 #include "odroid_sdcard.h"
+#include "ob_timing.h"
 
 /* ---------------------------------------------------------- POSIX files */
 
@@ -52,7 +53,10 @@ int read(int fd, void *buf, size_t n)
     if (fd < 0 || fd >= MAX_FD || !fds[fd]) return -1;
     ob_io_reads++;
     ob_io_bytes += n;
-    return (int)fread(buf, 1, n, fds[fd]);
+    OB_T0();
+    int r = (int)fread(buf, 1, n, fds[fd]);
+    OB_T1(8);
+    return r;
 }
 
 int write(int fd, const void *buf, size_t n)
@@ -69,7 +73,10 @@ off_t lseek(int fd, off_t off, int whence)
 {
     if (fd < 0 || fd >= MAX_FD || !fds[fd]) return -1;
     ob_io_seeks++;
-    if (fseek(fds[fd], (long)off, whence)) return -1;
+    OB_T0();
+    int r = fseek(fds[fd], (long)off, whence);
+    OB_T1(8);
+    if (r) return -1;
     return (off_t)ftell(fds[fd]);
 }
 
