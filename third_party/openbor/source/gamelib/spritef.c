@@ -11,6 +11,9 @@
 #include <string.h>
 #include "types.h"
 #include "sprite.h"
+#ifdef GNW_TIMING
+#include "ob_timing.h"
+#endif
 /////////////////////////////////////////////////////////////////////////////
 
 
@@ -314,8 +317,21 @@ static void putsprite_blend_flip_(unsigned char *dest, int x, int *linetab, int 
 
 /////////////////////////////////////////////////////////////////////////////
 
+#ifdef GNW_TIMING /* GNW: time it whole */
+static void putsprite_8_(int x, int y, int is_flip, s_sprite * sprite, s_screen * screen,
+		 unsigned char *remap, unsigned char *blend);
 void putsprite_8(int x, int y, int is_flip, s_sprite * sprite, s_screen * screen,
 		 unsigned char *remap, unsigned char *blend) {
+	OB_T0();
+	putsprite_8_(x, y, is_flip, sprite, screen, remap, blend);
+	OB_T1(5);
+}
+static void putsprite_8_(int x, int y, int is_flip, s_sprite * sprite, s_screen * screen,
+		 unsigned char *remap, unsigned char *blend) {
+#else
+void putsprite_8(int x, int y, int is_flip, s_sprite * sprite, s_screen * screen,
+		 unsigned char *remap, unsigned char *blend) {
+#endif
 	int *linetab;
 	int w, h;
 	unsigned char *dest;

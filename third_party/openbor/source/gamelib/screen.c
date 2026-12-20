@@ -622,7 +622,18 @@ void blendscreen(s_screen * dest, s_screen * src, int x, int y, unsigned char *l
 }
 
 
+#ifdef GNW_TIMING /* GNW: time it whole */
+#include "ob_timing.h"
+static void putscreen_(s_screen * dest, s_screen * src, int x, int y, s_drawmethod * drawmethod);
 void putscreen(s_screen * dest, s_screen * src, int x, int y, s_drawmethod * drawmethod) {
+	OB_T0();
+	putscreen_(dest, src, x, y, drawmethod);
+	OB_T1(6);
+}
+static void putscreen_(s_screen * dest, s_screen * src, int x, int y, s_drawmethod * drawmethod) {
+#else
+void putscreen(s_screen * dest, s_screen * src, int x, int y, s_drawmethod * drawmethod) {
+#endif
 	unsigned char *table;
 	int alpha, transbg;
 	if(!drawmethod || drawmethod->flag == 0) {

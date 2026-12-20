@@ -38,10 +38,11 @@ gnw_flash_ro.c \
 ob_heap.c \
 gnw_libc.c \
 gnw_dirent.c \
+gnw_fastcopy.c \
 ../common/gnw_image.c \
 $(addprefix $(OB)/,$(ENGINE))
 
-CORE_C_INCLUDES := -Icompat -I../include -I../common -I$(TL) -I$(OB) -I$(OB)/source \
+CORE_C_INCLUDES := -I. -Icompat -I../include -I../common -I$(TL) -I$(OB) -I$(OB)/source \
   -I$(OB)/source/adpcmlib -I$(OB)/source/gamelib -I$(OB)/source/scriptlib \
   -I$(OB)/source/preprocessorlib -I$(OB)/source/randlib -I$(OB)/source/pnglib \
   -I$(OB)/source/gfxlib
@@ -58,6 +59,7 @@ CORE_C_DEFS := \
 -DCHEAT_CODES=1 \
 -DMAX_CHEAT_CODES=13 \
 -DGW_CORE_BRIDGE_DISABLE_SDK_MALLOC \
+-DGW_CORE_BRIDGE_DISABLE_SDK_MEMCPY -DGNW_FASTCOPY \
 -DGNW -DGNW_CONSOLE -DGNW_NO_PNG -DGNW_NO_VORBIS \
 -Dstricmp=strcasecmp -Dstrnicmp=strncasecmp \
 -std=gnu99 -fcommon -fpermissive -Wno-all \
@@ -82,6 +84,10 @@ include $(GNW_CORE_SDK)/Makefile
 FLAGS_STAMP := $(BUILD_DIR)/flags
 $(shell mkdir -p $(BUILD_DIR); echo '$(CC) $(CFLAGS) $(CORE_LDSCRIPT)' | cmp -s - $(FLAGS_STAMP) || echo '$(CC) $(CFLAGS) $(CORE_LDSCRIPT)' > $(FLAGS_STAMP))
 $(C_OBJECTS) $(BRIDGE_OBJECTS) $(ASM_OBJECTS): $(FLAGS_STAMP)
+
+# memcpy, u8revcpy, u8pcpy, u8revpcpy: word-wide (gnw_fastcopy.c); its byte
+# loops must not turn back into memcpy calls
+$(BUILD_DIR)/gnw_fastcopy.o: CFLAGS += -fno-builtin -fno-tree-loop-distribute-patterns
 
 RO_BIN := $(CORE_NAME).ro
 $(RO_BIN): $(TARGET_ELF)

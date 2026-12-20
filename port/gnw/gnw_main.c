@@ -47,6 +47,7 @@ void packfile_mode(int mode);
 #include "soundmix.h"
 #include "gnw_image.h"
 #include "ob_heap.h"
+#include "ob_timing.h"
 #include "gnw_flash_ro.h"
 
 #define APP_ID          1           /* APPID_CORE */
@@ -206,7 +207,14 @@ static void audio_release(void)
 }
 
 /* keep the ring two frames ahead of the DMA */
+static void audio_fill_(void);
 static void audio_fill(void)
+{
+    OB_T0();
+    audio_fill_();
+    OB_T1(9);
+}
+static void audio_fill_(void)
 {
     static int vol, muted, k;
     if ((k++ & 3) == 0) {
@@ -249,8 +257,34 @@ void SB_updatevolume(int volume) { (void)volume; }
 static uint16_t lut[256];
 static s_screen *last_screen;
 
+/* LUT8: the LCD scans the 8-bit screen out through its own palette (the
+   firmware's lcd_set_clut), so a frame is a plain copy, and the 150 KB of
+   the LCD pool the two RGB565 buffers used to need is heap. The palette is
+   sent when it changes, at the next frame. */
+static bool lut8;
+static uint8_t *lut8_bonus;
+static size_t lut8_bonus_n;
+static uint32_t clut[256];
+static bool clut_dirty;
+
+static void video_mode_setup(void)
+{
+    const gw_firmware_abi_t *abi = gw_firmware_abi();
+    if (!abi->lcd_setup_framebuffers || !abi->lcd_get_bonus_pool || !abi->lcd_set_clut) return;
+    lcd_setup_framebuffers(LCD_MODE_LUT8);
+    lcd_get_bonus_pool(&lut8_bonus, &lut8_bonus_n);
+    lut8 = true;
+}
+
 void vga_setpalette(unsigned char *palette)
 {
+    if (lut8) {
+        for (int i = 0; i < 256; i++) {
+            uint32_t c = ((uint32_t)palette[3 * i] << 16) | ((uint32_t)palette[3 * i + 1] << 8) | palette[3 * i + 2];
+            if (clut[i] != c) { clut[i] = c; clut_dirty = true; }
+        }
+        return;
+    }
     for (int i = 0; i < 256; i++) {
         unsigned r = palette[3 * i], g = palette[3 * i + 1], b = palette[3 * i + 2];
         lut[i] = (uint16_t)(((r & 0xF8) << 8) | ((g & 0xFC) << 3) | (b >> 3));
@@ -266,27 +300,47 @@ int video_set_mode(s_videomodes videomodes)
 
 static void wait_swap(void)
 {
+    OB_T0();
     uint32_t t0 = HAL_GetTick();
     while (lcd_is_swap_pending()) {
         wdog_refresh();
         if (HAL_GetTick() - t0 >= 100) break;
         cpumon_sleep();
     }
+    OB_T1(4);
 }
 
 /* the 8-bit screen through the palette, a row at a time (the LCD's buffers
    are uncached: each pixel written once, from a row converted in RAM) */
-static void blit(const s_screen *src, uint16_t *fb)
+static void blit(const s_screen *src, void *fbv)
 {
+    uint16_t *fb = fbv;
+    OB_T0();
+#ifdef GNW_TIMING
+    ob_in_blit = 1;
+#endif
     static uint16_t row[LCD_W];
     int w = src->width < LCD_W ? src->width : LCD_W;
     int h = src->height < LCD_H ? src->height : LCD_H;
     int x0 = (LCD_W - w) / 2, y0 = (LCD_H - h) / 2;
+    if (lut8) {
+        uint8_t *fb8 = fbv;
+        if (w == LCD_W && src->width == LCD_W)
+            memcpy(fb8 + y0 * LCD_W, src->data, (size_t)w * h);
+        else
+            for (int y = 0; y < h; y++)
+                memcpy(fb8 + (y0 + y) * LCD_W + x0, (const uint8_t *)src->data + y * src->width, w);
+        h = 0;
+    }
     for (int y = 0; y < h; y++) {
         const uint8_t *s = (const uint8_t *)src->data + y * src->width;
         for (int x = 0; x < w; x++) row[x] = lut[s[x]];
         memcpy(fb + (y0 + y) * LCD_W + x0, row, w * 2);
     }
+#ifdef GNW_TIMING
+    ob_in_blit = 0;
+#endif
+    OB_T1(3);
 }
 
 static void repaint(void)
@@ -300,8 +354,48 @@ static void *gnw_screenshot(void)
     return lcd_get_active_buffer();
 }
 
+#ifdef GNW_TIMING
+volatile uint32_t ob_late[13];
+#endif
 int video_copy_screen(s_screen *src)
 {
+#ifdef GNW_TIMING
+    static uint32_t last;
+    uint32_t now = OB_NOW();
+    if(last) {
+        uint32_t d = now - last;
+        ob_cyc[7] += d;
+        if (d > 7000000) ob_cyc[10]++;          /* > 25 ms: missed one LCD frame */
+        if (d > 11200000) ob_cyc[11]++;         /* > 40 ms: missed two */
+        if (d > ob_cyc[12]) ob_cyc[12] = d;     /* the longest (the tool resets it) */
+    }
+    last = now;
+    /* the same on the millisecond tick: the cycle counter stops while the
+       core sleeps for the LCD, the tick does not (and neither runs while
+       the probe holds the core, so these leave its halts out) */
+    {
+        uint32_t ms = HAL_GetTick(), dm = ms - ob_cyc[13];
+        /* what a late frame spent: each counter's step since the last
+           frame, summed over the late ones (the tool compares them with
+           the average frame) */
+        static uint32_t prev[10], prevt;
+        extern u32 borTime;
+        if (ob_cyc[13]) {
+            if (dm >= 25) ob_cyc[14]++;
+            if (dm >= 42) ob_cyc[15]++;
+            uint32_t dt = borTime - prevt;
+            if (dt > 100) dt = 0;               /* borTime restarted */
+            if (dm >= 25) {
+                for (int i = 0; i < 10; i++) ob_late[i] += ob_cyc[i] - prev[i];
+                ob_late[11] += dt;
+            }
+            ob_late[12] += dt;
+        }
+        for (int i = 0; i < 10; i++) prev[i] = ob_cyc[i];
+        prevt = borTime;
+        ob_cyc[13] = ms;
+    }
+#endif
     odroid_gamepad_state_t joy;
     wdog_refresh();
     last_screen = src;
@@ -311,6 +405,10 @@ int video_copy_screen(s_screen *src)
     common_emu_input_loop(&joy, options, &repaint);
     held_keys = read_keys(&joy);
     wait_swap();
+    if (clut_dirty) {
+        clut_dirty = false;
+        lcd_set_clut(clut, 256);
+    }
     blit(src, lcd_get_active_buffer());
     common_ingame_overlay();
     lcd_swap();
@@ -355,6 +453,9 @@ static void sleep_wake(void)
 static void fail(const char *what, const char *detail)
 {
     printf("openbor: %s %s\n", what, detail ? detail : "");
+    /* the error screen in the firmware's usual mode (the heap is not used
+       again: the bonus pool may go) */
+    if (lut8) { lcd_setup_framebuffers(LCD_MODE_RGB565); lut8 = false; }
     gw_firmware_abi()->draw_error_screen("OpenBOR", what, detail ? detail : "");
     lcd_swap();
     for (;;) {
@@ -396,6 +497,11 @@ static void heap_setup(void)
     size_t heap_n = avail > RAM_RESERVE ? avail - RAM_RESERVE : 0;
     void *heap_mem = heap_n ? heap_block(ram_malloc(heap_n), heap_n, SIZE_MAX, &heap_n) : NULL;
     if (!heap_mem || !ob_heap_init(heap_mem, heap_n)) fail("no memory for the heap", NULL);
+    size_t lcd_n = 0;
+    if (lut8_bonus && lut8_bonus_n > 16 * 1024) {
+        void *p = heap_block(lut8_bonus, lut8_bonus_n, SIZE_MAX, &lcd_n);
+        if (!ob_heap_add_big(p, lcd_n)) lcd_n = 0;
+    }
     size_t dn = dtc_get_free_size(), an = ahb_get_free_size(), dtc_n = 0, ahb_n = 0;
     if (dn > 16 * 1024) {
         dtc_n = dn - 2 * 1024;
@@ -416,10 +522,10 @@ static void heap_setup(void)
         p = heap_block(p, itc_n, SIZE_MAX, &itc_n);
         if (!ob_heap_add(p, itc_n)) itc_n = 0;
     }
-    ob_heap_size = (uint32_t)(heap_n + dtc_n + ahb_n + itc_n);
-    printf("openbor: heap %u KB + DTCM %u KB (of %u free) + AHB %u KB (of %u free) + ITCM %u B\n",
+    ob_heap_size = (uint32_t)(heap_n + dtc_n + ahb_n + itc_n + lcd_n);
+    printf("openbor: heap %u KB + DTCM %u KB (of %u free) + AHB %u KB (of %u free) + ITCM %u B + LCD %u KB\n",
            (unsigned)(heap_n >> 10), (unsigned)(dtc_n >> 10), (unsigned)(dn >> 10), (unsigned)(ahb_n >> 10),
-           (unsigned)(an >> 10), (unsigned)itc_n);
+           (unsigned)(an >> 10), (unsigned)itc_n, (unsigned)(lcd_n >> 10));
 }
 
 /* <pack>.gnw next to the pack: the sprites, encoded on the PC */
@@ -454,12 +560,19 @@ void app_main(uint8_t load, uint8_t start_paused, int8_t save_slot)
     (void)load; (void)start_paused; (void)save_slot;
     gw_core_bridge_init();
     ob_stage = ST_ENTRY;
+#ifdef GNW_TIMING
+    /* the cycle counter: trace on, DWT unlocked, CYCCNT on */
+    *(volatile uint32_t *) 0xE000EDFC |= 1u << 24;
+    *(volatile uint32_t *) 0xE0001FB0 = 0xC5ACCE55;
+    *(volatile uint32_t *) 0xE0001000 |= 1u;
+#endif
 
     common_emu_state.pause_after_frames = 0;
     odroid_system_init(APP_ID, SAMPLE_RATE);
     odroid_system_emu_init(&no_state, &no_state, &gnw_screenshot, &core_shutdown, &sleep_wake, NULL, NULL);
+    video_mode_setup();
     lcd_clear_buffers();
-    lcd_set_refresh_rate(60000);
+    lcd_set_refresh_rate(60);   /* 60, not 60000: older firmware only knows 50/60/72/75 */
 
     heap_setup();
     ob_stage = ST_HEAP;

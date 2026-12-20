@@ -6,6 +6,7 @@
 bool ob_heap_init(void *mem, size_t size);
 /* more memory for it (DTCM, AHB): false if refused */
 bool ob_heap_add(void *mem, size_t size);
+bool ob_heap_add_big(void *mem, size_t size);
 /* the pool's size, the bytes in blocks now and at most so far (TLSF block
    sizes, so a little over what was asked) */
 void ob_heap_stats(size_t *size, size_t *used, size_t *peak);

@@ -31,9 +31,9 @@ extern void wdog_refresh(void);
 #define BIG_MIN  (16 * 1024)
 #define BIG_POOL (400 * 1024)
 static tlsf_t heap, big;
-static uintptr_t big_lo, big_hi;
+static uintptr_t big_lo, big_hi, big2_lo, big2_hi;
 static size_t heap_size, heap_used, heap_peak, heap_blocks;
-#define MAX_REGIONS 5
+#define MAX_REGIONS 6
 static int nregions;
 static pool_t pools[MAX_REGIONS];
 /* for a probe: allocations refused, the size of the last one, and what the
@@ -115,7 +115,8 @@ bool ob_heap_init(void *mem, size_t size)
 
 static tlsf_t owner(void *p)
 {
-    return big && (uintptr_t)p >= big_lo && (uintptr_t)p < big_hi ? big : heap;
+    return big && (((uintptr_t)p >= big_lo && (uintptr_t)p < big_hi) ||
+                   ((uintptr_t)p >= big2_lo && (uintptr_t)p < big2_hi)) ? big : heap;
 }
 
 /* a block of n bytes from the heap its size calls for, else the other */
@@ -142,6 +143,19 @@ static void count(void *p, int sign)
     }
     ob_heap_used = (uint32_t)heap_used;
     ob_heap_peak = (uint32_t)heap_peak;
+}
+
+/* more memory for the big blocks (the LCD's bonus pool in LUT8 mode) */
+bool ob_heap_add_big(void *mem, size_t size)
+{
+    if (!big || !mem || size < 4096 || nregions == MAX_REGIONS || big2_hi) return false;
+    pool_t pl = tlsf_add_pool(big, mem, size);
+    if (!pl) return false;
+    pools[nregions++] = pl;
+    big2_lo = (uintptr_t)mem;
+    big2_hi = (uintptr_t)mem + size;
+    heap_size += size;
+    return true;
 }
 
 bool ob_heap_add(void *mem, size_t size)
