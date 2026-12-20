@@ -25,7 +25,7 @@ import shutil, argparse, collections, json, os, re, struct, subprocess, sys, tim
 ROOT = '/home/kdepc/DosAT-retro-go-sd'
 sys.path[:0] = [ROOT + '/scripts', ROOT + '/build/run/nucleos-comun']
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-ELF = REPO + '/port/gnw/build/openbor_core.elf'
+ELF = os.environ.get('OB_ELF', REPO + '/port/gnw/build/openbor_core.elf')
 TOOLS = os.path.expanduser('~/arm-gnu-toolchain-15.2.rel1-x86_64-arm-none-eabi/bin/arm-none-eabi-')
 BITS = {'up': 0, 'down': 1, 'left': 2, 'right': 3, 'a': 4, 'b': 5, 'game': 9}
 CAFE = None   # the flash sidecar's link address: __ob_flash_start__ (set below)
@@ -74,7 +74,11 @@ def counters(b, tries=6):
     ("OpenOCD lost contact"): try again rather than end the run."""
     for k in range(tries):
         try:
-            r = {n: b.read_uint32(SYM[n]) for n in NAMES}; r['t'] = time.monotonic(); return r
+            r = {n: b.read_uint32(SYM[n]) for n in NAMES}; r['t'] = time.monotonic()
+            if 'ob_cyc' in SYM: r['cyc'] = [b.read_uint32(SYM['ob_cyc'] + 4 * i) for i in range(16)]; b.write_uint32(SYM['ob_cyc'] + 48, 0)
+            if 'ob_late' in SYM: r['late'] = [b.read_uint32(SYM['ob_late'] + 4 * i) for i in range(13)]
+            if 'ob_vblanks' in SYM: r['vbl'] = b.read_uint32(SYM['ob_vblanks'])
+            return r
         except Exception as e:
             say('lectura perdida (%d): %s' % (k + 1, str(e)[:80])); time.sleep(0.5)
     raise SystemExit('the target does not answer')
@@ -86,8 +90,13 @@ def shot(b, name):
     try:
         fb = b.read_uint32(0x500010AC); pf = b.read_uint32(0x50001094) & 7
         pix = bytes(b.read_memory(fb, 76800 * (1 if pf == 5 else 2)))
+        # L8: the core's copy of the CLUT it sent (0x00RRGGBB)
+        pal = bytes(b.read_memory(SYM['clut'], 1024)) if pf == 5 and 'clut' in SYM else None
     finally: b.resume()
-    if pf == 5: im = Image.frombytes('L', (320, 240), pix)
+    if pf == 5:
+        im = Image.frombytes('P', (320, 240), pix)
+        if pal: im.putpalette(bytes(c for k in range(256) for c in (pal[4 * k + 2], pal[4 * k + 1], pal[4 * k])))
+        im = im.convert('RGB')
     else:
         im = Image.new('RGB', (320, 240))
         im.putdata([((v >> 11) << 3, ((v >> 5) & 63) << 2, (v & 31) << 3) for v in struct.unpack('<76800H', pix)])
@@ -119,6 +128,33 @@ def window(rows, name, R):
         else:
             gap = max(gap, r['t'] - last['t'])
     v['parada_max_s'] = round(gap, 2)
+    if 'cyc' in x:
+        # GNW_TIMING: ms per frame of each kind of work (counters wrap: sum
+        # the steps between reads, each well under a wrap)
+        tot = [0] * 16
+        for r0, r1 in zip(q, q[1:]):
+            for i in list(range(12)) + [13, 14, 15]: tot[i] += (r1['cyc'][i] - r0['cyc'][i]) & 0xFFFFFFFF
+        nf = max(1, y['ob_frames'] - x['ob_frames']); ms = lambda c: round(c / 280e3 / nf, 2)
+        v['ms_imagen'] = dict(copia_flash=ms(tot[0]), kb_flash=round(tot[1] / 1024 / nf, 1), copia_ram=ms(tot[2]),
+                              blit=ms(tot[3]), espera_lcd=ms(tot[4]), putsprite=ms(tot[5]), putscreen=ms(tot[6]),
+                              imagen=ms(tot[7]), sd=ms(tot[8]), sonido=ms(tot[9]),
+                              pierden_1=round(100 * tot[10] / nf, 1), pierden_2=round(100 * tot[11] / nf, 1),
+                              mas_larga=round(max(r['cyc'][12] for r in q[1:]) / 280e3, 1),
+                              # by the core's ms tick: probe halts left out
+                              fps_nucleo=round(1000 * nf / max(1, tot[13]), 1),
+                              tarde_1=round(100 * tot[14] / nf, 1), tarde_2=round(100 * tot[15] / nf, 1))
+        m = v['ms_imagen']; m['resto'] = round(m['imagen'] - m['espera_lcd'] - m['blit'] - m['putsprite'] - m['putscreen'] - m['sd'] - m['sonido'], 2)
+        if 'late' in x:
+            lt = [0] * 13
+            for r0, r1 in zip(q, q[1:]):
+                for i in range(13): lt[i] += (r1['late'][i] - r0['late'][i]) & 0xFFFFFFFF
+            nl = max(1, tot[14]); ml = lambda c: round(c / 280e3 / nl, 2)
+            v['ms_tardia'] = dict(n=tot[14], copia_flash=ml(lt[0]), kb_flash=round(lt[1] / 1024 / nl, 1), blit=ml(lt[3]),
+                                  espera_lcd=ml(lt[4]), putsprite=ml(lt[5]), putscreen=ml(lt[6]), imagen=ml(lt[7]),
+                                  sd=ml(lt[8]), sonido=ml(lt[9]), pasos=round(lt[11] / nl, 2),
+                                  pasos_media=round(lt[12] / nf, 2))
+            m = v['ms_tardia']; m['resto'] = round(m['imagen'] - m['espera_lcd'] - m['blit'] - m['putsprite'] - m['putscreen'] - m['sd'] - m['sonido'], 2)
+        if 'vbl' in x: v['lcd_hz'] = round(((y['vbl'] - x['vbl']) & 0xFFFFFFFF) / dt, 1)
     R['ventanas'][name] = v; say('VENTANA', name, json.dumps(v, ensure_ascii=False))
 
 
@@ -152,7 +188,16 @@ def pcs_to_funcs(pcs, ro):
         addrs.append(p)
     out = subprocess.run([TOOLS + 'addr2line', '-f', '-e', ELF] + ['0x%x' % x for x in addrs],
                          capture_output=True, text=True).stdout.splitlines()[::2]
-    c = collections.Counter(out[i] if i < len(out) else '?' for i in range(len(addrs)))
+    def name(i):
+        f = out[i] if i < len(out) else '?'
+        if f in ('??', '?'):
+            # outside the core: say where (firmware flash, its RAM, ...)
+            p = addrs[i]
+            f = '?? ' + ('fw-flash' if 0x08000000 <= p < 0x08200000 else 'itcm' if p < 0x10000 else
+                         'dtcm' if 0x20000000 <= p < 0x20020000 else 'axi' if 0x24000000 <= p < 0x24100000 else
+                         'qspi' if 0x90000000 <= p < 0xA0000000 else 'otra') + ' %08x' % (p & ~0xFF)
+        return f
+    c = collections.Counter(name(i) for i in range(len(addrs)))
     return [(f, n, round(100 * n / len(addrs), 1)) for f, n in c.most_common(25)]
 
 
@@ -301,7 +346,7 @@ try:
                     if op0 is not None and len(rows) > 9 and (rows[-9]['ob_io_opens'] > op0 or s - tc > 8) \
                        and rows[-9]['ob_io_opens'] == rows[-1]['ob_io_opens'] \
                        and all(rows[i]['ob_frames'] < rows[i + 1]['ob_frames'] for i in range(-9, -1)):
-                        nuevo = s
+                        nuevo = s; i_nuevo = len(rows) - 1
                     if s > 45: break
                 elif s - nuevo >= a.por_tramo: break
                 press(b, (1 << BITS['right']) | ((1 << BITS['a']) if int(s * 4) % 4 == 0 else 0))
@@ -322,6 +367,8 @@ try:
             press(b, 0)
             name = 'tramo%02d' % (k + 2)
             window(rows, name, R)
+            # the play alone, after the part's load and fades: the frame rate
+            if nuevo is not None: window(rows[i_nuevo:], name + '-juego', R)
             v = R['ventanas'].get(name, {})
             v['nivel'] = b.read_uint32(SYM['current_level']); v['entra_s'] = None if nuevo is None else round(nuevo, 1)
             R['tramos'].append(v); say('tramo', k + 2, 'índice', v['nivel'], 'entra a los', v['entra_s'], 's')
