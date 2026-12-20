@@ -11,7 +11,7 @@
 # external_cores (sdk/SDK_VERSION), the snapshot the TIC-80 core ships.
 #
 # Most of the engine runs from the flash (openbor_core.ld): its code and
-# constants are linked at 0xCAFE0000 and shipped as openbor.ro.
+# constants are linked at 0xDE000000 and shipped as openbor.ro.
 
 CORE_NAME  := openbor
 CORE_ENTRY := app_main
@@ -86,6 +86,7 @@ $(C_OBJECTS) $(BRIDGE_OBJECTS) $(ASM_OBJECTS): $(FLAGS_STAMP)
 RO_BIN := $(CORE_NAME).ro
 $(RO_BIN): $(TARGET_ELF)
 	$(V)$(ECHO) [ RO ] $(RO_BIN)
+	$(V)python3 ../../tools/check_cafe.py $<
 	$(V)$(CP) -O binary --only-section=.ob_flash $< $@
 
 PACKED_BIN := $(CORE_NAME).bin

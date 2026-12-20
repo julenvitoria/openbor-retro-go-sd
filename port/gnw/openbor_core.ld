@@ -7,13 +7,21 @@
  *
  * ITCM: the 8-bit sprite blitter (spritef.o) and the pixel copies it calls
  * (pixelformat.o), run every frame. The firmware copies ITCM before the
- * loader runs, so the loader rebases the 0xCAFE.. words there too (the
+ * loader runs, so the loader rebases the sentinel words there too (the
  * veneers to the 16/32-bit blitters, which an 8-bit mod never calls).
  *
  * Flash: every other engine object's code and constants, linked at the
- * sentinel 0xCAFE0000 and shipped as /cores/openbor.ro. At start
- * gnw_flash_ro.c caches it in the QSPI flash, rebasing each 0xCAFE.. word
- * in it as it is written, then each one in RAM_EMU (.data, the veneers).
+ * sentinel 0xDE000000 and shipped as /cores/openbor.ro. At start
+ * gnw_flash_ro.c caches it in the QSPI flash, rebasing each word in the
+ * sentinel range in it as it is written, then each one in RAM_EMU (.data,
+ * the veneers). It tells a pointer from code by its value alone, so no
+ * instruction may look like one: 0xDE00-0xDE0F is UDF #0-#15 as a 16-bit
+ * Thumb instruction, which the compiler never emits (a trap is UDF #254),
+ * and no 32-bit instruction it emits has such a second halfword (it would
+ * name SP or both PC and LR). With 0xCAFE0000, an LDM halfword (0xCAxx,
+ * 0xCBxx) did: a word of blit() was rebased and the core faulted on its
+ * first frame. The build checks it (tools/check_cafe.py); the length
+ * keeps the range within 0xDE0F.
  * Nothing in flash may run while the firmware writes the flash (its cache
  * calls): only app_main, before the engine starts, does that.
  */
@@ -25,7 +33,7 @@ MEMORY
 {
   RAM_EMU    (xrw) : ORIGIN = __RAM_EMU_START__, LENGTH = __RAM_EMU_LENGTH__
   ITCM       (xrw) : ORIGIN = __ITCM_CORE_START__, LENGTH = __ITCM_CORE_LENGTH__
-  FLASH_COLD (rx)  : ORIGIN = 0xCAFE0000,         LENGTH = 0x01000000
+  FLASH_COLD (rx)  : ORIGIN = 0xDE000000,         LENGTH = 0x00100000
 }
 
 PHDRS

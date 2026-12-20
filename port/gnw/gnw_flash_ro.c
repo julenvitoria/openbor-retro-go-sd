@@ -1,9 +1,9 @@
 /*
- * Load /cores/openbor.ro into the QSPI flash cache and rebase 0xCAFE…
+ * Load /cores/openbor.ro into the QSPI flash cache and rebase the sentinel (0xDE00…) words
  * absolute addresses in RAM_EMU (Zelda3-style sidecar).
  *
  * Kept in its own TU so gnw_main.o is included in the rewrite walk —
- * otherwise veneer literals for flash functions stay at CAFE.
+ * otherwise veneer literals for flash functions stay at the sentinel.
  */
 #include <stdint.h>
 #include <stdio.h>
@@ -66,7 +66,7 @@ static void ob_flash_relocate_cb(uint8_t *buffer, uint32_t length, uint32_t offs
 }
 
 /* for a probe: where the cold code (openbor.ro) sits in flash, so a PC
-   sampled on the console maps back to the ELF (PC - ob_ro_flash + 0xCAFE0000) */
+   sampled on the console maps back to the ELF (PC - ob_ro_flash + the sentinel (0xDE000000)) */
 volatile uint32_t ob_ro_flash;
 
 static void ob_patch_ram_to_flash(uint8_t *flash, uint32_t flash_len)
@@ -94,7 +94,7 @@ static void ob_patch_ram_to_flash(uint8_t *flash, uint32_t flash_len)
     }
 
     /* ITCM: copied by the firmware before this ran; its veneers to code in
-       the blob still hold 0xCAFE.. addresses */
+       the blob still hold sentinel addresses */
     for (ptr = (uint32_t *)&__CORE_ITCM_CODE_START__; ptr < (uint32_t *)&__CORE_ITCM_CODE_END__; ptr++)
         ob_rebase_cafe_word(ptr, cafe_base, flash_len, offset);
     __asm__ volatile("dsb\n\tisb" ::: "memory");

@@ -28,7 +28,7 @@ REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ELF = REPO + '/port/gnw/build/openbor_core.elf'
 TOOLS = os.path.expanduser('~/arm-gnu-toolchain-15.2.rel1-x86_64-arm-none-eabi/bin/arm-none-eabi-')
 BITS = {'up': 0, 'down': 1, 'left': 2, 'right': 3, 'a': 4, 'b': 5, 'game': 9}
-CAFE = 0xCAFE0000
+CAFE = None   # the flash sidecar's link address: __ob_flash_start__ (set below)
 FW_ELF = os.path.expanduser('~/game-and-watch-retro-go-sd/build/gw_retro_go.elf')
 
 A = argparse.ArgumentParser()
@@ -58,7 +58,8 @@ for l in subprocess.run([TOOLS + 'nm', ELF], capture_output=True, text=True).std
     if len(t) == 3: SYM[t[2]] = int(t[0], 16)
 NAMES = ['ob_stage', 'ob_frames', 'ob_heap_used', 'ob_heap_peak', 'ob_heap_fails', 'ob_heap_fail_size', 'ob_snd_under',
          'ob_io_opens', 'ob_io_bytes', 'level', 'ob_ro_flash']
-for n in NAMES + ['current_level', 'endgame', 'livescheat', 'healthcheat']: assert n in SYM, n
+CAFE = SYM['__ob_flash_start__']
+for n in NAMES + ['current_level', 'endgame', 'livescheat', 'healthcheat', 'vscreen', 'background']: assert n in SYM, n
 LOG = open(OUT + '/run.log', 'a')
 
 
@@ -198,7 +199,23 @@ try:
         if last == 5 and c['ob_frames'] > 3: R['arranca'] = True; break
     R['carga_s'] = round(time.monotonic() - t0, 1)
     if not R['arranca']:
-        say('NO ARRANCA, fase', last); shot(b, 'noarranca'); sys.exit(3)
+        say('NO ARRANCA, fase', last); shot(b, 'noarranca')
+        try:   # a fault: its status and address, and the screens' headers
+            fx = {n: hex(b.read_uint32(v)) for n, v in (('CFSR', 0xE000ED28), ('HFSR', 0xE000ED2C), ('MMFAR', 0xE000ED34), ('BFAR', 0xE000ED38))}
+            for n in ('vscreen', 'background'):
+                ptr = b.read_uint32(SYM[n]); fx[n] = hex(ptr)
+                if ptr: fx[n + '_hdr'] = [hex(b.read_uint32(ptr + 4 * i)) for i in range(5)]
+            try:   # the stack: the exception frame (r0-r3, r12, lr, pc, xpsr) is in it
+                b.halt(); sp = b.read_register('sp')
+                fx['sp'] = hex(sp); fx['pila'] = [hex(b.read_uint32(sp + 4 * i)) for i in range(48)]
+                b.resume()
+            except Exception as e: fx['pila'] = repr(e)
+            try: open(OUT + '/logbuf-fallo.txt', 'wb').write(bytes(b.read_memory(0x30000008, 0x1000)).replace(b'\0', b''))
+            except Exception as e: say('log', repr(e))
+            say('fallo', fx); R['fallo'] = fx
+            json.dump(R, open(OUT + '/run.json', 'w'), indent=1)
+        except Exception as e: say('lectura del fallo', repr(e))
+        sys.exit(3)
     if not tgt: b.write_uint32(0x58024530, 1 << 16)   # RCC_RSR.RMVF: from here on, the reset flags are this run's
     ro = b.read_uint32(SYM['ob_ro_flash']); say('código frío en', hex(ro))
     # menus: GAME every 2 s until a level is loaded and drawing
