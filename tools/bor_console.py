@@ -292,7 +292,13 @@ try:
                 if len(rows) > 60 and rows[-60]['ob_frames'] == r1['ob_frames']:
                     say('PARADA de 15 s en el tramo', k + 1); R['incidente'] = {'tipo': 'parada-tramo', 'tramo': k + 1}; shot(b, 'incidente'); break
                 if r1['ob_heap_fails'] > r0['ob_heap_fails']:
-                    say('reserva rechazada de', r1['ob_heap_fail_size'], 'B en el tramo', k + 1)
+                    # stop the CPU and keep the log ring (who asked, the
+                    # largest free block of each heap) before it is rewritten
+                    b.halt()
+                    try:
+                        open(OUT + '/logbuf-tramo%d.txt' % (k + 1), 'wb').write(bytes(b.read_memory(0x30000008, 0x1000)).replace(b'\0', b''))
+                    finally: b.resume()
+                    say('reserva rechazada de', r1['ob_heap_fail_size'], 'B en el tramo', k + 1, '(log guardado)')
             press(b, 0)
             name = 'tramo%02d' % (k + 2)
             window(rows, name, R)
