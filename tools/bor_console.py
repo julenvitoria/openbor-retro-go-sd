@@ -455,5 +455,10 @@ finally:
                 same = open(src, 'rb').read() == open(fw + '/extflash.bin', 'rb').read()
                 if not same: shutil.copy(src, fw + '/extflash.bin')
                 say('flash de gwemu', 'sin cambios' if same else 'guardada para la siguiente pasada')
+            # and the card: the firmware's index of what it cached
+            # (saves/flashcachedata.bin) is there; without it the next run
+            # caches the image again from the start
+            sd = os.path.join(d, 'sdcard.img')
+            if os.path.exists(sd): shutil.copy(sd, card); say('tarjeta de gwemu guardada (índice de la caché)')
             shutil.rmtree(d, ignore_errors=True)
     else: sonda.cierra(b, reiniciar=False, decir=say)
