@@ -123,6 +123,35 @@ static void add_screen(const char *name, char **lnames, int n) {
 	}
 }
 
+/* images a level also loads as sprites (panel, frontpanel): kept as a
+   sprite even when they are a background too (Double Dragon 3 gives the
+   same GIF to both) */
+#define MK_MAX_PANELS 512
+static char *panels[MK_MAX_PANELS];
+static int npanels;
+
+static void add_panel(const char *name) {
+	char buf[160];
+	int i;
+	if(!strcasecmp(name, "none"))
+		return;
+	snprintf(buf, sizeof(buf), "%s", name);
+	norm(buf);
+	for(i = 0; i < npanels; i++)
+		if(!strcmp(panels[i], buf))
+			return;
+	if(npanels < MK_MAX_PANELS)
+		panels[npanels++] = strdup(buf);
+}
+
+static int is_panel(const char *name) {
+	int i;
+	for(i = 0; i < npanels; i++)
+		if(!strcmp(panels[i], name))
+			return 1;
+	return 0;
+}
+
 /* the background, bglayer and fglayer lines of a text file */
 static void scan_text(const uint8_t *t, uint32_t size, char **lnames, int n) {
 	uint32_t i = 0;
@@ -149,6 +178,11 @@ static void scan_text(const uint8_t *t, uint32_t size, char **lnames, int n) {
 			continue;
 		if(!strcasecmp(tok[0], "background") || !strcasecmp(tok[0], "bglayer") || !strcasecmp(tok[0], "fglayer"))
 			add_screen(tok[1], lnames, n);
+		if(!strcasecmp(tok[0], "panel") || !strcasecmp(tok[0], "frontpanel")) {
+			int k;
+			for(k = 1; k < nt; k++)
+				add_panel(tok[k]);
+		}
 		if(!strcasecmp(tok[0], "remap") && nt >= 3 && nremaps < MAX_REMAPS) {
 			char key[264];
 			int k;
@@ -461,7 +495,7 @@ int main(int argc, char **argv) {
 		int n = 0, k;
 		for(i = 0; i < nitems; i++) {
 			int dup = 0;
-			if(items[i].name[0] != '=')
+			if(items[i].name[0] != '=' && !is_panel(items[i].name))
 				for(k = 0; k < nitems && !dup; k++)
 					dup = items[k].name[0] == '=' && !strcmp(items[k].name + 1, items[i].name);
 			if(dup) {

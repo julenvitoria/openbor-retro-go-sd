@@ -2293,6 +2293,10 @@ static s_sprite *gnw_image_sprite(const char *filename, int *width, int *height)
 	const gnw_image_entry *ge = gnw_image_find_image(filename);
 	const uint8_t *base = gnw_image_base();
 	s_sprite *sp;
+#ifdef OB_LOG_MISS
+	if(!ge || ge->pixelformat != pixelformat)
+		fprintf(stderr, "[sprite-miss] %s entry=%p fmt=%d/%d\n", filename, (void *) ge, ge ? ge->pixelformat : -1, pixelformat);
+#endif
 	if(!ge || ge->pixelformat != pixelformat || !(sp = malloc(sizeof(*sp))))
 		return NULL;
 	if(width)

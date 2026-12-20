@@ -935,6 +935,9 @@ s_bitmap *loadbitmap(char *filename, char *packfile, int format) {
 	if(maxheight > 4096)
 		maxheight = 4096;
 	bitmap = allocbitmap(maxwidth, maxheight, format);
+#ifdef OB_LOG_MISS	/* PC: what is decoded into RAM, and who asked */
+	fprintf(stderr, "[bitmap] %s %dx%d from %p\n", filename, maxwidth, maxheight, __builtin_return_address(0));
+#endif
 	if(!bitmap) {
 		closeimage();
 		return NULL;
