@@ -1766,6 +1766,35 @@ int load_colourmap(s_model * model, char *image1, char *image2) {
 	if((map = malloc(MAX_PAL_SIZE / 4)) == NULL) {
 		return -2;
 	}
+#ifdef GNW
+	{			/* GNW: made on the PC (openbor_mkimage): decoding both
+				   images here asked for two blocks their size, which a
+				   fragmented heap may not have */
+		char key[264];
+		const gnw_image_entry *ge;
+		snprintf(key, sizeof(key), "%%%s|%s", image1, image2);
+		if((ge = gnw_image_find(key)) && ge->blob_size == MAX_PAL_SIZE / 4) {
+			memcpy(map, gnw_image_base() + ge->blob_off, MAX_PAL_SIZE / 4);
+#ifdef OB_CHECK_REMAP	/* PC check: the map the images give */
+			{
+				s_bitmap *c1 = loadbitmap(image1, packfile, PIXEL_8), *c2 = loadbitmap(image2, packfile, PIXEL_8);
+				unsigned char m2[MAX_PAL_SIZE / 4];
+				for(i = 0; i < MAX_PAL_SIZE / 4; i++)
+					m2[i] = i;
+				for(j = 0; c1 && c2 && j < c1->height && j < c2->height; j++)
+					for(i = 0; i < c1->width && i < c2->width; i++)
+						m2[(unsigned) c1->data[j * c1->width + i]] = c2->data[j * c2->width + i];
+				printf("remap check %s %s: %s\n", image1, image2, memcmp(m2, map, sizeof(m2)) ? "DIFFERS" : "same");
+				if(c1) freebitmap(c1);
+				if(c2) freebitmap(c2);
+			}
+#endif
+			model->colourmap[k] = map;
+			model->maps_loaded = k + 1;
+			return 1;
+		}
+	}
+#endif
 	if((bitmap1 = loadbitmap(image1, packfile, PIXEL_8)) == NULL) {
 		freeAndNull((void**) &map);
 		return -3;

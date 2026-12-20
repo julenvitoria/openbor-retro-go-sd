@@ -23,6 +23,10 @@
  * "=" + its name, whose blob is loadscreen()'s pixels (width x height,
  * width a multiple of 4) and whose pal_off is the image's palette (768
  * bytes). The engine draws it from the flash.
+ *
+ * A model's remap (two images, the second a recolour of the first) is
+ * there as its colour map: an entry named "%" + image1 + "|" + image2 as
+ * the model gives them, whose blob is load_colourmap()'s 256 bytes.
  */
 #ifndef GNW_IMAGE_H
 #define GNW_IMAGE_H

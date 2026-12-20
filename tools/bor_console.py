@@ -43,6 +43,7 @@ A.add_argument('--parada', type=int, default=2, help='seconds without a frame th
 A.add_argument('--guarda-flash', action='store_true', help='gwemu: keep the emulated flash (the cached image) for the next run')
 A.add_argument('--tramos', type=int, default=0, help='after the play, this many times: end the level (endgame=1 through the probe, as the pause menu does; with endless lives on, the game goes on to the next entry), then walk the next part for --por-tramo s; each part gets its own window, with the load as its longest stall')
 A.add_argument('--desde', type=int, default=0, help='with --tramos: the first skip goes to this entry of the level order (current_level is set to one less first)')
+A.add_argument('--parada-tramo', type=int, default=15, help='with --tramos: seconds without a frame that end the walk as a stall (gwemu loads slower)')
 A.add_argument('--por-tramo', type=float, default=20, help='seconds walked in each part with --tramos')
 A.add_argument('--menus', type=float, default=90, help='seconds of GAME presses to reach the level')
 A.add_argument('--play', type=float, default=40, help='seconds played in the level')
@@ -294,8 +295,10 @@ try:
                 if nuevo is None:
                     # the next part has begun once it has opened its files
                     # and then drawn for 2 s without opening more
-                    if b.read_uint32(SYM['current_level']) != lv and op0 is None: op0 = rows[-1]['ob_io_opens']
-                    if op0 is not None and len(rows) > 9 and rows[-9]['ob_io_opens'] > op0 \
+                    # (a part whose files are all open already opens none:
+                    # 8 s after the change, drawing for 2 s is enough)
+                    if b.read_uint32(SYM['current_level']) != lv and op0 is None: op0 = rows[-1]['ob_io_opens']; tc = s
+                    if op0 is not None and len(rows) > 9 and (rows[-9]['ob_io_opens'] > op0 or s - tc > 8) \
                        and rows[-9]['ob_io_opens'] == rows[-1]['ob_io_opens'] \
                        and all(rows[i]['ob_frames'] < rows[i + 1]['ob_frames'] for i in range(-9, -1)):
                         nuevo = s
@@ -306,8 +309,8 @@ try:
                 r0, r1 = rows[-2], rows[-1]
                 if r1['ob_frames'] < r0['ob_frames'] or r1['ob_io_bytes'] < r0['ob_io_bytes']:
                     say('REINICIO en el tramo', k + 1); R['incidente'] = {'tipo': 'reinicio-tramo', 'tramo': k + 1}; break
-                if len(rows) > 60 and rows[-60]['ob_frames'] == r1['ob_frames']:
-                    say('PARADA de 15 s en el tramo', k + 1); R['incidente'] = {'tipo': 'parada-tramo', 'tramo': k + 1}; shot(b, 'incidente'); break
+                if len(rows) > 4 * a.parada_tramo and rows[-4 * a.parada_tramo]['ob_frames'] == r1['ob_frames']:
+                    say('PARADA de %d s en el tramo' % a.parada_tramo, k + 1); R['incidente'] = {'tipo': 'parada-tramo', 'tramo': k + 1}; shot(b, 'incidente'); break
                 if r1['ob_heap_fails'] > r0['ob_heap_fails']:
                     # stop the CPU and keep the log ring (who asked, the
                     # largest free block of each heap) before it is rewritten

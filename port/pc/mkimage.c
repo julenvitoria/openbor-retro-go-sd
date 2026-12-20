@@ -18,6 +18,7 @@
  * in data/bgs/ (title, select, hiscore...) and those a .txt names in a
  * background, bglayer or fglayer line (bglayers with transparency or alpha
  * are sprites, so not those). The engine draws them from the flash.
+ * And each remap a .txt names, as its colour map (load_colourmap()).
  */
 #include <stdio.h>
 #include <stdlib.h>
@@ -85,6 +86,13 @@ static void norm(char *n) {
 			*n += 32;
 }
 
+#define MAX_REMAPS 512
+#ifndef MAX_PAL_SIZE
+#define MAX_PAL_SIZE 1024       /* openbor.h: a colour map is MAX_PAL_SIZE / 4 bytes */
+#endif
+static char *remaps[MAX_REMAPS];  /* "%image1|image2" */
+static int nremaps;
+
 #define MAX_SCREENS 512
 static char *screens[MAX_SCREENS];
 static int nscreens;
@@ -141,6 +149,15 @@ static void scan_text(const uint8_t *t, uint32_t size, char **lnames, int n) {
 			continue;
 		if(!strcasecmp(tok[0], "background") || !strcasecmp(tok[0], "bglayer") || !strcasecmp(tok[0], "fglayer"))
 			add_screen(tok[1], lnames, n);
+		if(!strcasecmp(tok[0], "remap") && nt >= 3 && nremaps < MAX_REMAPS) {
+			char key[264];
+			int k;
+			snprintf(key, sizeof(key), "%%%s|%s", tok[1], tok[2]);
+			norm(key);
+			for(k = 0; k < nremaps && strcmp(remaps[k], key); k++) ;
+			if(k == nremaps)
+				remaps[nremaps++] = strdup(key);
+		}
 	}
 }
 
@@ -162,7 +179,7 @@ int main(int argc, char **argv) {
 	dirent_t *dirs = NULL;
 	int ndirs = 0, dcap = 0;
 	uint64_t whole_total = 0;
-	int nfonts = 0, nscreens_done = 0;
+	int nfonts = 0, nscreens_done = 0, nremaps_done = 0;
 
 	if(argc < 3) {
 		fprintf(stderr, "usage: %s <pack> <out.gnw> [-x prefix]...\n", argv[0]);
@@ -400,6 +417,45 @@ int main(int argc, char **argv) {
 		blob_total += screen_total;
 	}
 
+	/* remaps: load_colourmap()'s map, made as it makes it */
+	for(i = 0; i < nremaps; i++) {
+		char a[264], *b = strchr(remaps[i], '|');
+		s_bitmap *b1, *b2;
+		item_t *it;
+		int x, y;
+		if(!b)
+			continue;
+		snprintf(a, sizeof(a), "%.*s", (int) (b - remaps[i] - 1), remaps[i] + 1);
+		b1 = loadbitmap(a, packfile, PIXEL_8);
+		b2 = b1 ? loadbitmap(b + 1, packfile, PIXEL_8) : NULL;
+		if(!b1 || !b2) {
+			fprintf(stderr, "skip (remap images): %s\n", remaps[i]);
+			if(b1)
+				freebitmap(b1);
+			continue;
+		}
+		if(nitems == cap) {
+			cap = cap ? cap * 2 : 256;
+			items = realloc(items, cap * sizeof(*items));
+		}
+		it = &items[nitems++];
+		memset(it, 0, sizeof(*it));
+		it->name = strdup(remaps[i]);
+		it->hash = gnw_image_hash(remaps[i]);
+		it->e.hash = it->hash;
+		it->e.blob_size = MAX_PAL_SIZE / 4;
+		it->blob = malloc(it->e.blob_size);
+		for(x = 0; x < MAX_PAL_SIZE / 4; x++)
+			it->blob[x] = x;
+		for(y = 0; y < b1->height && y < b2->height; y++)
+			for(x = 0; x < b1->width && x < b2->width; x++)
+				it->blob[(unsigned) b1->data[y * b1->width + x]] = b2->data[y * b2->width + x];
+		blob_total += it->e.blob_size;
+		freebitmap(b1);
+		freebitmap(b2);
+		nremaps_done++;
+	}
+
 	{                       /* a background kept as a screen is drawn as one:
 				   its sprite would only take room */
 		int n = 0, k;
@@ -498,7 +554,7 @@ int main(int argc, char **argv) {
 		}
 		fwrite(zero, 1, hd.file_size - ftell(f), f);
 		fclose(f);
-		printf("%d backgrounds; ", nscreens_done);
+		printf("%d backgrounds; %d remaps; ", nscreens_done, nremaps_done);
 		printf("%d fonts; %d sprites, %llu bytes of sprite data, %d pack files (%llu bytes kept whole), image %u bytes\n",
 		       nfonts, nitems, (unsigned long long) blob_total, ndirs, (unsigned long long) whole_total, hd.file_size);
 	}
