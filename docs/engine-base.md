@@ -90,7 +90,7 @@ animations between stages, left out for now): pack 17.5 MB, image 8.3 MB
   ended through the probe (`endgame=1`, as the pause menu's End Game does,
   with endless lives on) and the next walked for 15 s.
 
-| Part | enters after | fps | peak KB | refusals | longest stall s |
+| Part | enters after | fps | heap peak so far, KB | refusals | longest stall s |
 | --- | --- | --- | --- | --- | --- |
 | 1-1 | 61.9 s from launch | 51.3 | 625 | 0 | 0.00 |
 | 2-1 | 4.5 s | 57.1 | 626 | 0 | 0.52 |
