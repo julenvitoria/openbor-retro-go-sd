@@ -41,6 +41,9 @@ A.add_argument('--segunda', type=float, default=0, help='after --endgame, start 
 A.add_argument('--lr', type=int, default=0, help='in the level, this many halt samples of PC and LR, far apart: who calls memcpy and the other leaves')
 A.add_argument('--parada', type=int, default=2, help='seconds without a frame that count as a stall in the level')
 A.add_argument('--guarda-flash', action='store_true', help='gwemu: keep the emulated flash (the cached image) for the next run')
+A.add_argument('--tramos', type=int, default=0, help='after the play, this many times: end the level (endgame=1 through the probe, as the pause menu does; with endless lives on, the game goes on to the next entry), then walk the next part for --por-tramo s; each part gets its own window, with the load as its longest stall')
+A.add_argument('--desde', type=int, default=0, help='with --tramos: the first skip goes to this entry of the level order (current_level is set to one less first)')
+A.add_argument('--por-tramo', type=float, default=20, help='seconds walked in each part with --tramos')
 A.add_argument('--menus', type=float, default=90, help='seconds of GAME presses to reach the level')
 A.add_argument('--play', type=float, default=40, help='seconds played in the level')
 A.add_argument('--emu', action='store_true', help='rehearse under gwemu on build/run/gwemu (its fw and card), no gnwmanager')
@@ -55,7 +58,7 @@ for l in subprocess.run([TOOLS + 'nm', ELF], capture_output=True, text=True).std
     if len(t) == 3: SYM[t[2]] = int(t[0], 16)
 NAMES = ['ob_stage', 'ob_frames', 'ob_heap_used', 'ob_heap_peak', 'ob_heap_fails', 'ob_heap_fail_size', 'ob_snd_under',
          'ob_io_opens', 'ob_io_bytes', 'level', 'ob_ro_flash']
-for n in NAMES: assert n in SYM, n
+for n in NAMES + ['current_level', 'endgame', 'livescheat', 'healthcheat']: assert n in SYM, n
 LOG = open(OUT + '/run.log', 'a')
 
 
@@ -257,6 +260,48 @@ try:
             rows.pop(); break
     press(b, 0)
     window(rows, 'nivel', R)
+    if a.tramos and 'incidente' not in R:
+        # each part: endgame=1 ends playlevel() at once (level_completed would
+        # wait for no enemy on screen and stops damage); with lives > 0 the
+        # game goes on to the next entry. Then walk and fight; the cheats keep
+        # the player alive
+        for n in ('livescheat', 'healthcheat'): b.write_uint32(SYM[n], 1)
+        R['tramos'] = []
+        for k in range(a.tramos):
+            if k == 0 and a.desde: b.write_uint32(SYM['current_level'], a.desde - 1)
+            lv = b.read_uint32(SYM['current_level'])
+            b.write_uint32(SYM['endgame'], 1)
+            t6 = time.monotonic(); rows = [counters(b)]; nuevo = None; op0 = None
+            while time.monotonic() - t6 < a.por_tramo + 45:
+                s = time.monotonic() - t6
+                if nuevo is None:
+                    # the next part has begun once it has opened its files
+                    # and then drawn for 2 s without opening more
+                    if b.read_uint32(SYM['current_level']) != lv and op0 is None: op0 = rows[-1]['ob_io_opens']
+                    if op0 is not None and len(rows) > 9 and rows[-9]['ob_io_opens'] > op0 \
+                       and rows[-9]['ob_io_opens'] == rows[-1]['ob_io_opens'] \
+                       and all(rows[i]['ob_frames'] < rows[i + 1]['ob_frames'] for i in range(-9, -1)):
+                        nuevo = s
+                    if s > 45: break
+                elif s - nuevo >= a.por_tramo: break
+                press(b, (1 << BITS['right']) | ((1 << BITS['a']) if int(s * 4) % 4 == 0 else 0))
+                time.sleep(0.25); rows.append(counters(b))
+                r0, r1 = rows[-2], rows[-1]
+                if r1['ob_frames'] < r0['ob_frames'] or r1['ob_io_bytes'] < r0['ob_io_bytes']:
+                    say('REINICIO en el tramo', k + 1); R['incidente'] = {'tipo': 'reinicio-tramo', 'tramo': k + 1}; break
+                if len(rows) > 60 and rows[-60]['ob_frames'] == r1['ob_frames']:
+                    say('PARADA de 15 s en el tramo', k + 1); R['incidente'] = {'tipo': 'parada-tramo', 'tramo': k + 1}; shot(b, 'incidente'); break
+                if r1['ob_heap_fails'] > r0['ob_heap_fails']:
+                    say('reserva rechazada de', r1['ob_heap_fail_size'], 'B en el tramo', k + 1)
+            press(b, 0)
+            name = 'tramo%02d' % (k + 2)
+            window(rows, name, R)
+            v = R['ventanas'].get(name, {})
+            v['nivel'] = b.read_uint32(SYM['current_level']); v['entra_s'] = None if nuevo is None else round(nuevo, 1)
+            R['tramos'].append(v); say('tramo', k + 2, 'índice', v['nivel'], 'entra a los', v['entra_s'], 's')
+            shot(b, name)
+            if 'incidente' in R or nuevo is None: break
+        for n in ('livescheat', 'healthcheat'): b.write_uint32(SYM[n], 0)
     if a.lr and 'incidente' not in R:
         # PC and LR together need a halt: few samples, far apart (the probe
         # perturbs the target). LR names the caller of a leaf like memcpy.

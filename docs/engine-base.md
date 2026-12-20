@@ -72,3 +72,49 @@ Console, 09:42–09:45, volume 0, same core as the card's (5bf85408…):
 
 The level loaded 28 s after launch. No stretch without a frame in the
 level. The first mod other than Beats of Rage to run on the console.
+
+### Double Dragon Advance, the whole game on the console (2026-12-20)
+
+The full pack without the story scenes (`--drop data/scenes/`: 14 MB of
+animations between stages, left out for now): pack 17.5 MB, image 8.3 MB
+(1917 sprites). The 18 parts:
+
+- **PC:** each part walked whole (`OB_LEVEL`, `OB_KILL`), no error; heap
+  peak at most 908 KiB (Beats of Rage's worst part: 925).
+- **gwemu:** the whole image takes longer than the 2-minute limit to
+  cache, so each group of parts got its own image from the same pack (only
+  that group's characters and backgrounds) and the run jumped to the group
+  (`--desde`). All 18 parts entered and played, no refusal, peak 682 KB.
+- **Console** (10:29–10:37, volume 0, core 5bf85408…): one run through all
+  the parts with `bor_console.py --tramos 18 --por-tramo 15`: each part
+  ended through the probe (`endgame=1`, as the pause menu's End Game does,
+  with endless lives on) and the next walked for 15 s.
+
+| Part | enters after | fps | peak KB | refusals | longest stall s |
+| --- | --- | --- | --- | --- | --- |
+| 1-1 | 61.9 s from launch | 51.3 | 625 | 0 | 0.00 |
+| 2-1 | 4.5 s | 57.1 | 626 | 0 | 0.52 |
+| 2-2 | 4.5 s | 56.8 | 658 | 0 | 0.78 |
+| 3-1 | 4.4 s | 56.7 | 658 | 0 | 0.52 |
+| 3-2 | 4.4 s | 56.8 | 658 | 0 | 0.78 |
+| 4-1 | 4.2 s | 56.0 | 714 | 0 | 0.26 |
+| 4-2 | 4.2 s | 56.4 | 724 | 0 | 0.52 |
+| 5-1 | 4.2 s | 57.2 | 724 | 0 | 0.52 |
+| 5-2 | 4.4 s | 56.5 | 724 | 0 | 0.77 |
+| 5-3 | 4.4 s | 56.8 | 724 | 0 | 0.79 |
+| 6-1 | 4.8 s | 56.8 | 724 | 0 | 0.85 |
+| 6-2 | 4.1 s | 57.1 | 724 | 0 | 0.52 |
+| 7-1 | 4.4 s | 56.4 | 724 | 0 | 0.77 |
+| 8-1 | 4.4 s | 56.4 | 724 | 0 | 0.77 |
+| 8-2 | 4.4 s | 56.6 | 724 | 0 | 0.77 |
+| 9-1 | 4.4 s | 56.4 | 724 | 0 | 0.77 |
+| 9-2 | 4.2 s | 57.0 | 724 | 0 | 0.54 |
+| 10 | 4.4 s | 56.4 | 724 | 0 | 0.77 |
+
+"Enters after" is from the end of the previous part to the new one drawing
+steadily (fade out, load, fade in); the load itself is the longest stall,
+under a second. After part 10 the game ended, went back to the title and a
+new game began: no error. Heap peak 724 KB of about 790.
+
+Not done: the story scenes between stages (14 MB of GIF animations) are
+not on the card yet; their memory use on the console is unknown.
