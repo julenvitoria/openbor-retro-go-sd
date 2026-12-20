@@ -53,3 +53,22 @@ Downloaded from archive.org, only the `.pak` taken out of each archive
 A run through Double Dragon Advance needs its own input: its Start in a
 level pauses, so the scripted taps stop before the level begins
 (`build/run/pc/input_dd.txt`).
+
+### Double Dragon Advance on the console (2026-12-20)
+
+A level-1 cut (`tools/pakslim.py`: no scenes, only level 1's backgrounds
+and five music tracks; image without the other characters): pack 4.6 MB,
+image 2.2 MB. On the PC the whole of level 1 plays, boss included, heap
+peak 818 KiB. In gwemu the level loads and plays, 625 KB peak, no refusal.
+
+Console, 09:42–09:45, volume 0, same core as the card's (5bf85408…):
+
+| Window | fps | heap (peak) | refusals |
+| --- | --- | --- | --- |
+| menus, character select | 46.5 | 596 KB (625) | 0 |
+| level 1, 90 s | 58.1 | 596 KB (625) | 0 |
+| End Game, title | 39.2 | 458 KB | 0 |
+| second game, 30 s | 60.1 | 596 KB | 0 |
+
+The level loaded 28 s after launch. No stretch without a frame in the
+level. The first mod other than Beats of Rage to run on the console.
