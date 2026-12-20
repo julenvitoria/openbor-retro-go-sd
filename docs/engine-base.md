@@ -173,7 +173,7 @@ After 6c the ending (scenes left out of this pack) led back to the title
 and a new game began at 1a: no error.
 
 Double Dragon Advance: all 18 parts, the ending, and a second game through
-5-1 (30 parts in all), each entering 4.2 s after the previous one ended
+7-1 (30 parts in all), each entering 4.2 s after the previous one ended
 (9.4 s for the new game), 55.6–57.1 fps, heap peak 671 KB, no refusal,
 longest stall 0.53 s.
 
