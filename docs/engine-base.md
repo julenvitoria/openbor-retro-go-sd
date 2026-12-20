@@ -118,3 +118,63 @@ new game began: no error. Heap peak 724 KB of about 790.
 
 Not done: the story scenes between stages (14 MB of GIF animations) are
 not on the card yet; their memory use on the console is unknown.
+
+### v0.1.0: backgrounds and remaps from flash (2026-12-20)
+
+Beats of Rage 1c stopped in gwemu: its alley background (752×162, 122 KB)
+needed one block bigger than any the heap had left. Two changes take that
+kind of allocation out of the heap:
+
+- **Backgrounds** (`background`, and `bglayer`/`fglayer` without
+  transparency) are stored in the image as raw pixels plus palette (entries
+  `"=" + name`); `loadscreen()` gives a 20-byte header pointing into
+  flash.
+- **Remaps**: `load_colourmap()` decoded both images of a model's `remap`
+  to build a 256-byte map. On the console the heap refused 16 KB for one
+  of them in 4a (Angel). `openbor_mkimage` now builds each map as the
+  engine does (entry `"%" + image1 + "|" + image2`); on the PC, a build
+  with `OB_CHECK_REMAP` compared both ways: equal.
+
+On the way, the core hard-faulted on its first frame: the loader rebases
+every word in the flash sidecar's link range, and with the sidecar at
+0xCAFE0000 a Thumb `strh.w` in `blit()` read as such a word. The sidecar
+now links at 0xDE000000 (0xDExx is UDF, never emitted) and
+`tools/check_cafe.py` fails the build if any code word falls in range.
+
+Core v0.1.0: `openbor.bin` sha256 a2ec0822fdc6fe8d…, `openbor.ro`
+e592d3ea3a9119e3…. Results:
+
+- **PC:** every part of both games walked whole: no error; heap peak
+  787–906 KiB for Beats of Rage, 835–860 KiB for Double Dragon Advance.
+- **gwemu** (a small image per part, as above): all 14 Beats of Rage parts
+  and all 18 Double Dragon Advance parts entered and played, no refusal,
+  peak 655–695 KB and 573–645 KB.
+- **Console** (15:24–15:42, volume 0, brightness 8), whole images,
+  `--tramos` with 15 s (BOR) and 12 s (DDA) per part:
+
+| Beats of Rage part | enters after | fps | heap peak so far, KB | refusals | longest stall s |
+| --- | --- | --- | --- | --- | --- |
+| 1a | 86.0 s from launch | 50.7 | 679 | 0 | 0.00 |
+| 1b | 10.7 s | 53.7 | 679 | 0 | 1.04 |
+| 1c | 10.7 s | 53.4 | 679 | 0 | 1.04 |
+| 2 | 11.6 s | 53.7 | 691 | 0 | 1.05 |
+| 3a | 11.6 s | 53.9 | 713 | 0 | 0.85 |
+| 3b | 5.7 s | 51.7 | 713 | 0 | 0.78 |
+| 3c | 10.9 s | 53.3 | 713 | 0 | 1.04 |
+| 4a | 11.5 s | 53.9 | 713 | 0 | 1.04 |
+| 4b | 10.7 s | 53.6 | 713 | 0 | 1.04 |
+| 5a | 11.5 s | 53.9 | 713 | 0 | 1.05 |
+| 5b | 10.7 s | 53.5 | 713 | 0 | 1.04 |
+| 6a | 11.4 s | 54.0 | 713 | 0 | 1.05 |
+| 6b | 5.7 s | 52.2 | 713 | 0 | 0.78 |
+| 6c | 10.8 s | 53.4 | 713 | 0 | 1.30 |
+
+After 6c the ending (scenes left out of this pack) led back to the title
+and a new game began at 1a: no error.
+
+Double Dragon Advance: all 18 parts, the ending, and a second game through
+5-1 (30 parts in all), each entering 4.2 s after the previous one ended
+(9.4 s for the new game), 55.6–57.1 fps, heap peak 671 KB, no refusal,
+longest stall 0.53 s.
+
+Sound was not listened to (volume 0).
