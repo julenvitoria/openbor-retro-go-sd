@@ -9,7 +9,7 @@ Over the debug probe, through DosAT's gnwmanager and the shared probe rules
 the probe is opened only when no openocd runs, the try comes right after the
 open, the remote input word is set to 0 and the probe closed whatever happens.
 
-1. /CONFIG = CONFIG_SESION with ONLY startup_file, volume (4, or --volume) and backlight 8
+1. /CONFIG = CONFIG_SESION with ONLY startup_file, volume (--volume) and backlight 0 (the minimum)
    changed (the owner's rule), written and read back; /data/off.sav, if
    there, copied to OUT first and removed (it would resume another game).
 2. A clean restart; the core's counters (ob_stage, ob_frames...) are read
@@ -233,7 +233,7 @@ tgt = None
 if a.emu:
     from common.target import GwemuTarget, Image, linked_bank
     G = os.environ.get('GWEMU_DIR', REPO + '/build/run/gwemu'); fw = G + '/fw'; card = G + '/sd_bor_cached.img'
-    blob = patch(own, startup_file='' if a.menu else a.pak, volume=a.volume, backlight=8); assert blob
+    blob = patch(own, startup_file='' if a.menu else a.pak, volume=a.volume, backlight=0); assert blob
     open(OUT + '/CONFIG.emu', 'wb').write(blob)
     env = dict(os.environ, PATH=os.path.expanduser('~/.local/opt/mtools/usr/bin:') + os.environ['PATH'])
     subprocess.run(['mcopy', '-o', '-i', card + '@@1M', OUT + '/CONFIG.emu', '::/CONFIG'], check=True, env=env)
@@ -253,9 +253,9 @@ try:
         d = bytes(g.sd_read_file('/data/off.sav')); k = f'{OUT}/off.sav.{int(time.time())}'
         open(k, 'wb').write(d); assert open(k, 'rb').read() == d
         g.sd_unlink('/data/off.sav'); say('off.sav copiado a', k, 'y quitado')
-    blob = patch(own, startup_file='' if a.menu else a.pak, volume=a.volume, backlight=8); assert blob, 'CONFIG not recognised'
+    blob = patch(own, startup_file='' if a.menu else a.pak, volume=a.volume, backlight=0); assert blob, 'CONFIG not recognised'
     g.sd_write_file('/CONFIG', blob); assert bytes(g.sd_read_file('/CONFIG')) == blob
-    say('CONFIG de prueba escrito: inicio', a.pak, 'volumen', a.volume, 'brillo 8')
+    say('CONFIG de prueba escrito: inicio', a.pak, 'volumen', a.volume, 'brillo 0 (mínimo)')
     sonda.reinicia(b); fase = 'lanzado'; t0 = time.monotonic()
   if a.menu:
     menu_shot(b, t0)

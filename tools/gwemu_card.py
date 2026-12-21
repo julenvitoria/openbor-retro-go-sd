@@ -47,7 +47,7 @@ def main():
     with open(cfg, "wb") as fh:
         fh.write(retrogo_config.build(
             startup_file=retrogo_config.rom_path("openbor", stem + ".pak"),
-            backlight=8, volume=4))
+            backlight=0, volume=0))
     sdcard.compose(m, content_dir=os.path.join(FW, "sd_content"),
                    core_bin=os.path.join(GNW, "openbor.bin"), core_name="openbor",
                    rom=None, rom_dir="openbor", config=cfg)
