@@ -769,7 +769,8 @@ int choose_difficulty(void) {
 }
 
 #ifdef GNW
-/* GNW: which of these menus is on screen, for a test probe (1 Choose Mode, 2 Load Game) */
+/* GNW: which of these menus is on screen, for a test probe (1 Choose Mode, 2 Load Game),
+   plus the highlighted line times 16 */
 volatile int ob_menu;
 #define OB_MENU(n) (ob_menu = (n))
 #else
@@ -821,7 +822,7 @@ int choose_mode(int *players) {
 	bothnewkeys = 0;
 
 	while(!quit) {
-		OB_MENU(1);
+		OB_MENU(1 + 16 * selector);
 		_menutextm(2, 0, 0, "Choose Mode");
 		_menutextm((selector == 0), 2, 0, "New Game");
 		_menutextm((selector == 1), 3, 0, "Load Game");
@@ -851,7 +852,7 @@ int load_saved_game(void) {
 			break;
 
 	while(!quit) {
-		OB_MENU(2);
+		OB_MENU(2 + 16 * selector);
 		if(saveslot >= MAX_DIFFICULTIES)	// not found
 		{
 			_menutextm(2, 0, 0, "Load Game");

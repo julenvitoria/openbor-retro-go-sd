@@ -298,12 +298,18 @@ try:
         # no presses once the level exists: one landing as it starts opens the pause menu
         if a.cargar and lv0 is None and 'cargar' not in R:
             m = b.read_uint32(SYM['ob_menu'])
-            if m in (1, 2):   # Choose Mode: down to Load Game; Load Game: down to Start Game; then GAME
+            if m & 15 in (1, 2):   # Choose Mode: Load Game (line 1); Load Game: Start Game (line 1); then GAME
                 press(b, 0); time.sleep(0.5)
-                press(b, 1 << BITS['down']); time.sleep(0.3); press(b, 0); time.sleep(0.5)
-                press(b, 1 << BITS['game']); time.sleep(0.3); press(b, 0); time.sleep(1.0)
-                say('menú', {1: 'Choose Mode -> Load Game', 2: 'Load Game -> Start Game'}[m])
-                if m == 2: R['cargar'] = 'pedida'
+                for k in range(8):
+                    if (b.read_uint32(SYM['ob_menu']) >> 4) == 1: break
+                    press(b, 1 << BITS['down']); time.sleep(0.3); press(b, 0); time.sleep(0.7)
+                mm = b.read_uint32(SYM['ob_menu'])
+                if m & 15 == 2 and (mm >> 4) != 1:
+                    say('Load Game: no llega a Start Game, ob_menu', hex(mm)); R['cargar'] = 'no encontrada %s' % hex(mm); shot(b, 'sin-partida'); continue
+                if (mm >> 4) == 1:
+                    press(b, 1 << BITS['game']); time.sleep(0.3); press(b, 0); time.sleep(1.5)
+                    say('menú', {1: 'Choose Mode -> Load Game', 2: 'Load Game -> Start Game'}[m & 15])
+                    if m & 15 == 2: R['cargar'] = 'pedida'
                 continue
         press(b, 1 << BITS['game'] if lv0 is None and int(s * 2) % 4 == 0 else 0)
         for at in list(shots):
