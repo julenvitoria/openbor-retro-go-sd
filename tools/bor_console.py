@@ -45,6 +45,7 @@ A.add_argument('--tramos', type=int, default=0, help='after the play, this many 
 A.add_argument('--desde', type=int, default=0, help='with --tramos: the first skip goes to this entry of the level order (current_level is set to one less first)')
 A.add_argument('--menu', action='store_true', help="boot to the launcher (no game), find the OpenBOR tab by its header logo and save its screenshot as menu-openbor.png")
 A.add_argument('--cargar', action='store_true', help="at the game's Choose Mode menu take Load Game, then Start Game: the run plays from the level the game saved (R['cargar'] = that level)")
+A.add_argument('--ranura', default='', help="save states through the core's test hook (ob_ss_test), after the play: 'guarda:S' saves in slot S, jumps to the next level and loads S back (the level must come back and the game go on); 'carga:S:N' only loads S and expects level index N")
 A.add_argument('--parada-tramo', type=int, default=15, help='with --tramos: seconds without a frame that end the walk as a stall (gwemu loads slower)')
 A.add_argument('--por-tramo', type=float, default=20, help='seconds walked in each part with --tramos')
 A.add_argument('--menus', type=float, default=90, help='seconds of GAME presses to reach the level')
@@ -366,6 +367,43 @@ try:
             rows.pop(); break
     press(b, 0)
     window(rows, 'nivel', R)
+    if a.ranura and 'incidente' not in R:
+        def ss(what, slot):
+            k = {1: 'ob_ss_saves', 2: 'ob_ss_loads'}[what]
+            c0 = {n: b.read_uint32(SYM[n]) for n in ('ob_ss_saves', 'ob_ss_loads', 'ob_ss_refused', 'ob_ss_errors')}
+            b.write_uint32(SYM['ob_ss_test_slot'], slot); b.write_uint32(SYM['ob_ss_test'], what)
+            t = time.monotonic()
+            while time.monotonic() - t < 60:
+                time.sleep(0.5)
+                try: c1 = {n: b.read_uint32(SYM[n]) for n in c0}
+                except Exception: continue
+                if c1[k] == c0[k] + 1 or c1['ob_ss_refused'] > c0['ob_ss_refused'] or c1['ob_ss_errors'] > c0['ob_ss_errors']: break
+            dt = round(time.monotonic() - t, 1)
+            ok = c1[k] == c0[k] + 1
+            say({1: 'guardado', 2: 'cargado'}[what], 'en la ranura', slot, 'OK' if ok else 'NO', 'en %.1f s' % dt, {n: c1[n] - c0[n] for n in c0})
+            return ok, dt
+        def sigue(name, secs=8):
+            f0 = b.read_uint32(SYM['ob_frames']); time.sleep(secs); f1 = b.read_uint32(SYM['ob_frames'])
+            shot(b, name); say(name, ': %d imágenes en %d s' % (f1 - f0, secs)); return f1 - f0
+        parts = a.ranura.split(':'); slot = int(parts[1]); RR = R['ranura'] = {}
+        if parts[0] == 'guarda':
+            RR['nivel_guardado'] = b.read_uint32(SYM['current_level']); shot(b, 'antes-de-guardar')
+            RR['guarda_ok'], RR['guarda_s'] = ss(1, slot)
+            RR['tras_guardar_fps'] = sigue('tras-guardar')
+            b.write_uint32(SYM['livescheat'], 1); b.write_uint32(SYM['healthcheat'], 1); b.write_uint32(SYM['endgame'], 1)
+            t = time.monotonic()
+            while time.monotonic() - t < 40 and b.read_uint32(SYM['current_level']) == RR['nivel_guardado']: time.sleep(0.5)
+            time.sleep(6); RR['nivel_otro'] = b.read_uint32(SYM['current_level']); shot(b, 'otro-nivel')
+            say('nivel guardado', RR['nivel_guardado'], '| ahora', RR['nivel_otro'])
+            want = RR['nivel_guardado']
+        else:
+            want = int(parts[2])
+        RR['carga_ok'], RR['carga_s'] = ss(2, slot)
+        time.sleep(1); RR['nivel_cargado'] = b.read_uint32(SYM['current_level'])
+        RR['tras_cargar_imagenes'] = sigue('tras-cargar', 10)
+        RR['tras_cargar_imagenes_2'] = sigue('tras-cargar-2', 10)
+        RR['ok'] = bool(RR['carga_ok'] and RR['nivel_cargado'] == want and RR['tras_cargar_imagenes'] > 100)
+        say('RANURA', 'BIEN' if RR['ok'] else 'MAL', RR)
     if a.tramos and 'incidente' not in R:
         # each part: endgame=1 ends playlevel() at once (level_completed would
         # wait for no enemy on screen and stops damage); with lives > 0 the
