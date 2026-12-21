@@ -768,6 +768,14 @@ int choose_difficulty(void) {
 	return -1;
 }
 
+#ifdef GNW
+/* GNW: which of these menus is on screen, for a test probe (1 Choose Mode, 2 Load Game) */
+volatile int ob_menu;
+#define OB_MENU(n) (ob_menu = (n))
+#else
+#define OB_MENU(n) ((void) 0)
+#endif
+
 typedef struct {
 	int relback;
 	int* players;
@@ -782,6 +790,7 @@ static int choose_mode_toggle_cb(int direction, int* quit, int* selector, void* 
 		case 0:
 			status = choose_difficulty();
 			if(status != -1) {
+				OB_MENU(0);
 				playgame(cb_data->players, status, 0);
 				cb_data->relback = 1;
 				*quit = 1;
@@ -790,6 +799,7 @@ static int choose_mode_toggle_cb(int direction, int* quit, int* selector, void* 
 		case 1:
 			status = load_saved_game();
 			if(status != -1) {
+				OB_MENU(0);
 				playgame(cb_data->players, status, 1);
 				cb_data->relback = 1;
 				*quit = 1;
@@ -802,6 +812,7 @@ static int choose_mode_toggle_cb(int direction, int* quit, int* selector, void* 
 	return 0;
 }
 
+
 int choose_mode(int *players) {
 	int quit = 0;
 	choose_mode_data data = {0, players};
@@ -810,6 +821,7 @@ int choose_mode(int *players) {
 	bothnewkeys = 0;
 
 	while(!quit) {
+		OB_MENU(1);
 		_menutextm(2, 0, 0, "Choose Mode");
 		_menutextm((selector == 0), 2, 0, "New Game");
 		_menutextm((selector == 1), 3, 0, "Load Game");
@@ -818,6 +830,7 @@ int choose_mode(int *players) {
 		update(0, 0);
 		menu_handle_input(2, 1, choose_mode_toggle_cb, &quit, &selector, &data);
 	}
+	OB_MENU(0);
 	bothnewkeys = 0;
 	return data.relback;
 }
@@ -838,6 +851,7 @@ int load_saved_game(void) {
 			break;
 
 	while(!quit) {
+		OB_MENU(2);
 		if(saveslot >= MAX_DIFFICULTIES)	// not found
 		{
 			_menutextm(2, 0, 0, "Load Game");

@@ -1309,7 +1309,11 @@ void save(char* dest, char* buf, size_t size) {
 	handle = fopen(path, "wb");
 	if(handle == NULL)
 		return;
+#ifdef GNW /* GNW: write what the caller passed (the game's progress, its hall of fame), not always the settings */
+	disCcWarns = fwrite(buf, 1, size, handle);
+#else
 	disCcWarns = fwrite(&savedata, 1, sizeof(s_savedata), handle);
+#endif
 	fclose(handle);
 }
 

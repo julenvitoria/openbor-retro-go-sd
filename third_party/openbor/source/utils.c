@@ -92,8 +92,26 @@ FILE *scriptLog = NULL;
 char debug_msg[2048];
 unsigned long debug_time = 0xFFFFFFFF;
 
+#ifdef GNW
+extern char savesDir[];
+#endif
+
 void getBasePath(char *newName, char *name, int type) {
 	char buf[128] = { "" };
+#ifdef GNW
+	/* GNW: the engine's "Saves/" (relative: no such folder on the card) is
+	   the core's saves folder, one subfolder per game: /data/openbor/bor/ */
+	if(!type && !strcmp(name, "Saves")) {
+		char mod[256] = { "" };
+		getSaveFileName(mod, ST_MAX);
+		snprintf(buf, sizeof(buf) - 1, "%s/%s", savesDir, mod);
+		if(!is_dir(buf))
+			mkdir(buf, 0777);
+		strcat(buf, "/");
+		strncpy(newName, buf, sizeof(buf));
+		return;
+	}
+#endif
 	if(type) 
 		snprintf(buf, sizeof(buf) - 1, "%s/%s", paksDir, name);
 	else 

@@ -44,6 +44,7 @@ A.add_argument('--guarda-flash', action='store_true', help='gwemu: keep the emul
 A.add_argument('--tramos', type=int, default=0, help='after the play, this many times: end the level (endgame=1 through the probe, as the pause menu does; with endless lives on, the game goes on to the next entry), then walk the next part for --por-tramo s; each part gets its own window, with the load as its longest stall')
 A.add_argument('--desde', type=int, default=0, help='with --tramos: the first skip goes to this entry of the level order (current_level is set to one less first)')
 A.add_argument('--menu', action='store_true', help="boot to the launcher (no game), find the OpenBOR tab by its header logo and save its screenshot as menu-openbor.png")
+A.add_argument('--cargar', action='store_true', help="at the game's Choose Mode menu take Load Game, then Start Game: the run plays from the level the game saved (R['cargar'] = that level)")
 A.add_argument('--parada-tramo', type=int, default=15, help='with --tramos: seconds without a frame that end the walk as a stall (gwemu loads slower)')
 A.add_argument('--por-tramo', type=float, default=20, help='seconds walked in each part with --tramos')
 A.add_argument('--menus', type=float, default=90, help='seconds of GAME presses to reach the level')
@@ -295,6 +296,15 @@ try:
     while time.monotonic() - t1 < a.menus:
         s = time.monotonic() - t1
         # no presses once the level exists: one landing as it starts opens the pause menu
+        if a.cargar and lv0 is None and 'cargar' not in R:
+            m = b.read_uint32(SYM['ob_menu'])
+            if m in (1, 2):   # Choose Mode: down to Load Game; Load Game: down to Start Game; then GAME
+                press(b, 0); time.sleep(0.5)
+                press(b, 1 << BITS['down']); time.sleep(0.3); press(b, 0); time.sleep(0.5)
+                press(b, 1 << BITS['game']); time.sleep(0.3); press(b, 0); time.sleep(1.0)
+                say('menú', {1: 'Choose Mode -> Load Game', 2: 'Load Game -> Start Game'}[m])
+                if m == 2: R['cargar'] = 'pedida'
+                continue
         press(b, 1 << BITS['game'] if lv0 is None and int(s * 2) % 4 == 0 else 0)
         for at in list(shots):
             if s >= at: press(b, 0); shot(b, shots.pop(at)); rows.append(dict(counters(b), cap=1))
@@ -308,6 +318,7 @@ try:
     if not c['level']:
         say('no llega al nivel en', a.menus, 's'); shot(b, 'sin-nivel'); sys.exit(4)
     R['nivel_a_los_s'] = round(time.monotonic() - t0, 1); say('nivel cargado a los', R['nivel_a_los_s'], 's')
+    R['nivel_inicial'] = b.read_uint32(SYM['current_level']); say('nivel inicial (índice)', R['nivel_inicial'], '| cargar:', R.get('cargar', 'no'))
     time.sleep(3); shot(b, 'nivel-entra')
     # level: walk right, A every second
     t2 = time.monotonic(); rows = [counters(b)]; pcs = []; shots = {15: 'nivel-15', a.play - 2: 'nivel-fin'}
