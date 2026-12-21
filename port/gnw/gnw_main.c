@@ -23,6 +23,7 @@
 #include <stdbool.h>
 #include <string.h>
 #include <stdio.h>
+#include <setjmp.h>
 
 #include "common.h"
 #include "gw_lcd.h"
@@ -157,15 +158,18 @@ int keyboard_getlastkey(void) { return control_scankey(); }
 /* ------------------------------------------------------------------- timer */
 
 static unsigned lastinterval;
+/* the engine's clock: the firmware's tick minus this, which a loaded save
+   state sets so the game's time goes on from where it was saved */
+static uint32_t ss_tick_off;
 
-void borTimerInit(void) { lastinterval = HAL_GetTick(); }
+void borTimerInit(void) { lastinterval = timer_gettick(); }
 void borTimerExit(void) { }
-unsigned timer_gettick(void) { return HAL_GetTick(); }
+unsigned timer_gettick(void) { return HAL_GetTick() - ss_tick_off; }
 
 /* sdl/timer.c's arithmetic, on the firmware's millisecond tick */
 unsigned timer_getinterval(unsigned freq)
 {
-    unsigned tickspassed, ebx, blocksize, now = HAL_GetTick();
+    unsigned tickspassed, ebx, blocksize, now = timer_gettick();
     ebx = now - lastinterval;
     blocksize = 1000 / freq;
     ebx += 1000 % freq;
@@ -175,6 +179,24 @@ unsigned timer_getinterval(unsigned freq)
     if ((now & 63) == 0) wdog_refresh();     /* loops that poll the clock (fade_out) */
     return tickspassed;
 }
+
+/* ------------------------------------------------------ save states (decl) */
+
+static jmp_buf ss_jb;                   /* the frame's context, set each frame */
+static uint32_t ss_sp;                  /* its stack pointer */
+static uint32_t ss_base;                /* app_main's: the core's stack is below */
+static bool ss_ready, ss_in_menu, ss_boot_pending;
+static int8_t ss_boot_slot;
+static char ss_load_path[192];          /* a load the menu asked for, done after it */
+volatile uint32_t ob_ss_saves, ob_ss_loads, ob_ss_refused, ob_ss_errors;
+/* a test probe's stand-in for the menu: 1 save, 2 load, in slot ob_ss_test_slot,
+   through the firmware's own calls (its file names, its screenshot) */
+volatile uint32_t ob_ss_test, ob_ss_test_slot;
+static void ss_do_load(void);
+static bool ss_save(const char *path);
+static bool ss_load(const char *path);
+static void ss_add_region(void *p, size_t n);
+extern char __CORE_DATA_START__[];
 
 /* ------------------------------------------------------------------- sound */
 
@@ -400,9 +422,38 @@ int video_copy_screen(s_screen *src)
     wdog_refresh();
     last_screen = src;
     common_emu_frame_loop();
+    ss_ready = true;
+    if (ss_boot_pending) {      /* "Resume game" from the launcher: at the first frame */
+        ss_boot_pending = false;
+        odroid_system_emu_load_state(ss_boot_slot);
+        if (ss_load_path[0]) ss_do_load();
+    }
     odroid_input_read_gamepad(&joy);
     odroid_dialog_choice_t options[] = { ODROID_DIALOG_CHOICE_LAST };
-    common_emu_input_loop(&joy, options, &repaint);
+    /* A save state is this frame's stack from here up, the core's RAM and
+       this context: a load comes back here, past the menu that asked. */
+    if (setjmp(ss_jb) == 0) {
+        __asm volatile ("mov %0, sp" : "=r" (ss_sp));
+        ss_in_menu = true;
+        common_emu_input_loop(&joy, options, &repaint);
+        if (ob_ss_test) {
+            uint32_t t = ob_ss_test;
+            ob_ss_test = 0;
+            /* the slot's file as the firmware names it (strdup'd by the firmware: left, a test only) */
+            char *path = gw_firmware_abi()->odroid_system_get_path
+                ? gw_firmware_abi()->odroid_system_get_path(ODROID_PATH_SAVE_STATE + (int)ob_ss_test_slot, ACTIVE_FILE->path) : NULL;
+            if (path && t == 1) ss_save(path);
+            else if (path && t == 2) ss_load(path);
+        }
+        ss_in_menu = false;
+        if (ss_load_path[0]) ss_do_load();
+    } else {
+        __enable_irq();
+        ss_in_menu = false;
+        ob_ss_loads++;
+        memset(&joy, 0, sizeof joy);
+        src = last_screen;
+    }
     held_keys = read_keys(&joy);
     wait_swap();
     if (clut_dirty) {
@@ -442,7 +493,6 @@ void borExit(int reset)
     for (;;) wdog_refresh();
 }
 
-static bool no_state(const char *path) { (void)path; return false; }
 static void core_shutdown(void) { }
 static void sleep_wake(void)
 {
@@ -497,21 +547,26 @@ static void heap_setup(void)
     size_t heap_n = avail > RAM_RESERVE ? avail - RAM_RESERVE : 0;
     void *heap_mem = heap_n ? heap_block(ram_malloc(heap_n), heap_n, SIZE_MAX, &heap_n) : NULL;
     if (!heap_mem || !ob_heap_init(heap_mem, heap_n)) fail("no memory for the heap", NULL);
+    ss_add_region(__CORE_DATA_START__, (size_t)((char *)&__CORE_BSS_END__ - __CORE_DATA_START__));
+    ss_add_region(heap_mem, heap_n);
     size_t lcd_n = 0;
     if (lut8_bonus && lut8_bonus_n > 16 * 1024) {
         void *p = heap_block(lut8_bonus, lut8_bonus_n, SIZE_MAX, &lcd_n);
         if (!ob_heap_add_big(p, lcd_n)) lcd_n = 0;
+        else ss_add_region(p, lcd_n);
     }
     size_t dn = dtc_get_free_size(), an = ahb_get_free_size(), dtc_n = 0, ahb_n = 0;
     if (dn > 16 * 1024) {
         dtc_n = dn - 2 * 1024;
         void *p = heap_block(dtc_malloc(dtc_n), dtc_n, DTCM_HEAP_MAX, &dtc_n);
         if (!ob_heap_add(p, dtc_n)) dtc_n = 0;
+        else ss_add_region(p, dtc_n);
     }
     if (an > AHB_LEAVE + 16 * 1024) {
         ahb_n = an - AHB_LEAVE;
         void *p = heap_block(ahb_malloc(ahb_n), ahb_n, AHB_HEAP_MAX, &ahb_n);
         if (!ob_heap_add(p, ahb_n)) ahb_n = 0;
+        else ss_add_region(p, ahb_n);
     }
     /* itc_malloc says no with 0xffffffff, not NULL */
     size_t in = itc_get_free_size(), itc_n = 0;
@@ -521,6 +576,7 @@ static void heap_setup(void)
         if (p == (void *)0xffffffff) p = NULL;
         p = heap_block(p, itc_n, SIZE_MAX, &itc_n);
         if (!ob_heap_add(p, itc_n)) itc_n = 0;
+        else ss_add_region(p, itc_n);
     }
     ob_heap_size = (uint32_t)(heap_n + dtc_n + ahb_n + itc_n + lcd_n);
     printf("openbor: heap %u KB + DTCM %u KB (of %u free) + AHB %u KB (of %u free) + ITCM %u B + LCD %u KB\n",
@@ -555,9 +611,234 @@ static void load_image(const char *pak)
     ob_image_size = size;
 }
 
+/* ------------------------------------------------------------ save states
+
+   Retro-Go owns the menu, the slots and the file names, and calls ss_save()
+   and ss_load() with a path. A state is the core's own RAM as it is:
+
+     .data + .bss        the engine's globals, the heap's books
+     the heap's regions  main RAM, the LCD pool, DTCM, AHB, ITCM
+     the stack           from video_copy_screen's frame up to app_main
+
+   plus the context setjmp took in video_copy_screen just before the menu.
+   A load puts it all back and longjmps there, so the game goes on from the
+   frame it was saved in, whatever the menu was called from (the menu's own
+   frames are never in a state: POWER's save would otherwise switch the
+   console off again when that state is loaded).
+
+   THE SAME BUILD, THE SAME LAYOUT, THE SAME GAME, OR NOTHING: pointers in
+   the image are absolute. The header carries the build stamp, the region
+   table, the stack's top and the game (its pack's size, its image's size
+   and checksum); a load that does not match is refused before a byte is
+   written. The sprite image and openbor.ro live in the flash cache, which
+   may have put them elsewhere since: the header says where they were and
+   a load moves every word that pointed into them. Files are opened again
+   by name, the clock goes on from the saved time, and the sound starts
+   afresh. */
+
+extern char __CORE_DATA_START__[];
+#define SS_MAGIC     "OBORSS01"
+#define SS_VERSION   1u
+#define SS_MAXREG    8u
+#define SS_STACK_MAX (48u * 1024u)
+
+typedef struct { uint32_t addr, len; } ss_reg_t;
+typedef struct {
+    char     magic[8];
+    uint32_t version, hdr_bytes;
+    char     build[32];
+    uint32_t nreg;
+    ss_reg_t reg[SS_MAXREG];
+    uint32_t img_base, img_size, img_crc, pak_size;
+    uint32_t ro_base, ro_size;
+    uint32_t base, sp, n, tick;
+    uint32_t reserved[8];
+} ss_hdr_t;
+
+static const char ss_build[32] = __DATE__ " " __TIME__;
+static ss_reg_t ss_reg[SS_MAXREG];
+static uint32_t ss_nreg;
+
+static void ss_add_region(void *p, size_t n)
+{
+    if (p && n && ss_nreg < SS_MAXREG)
+        ss_reg[ss_nreg++] = (ss_reg_t){ (uint32_t)(uintptr_t)p, (uint32_t)n };
+}
+
+bool ob_fds_save_ready(void);
+void ob_fds_live(void *live[16]);
+bool ob_fds_reopen(void *live[16]);
+extern volatile uint32_t ob_ro_flash;
+
+static uint32_t ss_img_crc(void)
+{
+    const uint8_t *p = gnw_image_base();
+    uint32_t n = ob_image_size < 4096 ? ob_image_size : 4096, c = 0xFFFFFFFFu;
+    if (!p) return 0;
+    for (uint32_t i = 0; i < n; i++) {
+        c ^= p[i];
+        for (int k = 0; k < 8; k++) c = (c >> 1) ^ (0xEDB88320u & -(c & 1u));
+    }
+    return ~c;
+}
+
+static void ss_header(ss_hdr_t *h)
+{
+    memset(h, 0, sizeof *h);
+    memcpy(h->magic, SS_MAGIC, 8);
+    h->version = SS_VERSION;
+    h->hdr_bytes = sizeof *h;
+    memcpy(h->build, ss_build, sizeof h->build);
+    h->nreg = ss_nreg;
+    memcpy(h->reg, ss_reg, sizeof h->reg);
+    h->img_base = (uint32_t)(uintptr_t)gnw_image_base();
+    h->img_size = ob_image_size;
+    h->img_crc = ss_img_crc();
+    h->pak_size = (uint32_t)gnw_image_pack_size();
+    h->ro_base = ob_ro_flash;
+    h->ro_size = ob_flash_ro_size();
+    h->base = ss_base;
+}
+
+/* in 8 KB pieces with the watchdog fed between them */
+static bool ss_xfer(FILE *f, void *p, uint32_t n, int wr)
+{
+    uint8_t *b = p;
+    while (n) {
+        uint32_t k = n < 8192u ? n : 8192u;
+        wdog_refresh();
+        if ((wr ? fwrite(b, 1, k, f) : fread(b, 1, k, f)) != k) return false;
+        b += k;
+        n -= k;
+    }
+    return true;
+}
+
+static bool ss_save(const char *path)
+{
+    if (!path || !ss_ready || !ss_in_menu || !ss_base || ss_sp >= ss_base
+        || ss_base - ss_sp > SS_STACK_MAX || !ob_fds_save_ready()) {
+        ob_ss_refused++;
+        return false;
+    }
+    ss_hdr_t h;
+    ss_header(&h);
+    h.sp = ss_sp;
+    h.n = ss_base - ss_sp;
+    h.tick = timer_gettick();
+    FILE *f = fopen(path, "wb");
+    if (!f) { ob_ss_errors++; return false; }
+    bool ok = fwrite(&h, 1, sizeof h, f) == sizeof h;
+    for (uint32_t i = 0; ok && i < h.nreg; i++)
+        ok = ss_xfer(f, (void *)(uintptr_t)h.reg[i].addr, h.reg[i].len, 1);
+    if (ok) ok = ss_xfer(f, (void *)(uintptr_t)h.sp, h.n, 1);
+    if (fclose(f) != 0) ok = false;
+    if (ok) ob_ss_saves++; else ob_ss_errors++;
+    return ok;
+}
+
+/* the header is ours and fits this boot: nothing written yet */
+static bool ss_check(FILE *f, ss_hdr_t *h)
+{
+    ss_hdr_t cur;
+    ss_header(&cur);
+    return fread(h, 1, sizeof *h, f) == sizeof *h
+        && !memcmp(h->magic, SS_MAGIC, 8) && h->version == SS_VERSION && h->hdr_bytes == sizeof *h
+        && !memcmp(h->build, cur.build, sizeof cur.build)
+        && h->nreg == cur.nreg && !memcmp(h->reg, cur.reg, sizeof cur.reg)
+        && h->base == cur.base && h->img_size == cur.img_size && h->img_crc == cur.img_crc
+        && h->pak_size == cur.pak_size && h->ro_size == cur.ro_size
+        && h->n && h->n <= SS_STACK_MAX && (h->n & 3u) == 0 && h->sp + h->n == h->base;
+}
+
+/* The menu asked for a load: check the header now, do it once the menu has
+   closed (ss_do_load, from video_copy_screen). */
+static bool ss_load(const char *path)
+{
+    ss_hdr_t h;
+    FILE *f = path && ss_ready ? fopen(path, "rb") : NULL;
+    bool ok = f && ss_check(f, &h);
+    if (f) fclose(f);
+    if (!ok || strlen(path) >= sizeof ss_load_path) { ob_ss_refused++; return false; }
+    strcpy(ss_load_path, path);
+    return true;
+}
+
+static void ss_reloc(uint32_t from, uint32_t size, uint32_t to, uint32_t *w, uint32_t n)
+{
+    for (uint32_t i = 0; i < n / 4; i++)
+        if (w[i] - from < size) w[i] += to - from;
+}
+
+/* copy the saved stack in and jump into the saved frame: registers only,
+   interrupts off (an interrupt would push onto the stack being written) */
+__attribute__((naked, noreturn)) static void ss_jump(void *dst, const void *src, uint32_t n, void *jb)
+{
+    __asm volatile (
+        "cpsid i\n"
+        "1: cbz r2, 2f\n"
+        "ldr r12, [r1], #4\n"
+        "str r12, [r0], #4\n"
+        "subs r2, r2, #4\n"
+        "b 1b\n"
+        "2: mov r0, r3\n"
+        "movs r1, #1\n"
+        "b longjmp\n");
+}
+
+static void ss_do_load(void)
+{
+    char path[sizeof ss_load_path];
+    strcpy(path, ss_load_path);
+    ss_load_path[0] = 0;
+    ss_hdr_t h;
+    FILE *f = fopen(path, "rb");
+    if (!f || !ss_check(f, &h)) {
+        if (f) fclose(f);
+        ob_ss_refused++;
+        return;
+    }
+    uint8_t *tmp = lcd_get_inactive_buffer();
+    /* this session's: kept across the load */
+    void *live[16];
+    ob_fds_live(live);
+    uint32_t img_now = (uint32_t)(uintptr_t)gnw_image_base(), ro_now = ob_ro_flash;
+    uint32_t c_saves = ob_ss_saves, c_loads = ob_ss_loads, c_ref = ob_ss_refused, c_err = ob_ss_errors;
+    audio_release();
+
+    /* PAST THIS POINT A SHORT READ LEAVES A HALF-LOADED GAME. */
+    bool ok = true;
+    for (uint32_t i = 0; ok && i < h.nreg; i++)
+        ok = ss_xfer(f, (void *)(uintptr_t)h.reg[i].addr, h.reg[i].len, 0);
+    if (ok) ok = ss_xfer(f, tmp, h.n, 0);
+    fclose(f);
+    if (!ok) fail("save state", "the card could not be read");
+
+    for (int k = 0; k < 2; k++) {
+        uint32_t from = k ? h.ro_base : h.img_base, to = k ? ro_now : img_now, size = k ? h.ro_size : h.img_size;
+        if (from == to) continue;
+        for (uint32_t i = 0; i < h.nreg; i++)
+            ss_reloc(from, size, to, (uint32_t *)(uintptr_t)h.reg[i].addr, h.reg[i].len);
+        ss_reloc(from, size, to, (uint32_t *)tmp, h.n);
+    }
+    if (!ob_fds_reopen(live)) fail("save state", "a game file is missing");
+    ss_tick_off = HAL_GetTick() - h.tick;
+    ob_ss_saves = c_saves; ob_ss_loads = c_loads; ob_ss_refused = c_ref; ob_ss_errors = c_err;
+    ss_load_path[0] = 0;
+    ss_boot_pending = false;
+    clut_dirty = true;
+    ring_head = ring_tail = 0;
+    audio_restart();
+    wdog_refresh();
+    ss_jump((void *)(uintptr_t)h.sp, tmp, h.n, ss_jb);
+}
+
 void app_main(uint8_t load, uint8_t start_paused, int8_t save_slot)
 {
-    (void)load; (void)start_paused; (void)save_slot;
+    (void)start_paused;
+    __asm volatile ("mov %0, sp" : "=r" (ss_base));
+    ss_boot_pending = load != 0;
+    ss_boot_slot = save_slot;
     gw_core_bridge_init();
     ob_stage = ST_ENTRY;
 #ifdef GNW_TIMING
@@ -569,7 +850,7 @@ void app_main(uint8_t load, uint8_t start_paused, int8_t save_slot)
 
     common_emu_state.pause_after_frames = 0;
     odroid_system_init(APP_ID, SAMPLE_RATE);
-    odroid_system_emu_init(&no_state, &no_state, &gnw_screenshot, &core_shutdown, &sleep_wake, NULL, NULL);
+    odroid_system_emu_init(&ss_load, &ss_save, &gnw_screenshot, &core_shutdown, &sleep_wake, NULL, NULL);
     video_mode_setup();
     lcd_clear_buffers();
     lcd_set_refresh_rate(60);   /* 60, not 60000: older firmware only knows 50/60/72/75 */

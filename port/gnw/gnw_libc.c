@@ -8,6 +8,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <stdbool.h>
 #include <stdarg.h>
 #include <fcntl.h>
 #include <sys/stat.h>
@@ -20,6 +21,11 @@
 
 #define MAX_FD 16
 static FILE *fds[MAX_FD];
+/* what each descriptor is, so a loaded save state can open them again in
+   this session (a FILE * from another boot means nothing) */
+static char fd_path[MAX_FD][96];
+static uint8_t fd_write[MAX_FD];
+static long fd_pos[MAX_FD];
 
 /* probe counters: is the engine waiting on the card, and how much */
 volatile uint32_t ob_io_opens, ob_io_reads, ob_io_bytes, ob_io_seeks;
@@ -35,6 +41,8 @@ int open(const char *path, int flags, ...)
             ob_io_opens++;
             if (!f) return -1;
             fds[fd] = f;
+            snprintf(fd_path[fd], sizeof fd_path[fd], "%s", path);
+            fd_write[fd] = mode[0] != 'r' || mode[1] == '+' || strlen(path) >= sizeof fd_path[fd];
             return fd;
         }
     return -1;
@@ -120,3 +128,37 @@ long atol(const char *s) { return strtol(s, NULL, 10); }
    putchar(c), which here would call itself until the stack runs out */
 static const char *volatile putchar_fmt = "%c";
 int putchar(int c) { printf(putchar_fmt, c); return c; }
+
+/* Save states. Before a save: refuse while a file is open for writing (or
+   its name did not fit), and note where each descriptor is. */
+bool ob_fds_save_ready(void)
+{
+    for (int fd = 3; fd < MAX_FD; fd++) {
+        if (!fds[fd]) continue;
+        if (fd_write[fd]) return false;
+        fd_pos[fd] = ftell(fds[fd]);
+        if (fd_pos[fd] < 0) return false;
+    }
+    return true;
+}
+
+/* This session's open descriptors, before a state overwrites the table. */
+void ob_fds_live(void *live[16])
+{
+    for (int fd = 0; fd < MAX_FD; fd++) live[fd] = fds[fd];
+}
+
+/* After the state's table is in place: close this session's files and open
+   the state's ones where they were. False if one cannot be opened. */
+bool ob_fds_reopen(void *live[16])
+{
+    bool ok = true;
+    for (int fd = 3; fd < MAX_FD; fd++)
+        if (live[fd]) fclose((FILE *)live[fd]);
+    for (int fd = 3; fd < MAX_FD; fd++) {
+        if (!fds[fd]) continue;
+        fds[fd] = fopen(fd_path[fd], "rb");
+        if (!fds[fd] || fseek(fds[fd], fd_pos[fd], SEEK_SET) != 0) ok = false;
+    }
+    return ok;
+}

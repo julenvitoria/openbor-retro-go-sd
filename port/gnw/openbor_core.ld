@@ -84,6 +84,7 @@ SECTIONS
   .data :
   {
     . = ALIGN(4);
+    __CORE_DATA_START__ = .;
     *(.data*)
     . = ALIGN(4);
   } >RAM_EMU :data
