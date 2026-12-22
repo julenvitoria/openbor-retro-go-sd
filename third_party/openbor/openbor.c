@@ -328,6 +328,8 @@ static int sprite_slots_free;	/* slots of sprite_map freed with a model */
 static int model_in_use(s_model *m);
 static void free_lazy_model(s_model *m);
 void gnw_free_unused_models(int keep);
+static s_model *gnw_lazy_model(int index);
+static s_model *gnw_player_model(int index);
 #endif
 entity *self;
 int ent_count = 0;		// log count of entites
@@ -2814,6 +2816,14 @@ int load_special_sounds() {
 	return 1;
 }
 
+#ifdef GNW
+/* GNW: a playable character of models.txt that is loaded when it is chosen */
+static int gnw_choosable(int i) {
+	return model_cache[i].gnw_player == 2 && model_cache[i].selectable &&
+	       (allow_secret_chars || !model_cache[i].gnw_secret);
+}
+#endif
+
 // Use by player select menus
 s_model *nextplayermodel(s_model * current) {
 	int i;
@@ -2832,6 +2842,10 @@ s_model *nextplayermodel(s_model * current) {
 	for(i = curindex + 1, loops = 0; loops < models_cached; i++, loops++) {
 		if(i >= models_cached)
 			i = 0;
+#ifdef GNW
+		if(gnw_choosable(i))
+			return gnw_player_model(i);
+#endif
 		if(model_cache[i].model && model_cache[i].model->type == TYPE_PLAYER &&
 		   (allow_secret_chars || !model_cache[i].model->secret) && model_cache[i].selectable) {
 			return model_cache[i].model;
@@ -2859,6 +2873,10 @@ s_model *prevplayermodel(s_model * current) {
 	for(i = curindex - 1, loops = 0; loops < models_cached; i--, loops++) {
 		if(i < 0)
 			i = models_cached - 1;
+#ifdef GNW
+		if(gnw_choosable(i))
+			return gnw_player_model(i);
+#endif
 		if(model_cache[i].model && model_cache[i].model->type == TYPE_PLAYER &&
 		   (allow_secret_chars || !model_cache[i].model->secret) && model_cache[i].selectable) {
 			return model_cache[i].model;
@@ -2872,6 +2890,11 @@ s_model *prevplayermodel(s_model * current) {
 static void reset_playable_list(char which) {
 	int i;
 	for(i = 0; i < models_cached; i++) {
+#ifdef GNW
+		if(model_cache[i].gnw_player == 2)
+			model_cache[i].selectable = which;
+		else
+#endif
 		if(model_cache[i].model && model_cache[i].model->type == TYPE_PLAYER) {
 			model_cache[i].selectable = which;
 		}
@@ -2890,6 +2913,13 @@ static void load_playable_list(char *buf) {
 	ParseArgs(&arglist, buf, argbuf);
 
 	for(i = 1; (value = GET_ARG(i))[0]; i++) {
+#ifdef GNW
+		index = get_cached_model_index(value);
+		if(index >= 0 && model_cache[index].gnw_player == 2) {
+			model_cache[index].selectable = 1;
+			continue;
+		}
+#endif
 		playermodels = findmodel(value);
 		if(playermodels == NULL)
 			shutdown(1, "Player model '%s' is not loaded.\n", value);
@@ -3187,6 +3217,9 @@ void _peek_model_name(int index) {
 	ArgList arglist;
 	char argbuf[MAX_ARG_LEN + 1] = "";
 	modelCommands cmd;
+#ifdef GNW
+	int named = 0;
+#endif
 
 	if(buffer_pakfile(model_cache[index].path, &buf, &size) != 1)
 		return;
@@ -3197,12 +3230,27 @@ void _peek_model_name(int index) {
 
 		if(command && command[0]) {
 			cmd = getModelCommand(modelcmdlist, command);
+#ifdef GNW	/* GNW: the header tells whether it is a playable character too */
+			if(cmd == CMD_MODEL_ANIM)
+				break;
+			if(cmd == CMD_MODEL_TYPE)
+				model_cache[index].gnw_player = !stricmp(GET_ARG(1), "player");
+			else if(cmd == CMD_MODEL_SECRET)
+				model_cache[index].gnw_secret = atoi(GET_ARG(1));
+			else if(cmd == CMD_MODEL_NAME && !named) {
+				named = 1;
+				value = GET_ARG(1);
+				freeAndNull((void**) &model_cache[index].name);
+				model_cache[index].name = strdup(value);
+			}
+#else
 			if(cmd == CMD_MODEL_NAME) {
 				value = GET_ARG(1);
 				freeAndNull((void**) &model_cache[index].name);
 				model_cache[index].name = strdup(value);
 				break;
 			}
+#endif
 		}
 		pos += getNewLineStart(buf + pos);
 	}
@@ -6515,6 +6563,13 @@ int load_models() {
 	for(i = 0, pos = 0; i < models_cached; i++) {
 		//printf("Checking '%s' '%s'\n", model_cache[i].name, model_cache[i].path);
 		if(model_cache[i].loadflag) {
+#ifdef GNW	/* GNW: one or two of them play: each is loaded when it is chosen */
+			if(model_cache[i].gnw_player) {
+				model_cache[i].gnw_player = 2;
+				update_loading(&loadingbg[0], ++pos, modelLoadCount);
+				continue;
+			}
+#endif
 			load_cached_model(model_cache[i].name, "models.txt", 0);
 			update_loading(&loadingbg[0], ++pos, modelLoadCount);
 		}
@@ -7923,6 +7978,9 @@ void load_level(char *filename) {
 	s_panel_filenames panel_filenames;
 
 	unload_level();
+#ifdef GNW	/* GNW: the characters seen in the select screen that do not play */
+	gnw_free_unused_models(0);
+#endif
 
 	printf("Level Loading:   '%s'\n", filename);
 
@@ -9094,7 +9152,11 @@ void predrawstatus() {
 				}
 			}
 		} else if(player[i].joining && player[i].name[0]) {
+#ifdef GNW
+			model = gnw_player_model(get_cached_model_index(player[i].name));
+#else
 			model = findmodel(player[i].name);
+#endif
 			font_printf(videomodes.shiftpos[i] + pnameJ[i][0], savedata.windowpos + pnameJ[i][1],
 				    pnameJ[i][6], 0, player[i].name);
 			if(nojoin)
@@ -9232,7 +9294,12 @@ void predrawstatus() {
 			if(player[i].playkeys & FLAG_START) {
 				player[i].lives = 0;
 				model = (skipselect
-					 && (*skipselect)[current_set][i]) ? findmodel((*skipselect)[current_set][i]) :
+					 && (*skipselect)[current_set][i]) ?
+#ifdef GNW
+				    gnw_player_model(get_cached_model_index((*skipselect)[current_set][i])) :
+#else
+				    findmodel((*skipselect)[current_set][i]) :
+#endif
 				    nextplayermodel(NULL);
 				strncpy(player[i].name, model->name, MAX_NAME_LEN);
 				player[i].colourmap = i;
@@ -10127,6 +10194,10 @@ void ent_set_model(entity * ent, char *modelname) {
 	if(ent == NULL)
 		shutdown(1, "FATAL: tried to change model of invalid object");
 	m = findmodel(modelname);
+#ifdef GNW
+	if(m == NULL)
+		m = gnw_lazy_model(get_cached_model_index(modelname));
+#endif
 	if(m == NULL)
 		shutdown(1, "Model not found: '%s'", modelname);
 	oldmodel = ent->modeldata;
@@ -10160,26 +10231,60 @@ void ent_set_model(entity * ent, char *modelname) {
    freed once no entity uses them. A level that loaded all its enemies at
    once (6a: 16 kinds) needed up to 200 KB more than level 1, and the
    models stayed loaded for the rest of the game. */
-static int model_in_use(s_model *m) {
+static int model_on_screen(s_model *m) {
 	int i;
 	entity *o;
 	for(i = 0; i < ent_max; i++)
 		if(ent_list[i] && ent_list[i]->exists &&
 		   (ent_list[i]->model == m || ent_list[i]->defaultmodel == m))
 			return 1;
-	/* the status bar still shows the last enemy hit, dead or not: its icon
-	   and its colour map are the model's */
-	for(i = 0; i < MAX_PLAYERS; i++)
+	for(i = 0; i < MAX_PLAYERS; i++) {
+		/* the status bar still shows the last enemy hit, dead or not: its icon
+		   and its colour map are the model's */
 		if(player[i].ent && (o = player[i].ent->opponent) &&
 		   (o->model == m || o->defaultmodel == m))
+			return 1;
+		/* a player's character, also between two lives or two levels */
+		if((player[i].lives > 0 || player[i].joining) && !stricmp(player[i].name, m->name))
+			return 1;
+	}
+	return 0;
+}
+
+/* set_model_ex gives a weapon's model the animations and the weapon list it
+   lacks: pointers to those of the character that picked it up first */
+static int model_borrows(s_model *m, s_model *from) {
+	int i;
+	if(m == from)
+		return 0;
+	if(m->weapon && m->weapon == from->weapon)
+		return 1;
+	for(i = 0; m->animation && i < dyn_anim_custom_maxvalues.max_animations; i++)
+		if(m->animation[i] && m->animation[i]->model_index == from->index)
+			return 1;
+	return 0;
+}
+
+static int model_in_use(s_model *m) {
+	int i;
+	s_model *w;
+	if(model_on_screen(m))
+		return 1;
+	for(i = 0; i < models_cached; i++)
+		if((w = model_cache[i].model) && model_borrows(w, m) && (w->unload != GNW_LAZY || model_on_screen(w)))
 			return 1;
 	return 0;
 }
 
 static void free_lazy_model(s_model *m) {
-	int index = m->index;
+	int i, index = m->index;
+	s_model *w;
 	if(index >= 0 && index < models_cached && model_cache[index].model == m)
 		model_cache[index].model = NULL;
+	/* those that borrow from it go too: loaded again, they borrow again */
+	for(i = 0; i < models_cached; i++)
+		if((w = model_cache[i].model) && model_borrows(w, m))
+			free_lazy_model(w);
 	free_model(m);
 	free_model_sprites(index);
 }
@@ -10219,6 +10324,39 @@ static s_model *gnw_lazy_model(int index) {
 	gnw_lazy_depth++;
 	m = load_cached_model(model_cache[index].name, "spawn", GNW_LAZY);
 	gnw_lazy_depth--;
+	return m;
+}
+
+/* The playable characters of models.txt are loaded when they are chosen: all
+   of them at once left BoR Xtra (nine) without memory for its levels. In the
+   select screen the last GNW_PLAYERS_KEEP stay, for whoever goes back and
+   forth; a level starts with those that play (load_level), and choosing
+   another hero in it keeps two. */
+#ifndef GNW_PLAYERS_KEEP
+#define GNW_PLAYERS_KEEP 8
+#endif
+static s_model *gnw_player_model(int index) {
+	s_model *m, *old;
+	int i, n;
+	if(index < 0 || index >= models_cached)
+		return NULL;
+	while(!model_cache[index].model) {
+		for(i = n = 0, old = NULL; i < models_cached; i++) {
+			if(model_cache[i].gnw_player != 2 || !(m = model_cache[i].model) || m->unload != GNW_LAZY)
+				continue;
+			n++;
+			if(!model_in_use(m) && (!old || m->gnw_last_spawn < old->gnw_last_spawn))
+				old = m;
+		}
+		if(n < (selectScreen ? GNW_PLAYERS_KEEP : 2) || !old) {
+			gnw_lazy_model(index);
+			break;
+		}
+		free_lazy_model(old);
+	}
+	m = model_cache[index].model;
+	if(m)
+		m->gnw_last_spawn = borTime;
 	return m;
 }
 #endif
@@ -19638,7 +19776,11 @@ void hallfame(int addtoscore) {
 	char name[MAX_NAME_LEN + 1];
 	int i, p, y;
 	char tmpBuff[128] = { "" };
+#ifdef GNW
+	char *pname;
+#else
 	s_model *model = NULL;
+#endif
 	int col1 = -8;
 	int col2 = 6;
 
@@ -19654,17 +19796,30 @@ void hallfame(int addtoscore) {
 
 	if(addtoscore) {
 		for(p = 0; p < maxplayers[current_set]; p++) {
+#ifdef GNW	/* its name only: the character may be gone by now */
+			i = get_cached_model_index(player[p].name);
+			pname = i >= 0 ? model_cache[i].name : player[p].name;
+#else
 			model = findmodel(player[p].name);
+#endif
 			if(player[p].score > savescore.highsc[9]) {
 				savescore.highsc[9] = player[p].score;
+#ifdef GNW
+				snprintf(savescore.hscoren[9], MAX_NAME_LEN + 1, "%s", pname);
+#else
 				strcpy(savescore.hscoren[9], model->name);
+#endif
 				topten[9] = 1;
 
 				for(i = 8; i >= 0 && player[p].score > savescore.highsc[i]; i--) {
 					score = savescore.highsc[i];
 					strcpy(name, savescore.hscoren[i]);
 					savescore.highsc[i] = player[p].score;
+#ifdef GNW
+					snprintf(savescore.hscoren[i], MAX_NAME_LEN + 1, "%s", pname);
+#else
 					strcpy(savescore.hscoren[i], model->name);
+#endif
 					topten[i] = 1;
 					savescore.highsc[i + 1] = score;
 					strcpy(savescore.hscoren[i + 1], name);

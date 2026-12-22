@@ -1087,6 +1087,10 @@ typedef struct {
 	s_model *model;
 	char loadflag;
 	char selectable;
+#ifdef GNW
+	char gnw_player;	/* a playable character: 1 as its text says, 2 loaded when chosen (gnw_player_model) */
+	char gnw_secret;
+#endif
 } s_modelcache;
 extern s_modelcache *model_cache;
 
