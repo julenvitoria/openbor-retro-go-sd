@@ -138,6 +138,7 @@ def lanzador(b, t0, solo=False):
         press(b, 1 << BITS[btn]); time.sleep(0.25); press(b, 0); time.sleep(wait * slow)
     def foto(name):
         n[0] += 1; shot(b, 'lz%02d-%s' % (n[0], name))
+    L = R['lanzador'] = {}
     def abre():     # the game's dialog in the list: a tap may get lost while the launcher draws
         from PIL import Image, ImageChops
         for k in range(4):
@@ -158,7 +159,10 @@ def lanzador(b, t0, solo=False):
                 if 3 < f < rd('ob_frames') < 10 ** 6: break
             except Exception: continue
         else: raise SystemExit('el juego no arranca desde el lanzador')
-        say('código frío en', hex(rd('ob_ro_flash'))); say('juego en marcha a los %.1f s | pila libre' % (time.monotonic() - t), pila())
+        say('código frío en', hex(rd('ob_ro_flash'))); juego = bytes(b.read_memory(SYM['packfile'], 64)).split(b'\0')[0].decode('latin1')
+        L.setdefault('juegos', []).append(juego); say('juego', juego)
+        if juego != a.pak: raise SystemExit('no es el juego pedido (%s)' % a.pak)
+        say('juego en marcha a los %.1f s | pila libre' % (time.monotonic() - t), pila())
     def pila():
         lo, k = 0x2001A020, 0
         w = b.read_memory(lo, 0x4000)
@@ -190,8 +194,8 @@ def lanzador(b, t0, solo=False):
         time.sleep(1); return ss()
     def sigue():
         f0 = rd('ob_frames'); time.sleep(6); return rd('ob_frames') - f0
-    L = R['lanzador'] = {}
     time.sleep(max(0, (25 if a.emu else 12) - (time.monotonic() - t0)))
+    for k in range(int(a.lanzador.split(':')[1])): tap('down', .6)       # CONFIG's cursor is not always taken: walk to the game
     if solo:                                                             # a slot made by a run that booted straight into the game
         abre(); tap('a', 0); motor(); L['reanudar'] = cargada(); L['reanudar_nivel'] = rd('current_level'); L['reanudar_img'] = sigue(); foto('reanudado')
         L['ok'] = L['reanudar']['loads'] == 1 and L['reanudar']['refused'] == 0 and L['reanudar_img'] > 60
@@ -315,7 +319,7 @@ from common.retrogo_config import patch
 from gnwmanager.gnw import GnW
 R = {'arranca': False, 'ventanas': {}, 'fases': {}}
 tgt = None
-LZ = dict(zip(('selected_tab', 'cursor'), map(int, a.lanzador.split(':')[:2]))) if a.lanzador else {}
+LZ = {'selected_tab': int(a.lanzador.split(':')[0]), 'cursor': 0, 'browse_subpath': b''} if a.lanzador else {}
 if a.emu:
     from common.target import GwemuTarget, Image, linked_bank
     G = os.environ.get('GWEMU_DIR', REPO + '/build/run/gwemu'); fw = G + '/fw'; card = G + '/sd_bor_cached.img'
