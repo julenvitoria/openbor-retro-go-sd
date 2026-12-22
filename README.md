@@ -18,6 +18,7 @@ Dragon Advance.
 /cores/openbor.ro           its read-only data; always with openbor.bin
 /roms/openbor/<game>.pak    the game, with normalised names (see below)
 /roms/openbor/<game>.gnw    the game's sprite image, made from that .pak
+/covers/openbor/<game>.img  optional: its cover for the launcher's cover themes
 ```
 
 The console has about 790 KB of RAM for the engine, so sprites, backgrounds,
@@ -29,8 +30,9 @@ start sooner.
 ## Preparing a game (PC, Linux)
 
 The tools are in the release's `openbor-tools-linux-x86_64.zip` (or build
-`openbor_mkimage` with `make -f port/pc/Makefile mkimage`; it needs
-libpng, libvorbisfile and zlib).
+`openbor_mkimage` and `openbor_pakmusic` with
+`make -f port/pc/Makefile mkimage pakmusic`; they need libpng, libvorbisfile
+and zlib).
 
 1. Normalise the pack's names (old packs store `DATA\SPRITES\X.GIF`; the
    engine looks for `data/sprites/x.gif`):
@@ -42,12 +44,25 @@ libpng, libvorbisfile and zlib).
 
        python3 pakslim.py dda.pak dda_slim.pak --drop data/scenes/
 
-3. Make the sprite image from the pack you will copy (its directory holds
+3. Only for games whose music is Ogg (`data/music/*.ogg`, as in Double
+   Dragon 3): convert it to the engine's own format. The console has no
+   memory for an Ogg decoder, so without this step the game has no music.
+   Nothing else in the pack changes, and packs without Ogg do not need it:
+
+       ./openbor_pakmusic dd3.pak dd3_music.pak
+
+4. Make the sprite image from the pack you will copy (its directory holds
    that pack's offsets, so remake it whenever the pack changes):
 
        ./openbor_mkimage bor.pak bor.gnw
 
-4. Copy `bor.pak` and `bor.gnw` to `/roms/openbor/`.
+5. Copy `bor.pak` and `bor.gnw` to `/roms/openbor/`.
+
+6. Optional: a cover for the launcher, made from the game's title screen
+   (needs Python's Pillow). Copy it to `/covers/openbor/`, with the pack's
+   name:
+
+       python3 pakcover.py bor.pak bor.img
 
 ## What works and what does not
 

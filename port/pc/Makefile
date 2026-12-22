@@ -57,12 +57,19 @@ $(OUT)/port/pc/pc_platform_nomain.o: port/pc/pc_platform.c
 	@mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) -DGNW_NO_MAIN -c $< -o $@
 mkimage: $(MKIMAGE)
-all: $(BIN) $(MKIMAGE)
+
+# Ogg music of a pack -> the engine's own format, which the console plays
+PAKMUSIC := build/run/pc/openbor_pakmusic
+$(PAKMUSIC): port/pc/pakmusic.c third_party/openbor/source/adpcmlib/adpcm.c
+	@mkdir -p $(dir $@)
+	$(CC) -O3 -ffast-math -Wall -Ithird_party/openbor/source/adpcmlib -o $@ $^ -lvorbisfile -lvorbis -lm
+pakmusic: $(PAKMUSIC)
+all: $(BIN) $(MKIMAGE) $(PAKMUSIC)
 
 $(OUT)/%.o: %.c
 	@mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) -c $< -o $@
 
 clean:
-	rm -rf $(OUT) $(BIN)
-.PHONY: clean mkimage all
+	rm -rf $(OUT) $(BIN) $(PAKMUSIC)
+.PHONY: clean mkimage pakmusic all

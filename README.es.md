@@ -19,6 +19,7 @@ Advance.
 /cores/openbor.ro           sus datos de solo lectura; siempre con openbor.bin
 /roms/openbor/<juego>.pak   el juego, con los nombres normalizados (ver abajo)
 /roms/openbor/<juego>.gnw   la imagen del juego, hecha a partir de ese .pak
+/covers/openbor/<juego>.img opcional: su portada, para los temas con portadas
 ```
 
 La consola tiene unos 790 KB de RAM para el motor, así que los dibujos,
@@ -30,8 +31,9 @@ siguientes arranques con la misma imagen empiezan antes.
 ## Preparar un juego (PC, Linux)
 
 Las herramientas están en el `openbor-tools-linux-x86_64.zip` de la
-versión publicada (o compila `openbor_mkimage` con
-`make -f port/pc/Makefile mkimage`; necesita libpng, libvorbisfile y zlib).
+versión publicada (o compila `openbor_mkimage` y `openbor_pakmusic` con
+`make -f port/pc/Makefile mkimage pakmusic`; necesitan libpng,
+libvorbisfile y zlib).
 
 1. Normaliza los nombres del paquete (los paquetes antiguos guardan
    `DATA\SPRITES\X.GIF`; el motor busca `data/sprites/x.gif`):
@@ -44,12 +46,26 @@ versión publicada (o compila `openbor_mkimage` con
 
        python3 pakslim.py dda.pak dda_slim.pak --drop data/scenes/
 
-3. Crea la imagen a partir del paquete que vayas a copiar (lleva las
+3. Solo para los juegos con música Ogg (`data/music/*.ogg`, como Double
+   Dragon 3): conviértela al formato propio del motor. La consola no tiene
+   memoria para un descodificador Ogg, así que sin este paso el juego no
+   tiene música. No cambia nada más del paquete, y los que no llevan Ogg no
+   lo necesitan:
+
+       ./openbor_pakmusic dd3.pak dd3_music.pak
+
+4. Crea la imagen a partir del paquete que vayas a copiar (lleva las
    posiciones de ese paquete, así que rehazla cada vez que cambie):
 
        ./openbor_mkimage bor.pak bor.gnw
 
-4. Copia `bor.pak` y `bor.gnw` a `/roms/openbor/`.
+5. Copia `bor.pak` y `bor.gnw` a `/roms/openbor/`.
+
+6. Opcional: una portada para el menú, sacada de la pantalla de título del
+   juego (necesita Pillow, de Python). Cópiala a `/covers/openbor/` con el
+   nombre del paquete:
+
+       python3 pakcover.py bor.pak bor.img
 
 ## Qué funciona y qué no
 

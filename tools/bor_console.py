@@ -108,6 +108,29 @@ def shot(b, name):
     im.save(f'{OUT}/{name}.png'); say('captura', name)
 
 
+# OB_PAK=the pack on this PC: the song playing, named by the size of the file the music handle has open
+CANCIONES = {}
+if os.environ.get('OB_PAK'):
+    with open(os.environ['OB_PAK'], 'rb') as f:
+        f.seek(-4, 2); o = struct.unpack('<I', f.read(4))[0]; end = f.seek(0, 2) - 4; f.seek(o)
+        while f.tell() < end:
+            sz, st, n = struct.unpack('<III', f.read(12)); nm = f.read(sz - 12).split(b'\0')[0].decode('latin1')
+            if nm.lower().endswith(('.bor', '.ogg')): CANCIONES[n] = nm
+
+
+def musica(b, donde):
+    if not CANCIONES: return
+    try:
+        h = int.from_bytes(bytes(b.read_memory(SYM['adpcm_handle'], 4)), 'little', signed=True); m = None
+        if 0 <= h < 8:
+            n = b.read_uint32(SYM['packfilesize'] + 4 * h); t = time.monotonic(); p = b.read_uint32(SYM['packfilepointer'] + 4 * h)
+            time.sleep(2.5)   # the buffers are read one at a time, 0.2 s of sound each
+            q = b.read_uint32(SYM['packfilepointer'] + 4 * h); t = time.monotonic() - t
+            m = {'cancion': CANCIONES.get(n, '? %d B' % n), 'suena': b.read_uint32(SYM['musicchannel']), 'segundo': round(q * 2 / 22050), 'kb_s': round((q - p) / 1024 / t, 1)}
+        say('música en', donde + ':', m or 'ninguna'); R.setdefault('musica', {})[donde] = m
+    except Exception as e: say('música en', donde + ': no se puede leer', repr(e))
+
+
 def menu_shot(b, t0, tabs=24):
     # the launcher: step through its tabs (RIGHT) and keep the one whose
     # bottom band shows the core's header logo where gui.c draws it (8, 200)
@@ -417,7 +440,7 @@ try:
         say('no llega al nivel en', a.menus, 's'); shot(b, 'sin-nivel'); sys.exit(4)
     R['nivel_a_los_s'] = round(time.monotonic() - t0, 1); say('nivel cargado a los', R['nivel_a_los_s'], 's')
     R['nivel_inicial'] = b.read_uint32(SYM['current_level']); say('nivel inicial (índice)', R['nivel_inicial'], '| cargar:', R.get('cargar', 'no'))
-    time.sleep(3); shot(b, 'nivel-entra')
+    time.sleep(3); shot(b, 'nivel-entra'); musica(b, 'nivel-entra')
     # level: walk right, A every second
     t2 = time.monotonic(); rows = [counters(b)]; pcs = []; shots = {15: 'nivel-15', a.play - 2: 'nivel-fin'}
     while time.monotonic() - t2 < a.play:
@@ -458,6 +481,7 @@ try:
             rows.pop(); break
     press(b, 0)
     window(rows, 'nivel', R)
+    if 'incidente' not in R: musica(b, 'nivel')
     if a.ranura and 'incidente' not in R:
         def ss(what, slot):
             k = {1: 'ob_ss_saves', 2: 'ob_ss_loads', 3: 'ob_ss_loads'}[what]
@@ -549,7 +573,7 @@ try:
             v = R['ventanas'].get(name, {})
             v['nivel'] = b.read_uint32(SYM['current_level']); v['entra_s'] = None if nuevo is None else round(nuevo, 1)
             R['tramos'].append(v); say('tramo', k + 2, 'índice', v['nivel'], 'entra a los', v['entra_s'], 's')
-            shot(b, name)
+            shot(b, name); musica(b, name)
             if 'incidente' in R or nuevo is None: break
         for n in ('livescheat', 'healthcheat'): b.write_uint32(SYM[n], 0)
     if a.lr and 'incidente' not in R:
