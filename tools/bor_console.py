@@ -50,6 +50,9 @@ A.add_argument('--ranura', default='', help="save states through the core's test
 A.add_argument('--lanzador', default='', help="TAB:CURSOR: the save slots as a user does them, all through the real menus: from the launcher's list New game, next level, Save & Quit; Resume game from the list; Quit; New game, Reload from the pause menu. The game must have no slot file yet. TAB:CURSOR:solo only resumes the game's one slot, made by another run (--ranura guarda:0 boots straight into the game: another heap and stack)")
 A.add_argument('--parada-tramo', type=int, default=15, help='with --tramos: seconds without a frame that end the walk as a stall (gwemu loads slower)')
 A.add_argument('--por-tramo', type=float, default=20, help='seconds walked in each part with --tramos')
+A.add_argument('--elige', type=int, default=0,
+               help='in the select screen, press RIGHT this many times before taking the character on it: '
+                    'the longest frame of each change and the playable characters loaded after it')
 A.add_argument('--menus', type=float, default=90, help='seconds of GAME presses to reach the level')
 A.add_argument('--play', type=float, default=40, help='seconds played in the level')
 A.add_argument('--emu', action='store_true', help='rehearse under gwemu on build/run/gwemu (its fw and card), no gnwmanager')
@@ -129,6 +132,15 @@ def musica(b, donde):
             m = {'cancion': CANCIONES.get(n, '? %d B' % n), 'suena': b.read_uint32(SYM['musicchannel']), 'segundo': round(q * 2 / 22050), 'kb_s': round((q - p) / 1024 / t, 1)}
         say('música en', donde + ':', m or 'ninguna'); R.setdefault('musica', {})[donde] = m
     except Exception as e: say('música en', donde + ': no se puede leer', repr(e))
+
+
+def jugables(b):
+    # the playable characters in memory (s_modelcache: name, path, model, then loadflag, selectable, gnw_player, gnw_secret)
+    p, v = b.read_uint32(SYM['model_cache']), []
+    for i in range(b.read_uint32(SYM['models_cached'])):
+        n, _, m, fl = (b.read_uint32(p + 16 * i + 4 * k) for k in range(4))
+        if m and (fl >> 16) & 255: v.append(bytes(b.read_memory(n, 24)).split(b'\0')[0].decode('latin1'))
+    return v
 
 
 def menu_shot(b, t0, tabs=24):
@@ -426,6 +438,18 @@ try:
                     say('menú', {1: 'Choose Mode -> Load Game', 2: 'Load Game -> Start Game'}[m & 15])
                     if m & 15 == 2: R['cargar'] = 'pedida'
                 continue
+        if a.elige and lv0 is None and 'elige' not in R and b.read_uint32(SYM['selectScreen']):
+            press(b, 0); time.sleep(3); shot(b, 'elige-00'); R['elige'] = []
+            for k in range(a.elige):
+                time.sleep(1.2); f0 = b.read_uint32(SYM['ob_frames']); t = tl = time.monotonic(); peor = 0; press(b, 1 << BITS['right'])
+                while time.monotonic() - t < 1.8:
+                    f = b.read_uint32(SYM['ob_frames']); now = time.monotonic()
+                    if f != f0: peor = max(peor, now - tl); f0, tl = f, now
+                    if now - t > 0.2: press(b, 0)
+                R['elige'].append({'parada_s': round(peor, 2), 'cargados': jugables(b), 'heap_kb': counters(b)['ob_heap_used'] // 1024})
+                say('elige', k + 1, R['elige'][-1])
+                if k in (1, a.elige - 1): shot(b, 'elige-%02d' % (k + 1))
+            rows.append(dict(counters(b), cap=1)); continue
         press(b, 1 << BITS['game'] if lv0 is None and int(s * 2) % 4 == 0 else 0)
         for at in list(shots):
             if s >= at: press(b, 0); shot(b, shots.pop(at)); rows.append(dict(counters(b), cap=1))
@@ -440,7 +464,11 @@ try:
         say('no llega al nivel en', a.menus, 's'); shot(b, 'sin-nivel'); sys.exit(4)
     R['nivel_a_los_s'] = round(time.monotonic() - t0, 1); say('nivel cargado a los', R['nivel_a_los_s'], 's')
     R['nivel_inicial'] = b.read_uint32(SYM['current_level']); say('nivel inicial (índice)', R['nivel_inicial'], '| cargar:', R.get('cargar', 'no'))
-    time.sleep(3); shot(b, 'nivel-entra'); musica(b, 'nivel-entra')
+    time.sleep(3)
+    for k in range(3):   # the last press of the menus may land as the level starts, and pause it
+        if not b.read_uint32(SYM['borPause']): break
+        say('en pausa: Continue'); press(b, 1 << BITS['a']); time.sleep(0.25); press(b, 0); time.sleep(1)
+    shot(b, 'nivel-entra'); musica(b, 'nivel-entra')
     # level: walk right, A every second
     t2 = time.monotonic(); rows = [counters(b)]; pcs = []; shots = {15: 'nivel-15', a.play - 2: 'nivel-fin'}
     while time.monotonic() - t2 < a.play:
