@@ -53,6 +53,7 @@ A.add_argument('--por-tramo', type=float, default=20, help='seconds walked in ea
 A.add_argument('--elige', type=int, default=0,
                help='in the select screen, press RIGHT this many times before taking the character on it: '
                     'the longest frame of each change and the playable characters loaded after it')
+A.add_argument('--carpeta', default='', help="after the play, make this folder on the card (gnwmanager writes files but makes no folders): the core's own odroid_sdcard_mkdir, called by hand")
 A.add_argument('--menus', type=float, default=90, help='seconds of GAME presses to reach the level')
 A.add_argument('--play', type=float, default=40, help='seconds played in the level')
 A.add_argument('--emu', action='store_true', help='rehearse under gwemu on build/run/gwemu (its fw and card), no gnwmanager')
@@ -183,6 +184,14 @@ def lanzador(b, t0, solo=False):
             d = ImageChops.difference(x, y).convert('L').crop((60, 40, 260, 180))
             if sum(v > 24 for v in d.getdata()) > 2500: return
         raise SystemExit('el diálogo del juego no se abre')
+    def vuelta():   # out of the game: the list is back when the bar at the bottom looks as it did at first (a save may take long)
+        from PIL import Image, ImageChops
+        time.sleep(25 if a.emu else 14); pie = lambda f: Image.open(f'{OUT}/{f}.png').convert('L').crop((0, 196, 320, 238))
+        for k in range(30):
+            shot(b, 'espera')
+            if sum(v > 40 for v in ImageChops.difference(pie('espera'), pie('lz01-lista')).getdata()) < 300: return
+            time.sleep(3)
+        raise SystemExit('no vuelve a la lista de juegos')
     def rd(name): return b.read_uint32(SYM[name])
     def motor(espera=None):
         # the launcher's RAM is not the core's: wait for its counters to be plausible and moving
@@ -239,17 +248,51 @@ def lanzador(b, t0, solo=False):
     abre(); tap('a')                 # no slots yet: New game is the line chosen
     motor(); nivel(); salta(0); L['guardado_en'] = rd('current_level'); foto('antes')
     tap('pause', 2); foto('pausa'); tap('down', .6); tap('a', 2); foto('ranuras'); tap('a', 0)      # Save & Quit, slot 0
-    time.sleep(25 if a.emu else 14); abre(); tap('a', 0)          # Resume game (one slot: no list)
+    vuelta(); abre(); tap('a', 0)          # Resume game (one slot: no list)
     motor(); L['reanudar'] = cargada(); L['reanudar_nivel'] = rd('current_level'); L['reanudar_img'] = sigue(); foto('reanudado')
     say('desde la lista:', L['reanudar'], 'nivel', L['reanudar_nivel'], 'imágenes', L['reanudar_img'])
     tap('pause', 2); tap('up', .6); foto('salir'); tap('a', 0)         # Quit to menu, the last line
-    time.sleep(25 if a.emu else 14); abre(); tap('down', .6); tap('a', 0)        # New game
+    vuelta(); abre(); tap('down', .6); tap('a', 0)        # New game
     motor(); nivel(); L['nueva_nivel'] = rd('current_level'); foto('nueva')
     tap('pause', 2); tap('down', .6); tap('down', .6); foto('recargar'); tap('a', 0)                # Reload
     L['recargar'] = cargada(); L['recargar_nivel'] = rd('current_level'); L['recargar_img'] = sigue(); foto('recargado')
     say('desde la pausa:', L['recargar'], 'nivel', L['recargar_nivel'], 'imágenes', L['recargar_img'], '| pila libre', pila())
     ok = all(L[k]['refused'] == 0 and L[k]['loads'] == 1 and L[k + '_nivel'] == L['guardado_en'] != 0 and L[k + '_img'] > 60 for k in ('reanudar', 'recargar'))
     L['ok'] = ok; say('LANZADOR', 'BIEN' if ok else 'MAL', L)
+
+
+def carpeta(b, path):
+    """calls the core's odroid_sdcard_mkdir(path) with the CPU halted while it draws a sprite, never inside
+    FatFs: string and stack below the drawing's own, the return into a `b .` of the core, then all back."""
+    import sonda
+    def lee(r):          # xPSR has its own name in OpenOCD and its own number (25) in QEMU's stub
+        if r != 'xpsr': return b.read_register(r)
+        return int.from_bytes(bytes.fromhex(b._send_command(b'p19').decode()), 'little') if a.emu else int(b('reg xPSR', decode=False).decode().split()[-1], 16)
+    def pon(r, v):
+        if r != 'xpsr': b.write_register(r, v)
+        elif a.emu: b._send_command(b'P19=' + v.to_bytes(4, 'little').hex().encode())
+        else: b('reg xPSR 0x%08x' % v, decode=False)
+    dibuja = sonda.rangos(ELF, 'putsprite_8'); lo, n = sonda.rangos(ELF, 'core_assert_func')[0]
+    code = bytes(b.read_memory(lo, max(n, 68))); k = next(i for i in range(0, n, 2) if code[i:i + 2] == b'\xfe\xe7'); fin = lo + k
+    fn = sonda.rangos(ELF, 'core_odroid_sdcard_mkdir')[0][0]
+    for _ in range(600):
+        b.halt(); pc = lee('pc') & ~1
+        if any(x <= pc < x + m for x, m in dibuja) and not lee('xpsr') & 0x0600FDFF: break     # thread mode, no IT block
+        b.resume(); time.sleep(.004)
+    else: raise SystemExit('no se deja parar mientras dibuja')
+    antes = {r: lee(r) for r in ('r0', 'r1', 'r2', 'r3', 'r12', 'sp', 'lr', 'pc', 'xpsr')}
+    sp = (antes['sp'] - 256) & ~7
+    b.write_memory(sp + 8, path.encode() + b'\0')
+    for r, v in (('r0', sp + 8), ('sp', sp), ('lr', fin | 1), ('pc', fn)): pon(r, v)
+    b.resume(); ok = False
+    for _ in range(50):
+        time.sleep(.1); b.halt()
+        if lee('pc') & ~1 == fin: ok = True; break
+        b.resume()
+    if not ok: raise SystemExit('la llamada no vuelve')
+    res = lee('r0')
+    for r, v in antes.items(): pon(r, v)
+    b.resume(); say('carpeta', path, '->', res, '| parado en 0x%08x' % antes['pc']); return res
 
 
 def press(b, mask):
@@ -510,6 +553,9 @@ try:
     press(b, 0)
     window(rows, 'nivel', R)
     if 'incidente' not in R: musica(b, 'nivel')
+    if a.carpeta and 'incidente' not in R:
+        R['carpeta'] = carpeta(b, a.carpeta); f0 = b.read_uint32(SYM['ob_frames']); time.sleep(4)
+        say('tras la carpeta:', b.read_uint32(SYM['ob_frames']) - f0, 'imágenes en 4 s')
     if a.ranura and 'incidente' not in R:
         def ss(what, slot):
             k = {1: 'ob_ss_saves', 2: 'ob_ss_loads', 3: 'ob_ss_loads'}[what]
