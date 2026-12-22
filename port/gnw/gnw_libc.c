@@ -91,7 +91,7 @@ off_t lseek(int fd, off_t off, int whence)
 int mkdir(const char *path, mode_t mode)
 {
     (void)mode;
-    return odroid_sdcard_mkdir(path) ? 0 : -1;
+    return odroid_sdcard_mkdir(path) == 0 ? 0 : -1;     /* 0 too when it is there already */
 }
 
 /* ---------------------------------------------------------- C library */

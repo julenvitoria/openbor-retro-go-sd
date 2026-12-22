@@ -8969,7 +8969,11 @@ void pausemenu() {
 			pauselector ^= 1;
 			sound_play_sample(samples.beep, 0, savedata.effectvol, savedata.effectvol, 100);
 		}
+#ifdef GNW	/* any button, as in every other menu: GAME is the console's Start, and A did nothing here */
+		if(bothnewkeys & FLAG_ANYBUTTON) {
+#else
 		if(bothnewkeys & FLAG_START) {
+#endif
 			if(pauselector) {
 				player[0].lives = player[1].lives = player[2].lives = player[3].lives = 0;	//4player
 				endgame = 1;
