@@ -444,6 +444,10 @@ int video_copy_screen(s_screen *src)
                 ? gw_firmware_abi()->odroid_system_get_path(ODROID_PATH_SAVE_STATE + (int)ob_ss_test_slot, ACTIVE_FILE->path) : NULL;
             if (path && t == 1) ss_save(path);
             else if (path && t == 2) ss_load(path);
+            else if (t == 3) {      /* as a launch from the launcher's slot list: the next frame, through the firmware */
+                ss_boot_slot = (int8_t)ob_ss_test_slot;
+                ss_boot_pending = true;
+            }
         }
         ss_in_menu = false;
         if (ss_load_path[0]) ss_do_load();

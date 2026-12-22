@@ -45,7 +45,7 @@ A.add_argument('--tramos', type=int, default=0, help='after the play, this many 
 A.add_argument('--desde', type=int, default=0, help='with --tramos: the first skip goes to this entry of the level order (current_level is set to one less first)')
 A.add_argument('--menu', action='store_true', help="boot to the launcher (no game), find the OpenBOR tab by its header logo and save its screenshot as menu-openbor.png")
 A.add_argument('--cargar', action='store_true', help="at the game's Choose Mode menu take Load Game, then Start Game: the run plays from the level the game saved (R['cargar'] = that level)")
-A.add_argument('--ranura', default='', help="save states through the core's test hook (ob_ss_test), after the play: 'guarda:S' saves in slot S, jumps to the next level and loads S back (the level must come back and the game go on); 'carga:S:N' jumps a level, loads S and expects level index N; 'rechaza:S' expects S refused and the game going on")
+A.add_argument('--ranura', default='', help="save states through the core's test hook (ob_ss_test), after the play: 'guarda:S' saves in slot S, jumps to the next level and loads S back (the level must come back and the game go on); 'carga:S:N' jumps a level, loads S and expects level index N; 'arranque:S:N' the same through the launch path (the next frame, the firmware's slot name); 'rechaza:S' expects S refused and the game going on")
 A.add_argument('--parada-tramo', type=int, default=15, help='with --tramos: seconds without a frame that end the walk as a stall (gwemu loads slower)')
 A.add_argument('--por-tramo', type=float, default=20, help='seconds walked in each part with --tramos')
 A.add_argument('--menus', type=float, default=90, help='seconds of GAME presses to reach the level')
@@ -369,7 +369,7 @@ try:
     window(rows, 'nivel', R)
     if a.ranura and 'incidente' not in R:
         def ss(what, slot):
-            k = {1: 'ob_ss_saves', 2: 'ob_ss_loads'}[what]
+            k = {1: 'ob_ss_saves', 2: 'ob_ss_loads', 3: 'ob_ss_loads'}[what]
             c0 = {n: b.read_uint32(SYM[n]) for n in ('ob_ss_saves', 'ob_ss_loads', 'ob_ss_refused', 'ob_ss_errors')}
             b.write_uint32(SYM['ob_ss_test_slot'], slot); b.write_uint32(SYM['ob_ss_test'], what)
             t = time.monotonic()
@@ -380,7 +380,7 @@ try:
                 if c1[k] == c0[k] + 1 or c1['ob_ss_refused'] > c0['ob_ss_refused'] or c1['ob_ss_errors'] > c0['ob_ss_errors']: break
             dt = round(time.monotonic() - t, 1)
             ok = c1[k] == c0[k] + 1
-            say({1: 'guardado', 2: 'cargado'}[what], 'en la ranura', slot, 'OK' if ok else 'NO', 'en %.1f s' % dt, {n: c1[n] - c0[n] for n in c0})
+            say({1: 'guardado', 2: 'cargado', 3: 'cargado (como al arrancar)'}[what], 'en la ranura', slot, 'OK' if ok else 'NO', 'en %.1f s' % dt, {n: c1[n] - c0[n] for n in c0})
             return ok, dt
         def sigue(name, secs=8):
             f0 = b.read_uint32(SYM['ob_frames']); time.sleep(secs); f1 = b.read_uint32(SYM['ob_frames'])
@@ -402,7 +402,7 @@ try:
         else:
             want = RR['nivel_guardado'] = int(parts[2])
         if want is not None: salta()   # somewhere else, so the load has to show
-        RR['carga_ok'], RR['carga_s'] = ss(2, slot)
+        RR['carga_ok'], RR['carga_s'] = ss(3 if parts[0] == 'arranque' else 2, slot)
         time.sleep(1); RR['nivel_cargado'] = b.read_uint32(SYM['current_level'])
         RR['tras_cargar_imagenes'] = sigue('tras-cargar', 10)
         RR['tras_cargar_imagenes_2'] = sigue('tras-cargar-2', 10)
