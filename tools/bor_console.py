@@ -170,7 +170,11 @@ def lanzador(b, t0, solo=False):
             if rd('level'): break
             tap('game', 1.0)
         else: raise SystemExit('no llega al nivel')
-        time.sleep(6 * slow); say('nivel', rd('current_level'))
+        time.sleep(6 * slow)
+        for k in range(3):      # the last tap may have opened the game's own pause menu: Continue
+            if not rd('borPause'): break
+            tap('game', 1.5)
+        say('nivel', rd('current_level'))
     def salta(n0):
         for v in ('livescheat', 'healthcheat', 'endgame'): b.write_uint32(SYM[v], 1)
         t = time.monotonic()
@@ -563,6 +567,7 @@ try:
         # pause, End Game, then skip GAME OVER (A) and the hall of fame (GAME)
         for at, m in ((0.5, 'game'), (2.0, 'down'), (3.5, 'game'), (6.0, 'a'), (9.0, 'game')):
             time.sleep(max(0, at - (time.monotonic() - t2 - a.play)))
+            if at in (6.0, 9.0): shot(b, 'fin-gameover' if at == 6.0 else 'fin-records')
             press(b, 1 << BITS[m]); time.sleep(0.3); press(b, 0)
         t3 = time.monotonic(); rows = [counters(b)]; shots = {1: 'fin-01', 6: 'fin-06', a.endgame - 1: 'fin-ultima'}
         while time.monotonic() - t3 < a.endgame:
@@ -604,7 +609,7 @@ try:
                     time.sleep(0.25); rows.append(counters(b))
                 press(b, 0); shot(b, 'segunda-fin'); window(rows, 'segunda', R)
             else: say('la segunda partida no llega al nivel'); shot(b, 'segunda-sin-nivel')
-    R['pcs'] = len(pcs); R['funciones'] = pcs_to_funcs(pcs, ro)
+    R['pcs'] = len(pcs); R['funciones'] = pcs_to_funcs(pcs, ro) if pcs else []
     for f, n, p in R['funciones'][:15]: say('  %5.1f%%  %s' % (p, f))
 finally:
     json.dump(R, open(OUT + '/run.json', 'w'), ensure_ascii=False, indent=1)

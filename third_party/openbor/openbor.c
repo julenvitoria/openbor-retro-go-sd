@@ -19672,6 +19672,9 @@ void hallfame(int addtoscore) {
 				}
 			}
 		}
+#ifdef GNW	/* now: whoever leaves from here never reaches the engine's own save */
+		saveHighScoreFile();
+#endif
 	}
 
 	borTime = 0;
