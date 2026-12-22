@@ -27,7 +27,7 @@ sys.path[:0] = [ROOT + '/scripts', ROOT + '/build/run/nucleos-comun']
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ELF = os.environ.get('OB_ELF', REPO + '/port/gnw/build/openbor_core.elf')
 TOOLS = os.path.expanduser('~/arm-gnu-toolchain-15.2.rel1-x86_64-arm-none-eabi/bin/arm-none-eabi-')
-BITS = {'up': 0, 'down': 1, 'left': 2, 'right': 3, 'a': 4, 'b': 5, 'game': 9}
+BITS = {'up': 0, 'down': 1, 'left': 2, 'right': 3, 'a': 4, 'b': 5, 'pause': 8, 'game': 9}
 CAFE = None   # the flash sidecar's link address: __ob_flash_start__ (set below)
 FW_ELF = os.path.expanduser('~/game-and-watch-retro-go-sd/build/gw_retro_go.elf')
 
@@ -46,6 +46,7 @@ A.add_argument('--desde', type=int, default=0, help='with --tramos: the first sk
 A.add_argument('--menu', action='store_true', help="boot to the launcher (no game), find the OpenBOR tab by its header logo and save its screenshot as menu-openbor.png")
 A.add_argument('--cargar', action='store_true', help="at the game's Choose Mode menu take Load Game, then Start Game: the run plays from the level the game saved (R['cargar'] = that level)")
 A.add_argument('--ranura', default='', help="save states through the core's test hook (ob_ss_test), after the play: 'guarda:S' saves in slot S, jumps to the next level and loads S back (the level must come back and the game go on); 'carga:S:N' jumps a level, loads S and expects level index N; 'arranque:S:N' the same through the launch path (the next frame, the firmware's slot name); 'rechaza:S' expects S refused and the game going on")
+A.add_argument('--lanzador', default='', help="TAB:CURSOR: the save slots as a user does them, all through the real menus: from the launcher's list New game, next level, Save & Quit; Resume game from the list; Quit; New game, Reload from the pause menu. The game must have no slot file yet. TAB:CURSOR:solo only resumes the game's one slot, made by another run (--ranura guarda:0 boots straight into the game: another heap and stack)")
 A.add_argument('--parada-tramo', type=int, default=15, help='with --tramos: seconds without a frame that end the walk as a stall (gwemu loads slower)')
 A.add_argument('--por-tramo', type=float, default=20, help='seconds walked in each part with --tramos')
 A.add_argument('--menus', type=float, default=90, help='seconds of GAME presses to reach the level')
@@ -127,6 +128,84 @@ def menu_shot(b, t0, tabs=24):
     say('pestaña de OpenBOR:', best[1], 'contraste %.0f' % best[0])
     shutil.copy(f'{OUT}/{best[1]}.png', f'{OUT}/menu-openbor.png')
     R['menu'] = best[1]
+
+
+def lanzador(b, t0, solo=False):
+    # every boot of the core is a new launch: the firmware's heap and stack are where the launcher left them
+    slow = 1.6 if a.emu else 1.0
+    n = [0]
+    def tap(btn, wait=1.2):
+        press(b, 1 << BITS[btn]); time.sleep(0.25); press(b, 0); time.sleep(wait * slow)
+    def foto(name):
+        n[0] += 1; shot(b, 'lz%02d-%s' % (n[0], name))
+    def abre():     # the game's dialog in the list: a tap may get lost while the launcher draws
+        from PIL import Image, ImageChops
+        for k in range(4):
+            foto('lista'); x = Image.open(f'{OUT}/lz{n[0]:02d}-lista.png'); tap('a'); foto('dialogo')
+            y = Image.open(f'{OUT}/lz{n[0]:02d}-dialogo.png')
+            d = ImageChops.difference(x, y).convert('L').crop((60, 40, 260, 180))
+            if sum(v > 24 for v in d.getdata()) > 2500: return
+        raise SystemExit('el diálogo del juego no se abre')
+    def rd(name): return b.read_uint32(SYM[name])
+    def motor(espera=None):
+        # the launcher's RAM is not the core's: wait for its counters to be plausible and moving
+        t = time.monotonic()
+        while time.monotonic() - t < a.load:
+            time.sleep(0.5)
+            try:
+                if rd('ob_ro_flash') >> 24 not in range(0x90, 0xA0) or rd('ob_stage') != 5: continue
+                f = rd('ob_frames'); time.sleep(0.7)
+                if 3 < f < rd('ob_frames') < 10 ** 6: break
+            except Exception: continue
+        else: raise SystemExit('el juego no arranca desde el lanzador')
+        say('código frío en', hex(rd('ob_ro_flash'))); say('juego en marcha a los %.1f s | pila libre' % (time.monotonic() - t), pila())
+    def pila():
+        lo, k = 0x2001A020, 0
+        w = b.read_memory(lo, 0x4000)
+        while k < len(w) and w[k:k + 4] == (0x5AFE57AC).to_bytes(4, 'little'): k += 4
+        return k
+    def nivel():
+        t = time.monotonic()
+        while time.monotonic() - t < a.menus:
+            if rd('level'): break
+            tap('game', 1.0)
+        else: raise SystemExit('no llega al nivel')
+        time.sleep(6 * slow); say('nivel', rd('current_level'))
+    def salta(n0):
+        for v in ('livescheat', 'healthcheat', 'endgame'): b.write_uint32(SYM[v], 1)
+        t = time.monotonic()
+        while time.monotonic() - t < 60 and rd('current_level') == n0: time.sleep(0.5)
+        time.sleep(8 * slow); say('nivel', n0, '->', rd('current_level'))
+    def ss(): return {k: rd('ob_ss_' + k) for k in ('saves', 'loads', 'refused', 'errors')}
+    def cargada():   # the load is over when its counter moves (gwemu's card is slow)
+        t = time.monotonic()
+        while time.monotonic() - t < 45:
+            c = ss()
+            if c['loads'] or c['refused'] or c['errors']: break
+            time.sleep(0.5)
+        time.sleep(1); return ss()
+    def sigue():
+        f0 = rd('ob_frames'); time.sleep(6); return rd('ob_frames') - f0
+    L = R['lanzador'] = {}
+    time.sleep(max(0, (25 if a.emu else 12) - (time.monotonic() - t0)))
+    if solo:                                                             # a slot made by a run that booted straight into the game
+        abre(); tap('a', 0); motor(); L['reanudar'] = cargada(); L['reanudar_nivel'] = rd('current_level'); L['reanudar_img'] = sigue(); foto('reanudado')
+        L['ok'] = L['reanudar']['loads'] == 1 and L['reanudar']['refused'] == 0 and L['reanudar_img'] > 60
+        say('LANZADOR (ranura de otro arranque)', 'BIEN' if L['ok'] else 'MAL', L); return
+    abre(); tap('a')                 # no slots yet: New game is the line chosen
+    motor(); nivel(); salta(0); L['guardado_en'] = rd('current_level'); foto('antes')
+    tap('pause', 2); foto('pausa'); tap('down', .6); tap('a', 2); foto('ranuras'); tap('a', 0)      # Save & Quit, slot 0
+    time.sleep(25 if a.emu else 14); abre(); tap('a', 0)          # Resume game (one slot: no list)
+    motor(); L['reanudar'] = cargada(); L['reanudar_nivel'] = rd('current_level'); L['reanudar_img'] = sigue(); foto('reanudado')
+    say('desde la lista:', L['reanudar'], 'nivel', L['reanudar_nivel'], 'imágenes', L['reanudar_img'])
+    tap('pause', 2); tap('up', .6); foto('salir'); tap('a', 0)         # Quit to menu, the last line
+    time.sleep(25 if a.emu else 14); abre(); tap('down', .6); tap('a', 0)        # New game
+    motor(); nivel(); L['nueva_nivel'] = rd('current_level'); foto('nueva')
+    tap('pause', 2); tap('down', .6); tap('down', .6); foto('recargar'); tap('a', 0)                # Reload
+    L['recargar'] = cargada(); L['recargar_nivel'] = rd('current_level'); L['recargar_img'] = sigue(); foto('recargado')
+    say('desde la pausa:', L['recargar'], 'nivel', L['recargar_nivel'], 'imágenes', L['recargar_img'], '| pila libre', pila())
+    ok = all(L[k]['refused'] == 0 and L[k]['loads'] == 1 and L[k + '_nivel'] == L['guardado_en'] != 0 and L[k + '_img'] > 60 for k in ('reanudar', 'recargar'))
+    L['ok'] = ok; say('LANZADOR', 'BIEN' if ok else 'MAL', L)
 
 
 def press(b, mask):
@@ -232,10 +311,11 @@ from common.retrogo_config import patch
 from gnwmanager.gnw import GnW
 R = {'arranca': False, 'ventanas': {}, 'fases': {}}
 tgt = None
+LZ = dict(zip(('selected_tab', 'cursor'), map(int, a.lanzador.split(':')[:2]))) if a.lanzador else {}
 if a.emu:
     from common.target import GwemuTarget, Image, linked_bank
     G = os.environ.get('GWEMU_DIR', REPO + '/build/run/gwemu'); fw = G + '/fw'; card = G + '/sd_bor_cached.img'
-    blob = patch(own, startup_file='' if a.menu else a.pak, volume=a.volume, backlight=0); assert blob
+    blob = patch(own, startup_file='' if a.menu or a.lanzador else a.pak, volume=a.volume, backlight=0, **LZ); assert blob
     open(OUT + '/CONFIG.emu', 'wb').write(blob)
     env = dict(os.environ, PATH=os.path.expanduser('~/.local/opt/mtools/usr/bin:') + os.environ['PATH'])
     subprocess.run(['mcopy', '-o', '-i', card + '@@1M', OUT + '/CONFIG.emu', '::/CONFIG'], check=True, env=env)
@@ -255,12 +335,14 @@ try:
         d = bytes(g.sd_read_file('/data/off.sav')); k = f'{OUT}/off.sav.{int(time.time())}'
         open(k, 'wb').write(d); assert open(k, 'rb').read() == d
         g.sd_unlink('/data/off.sav'); say('off.sav copiado a', k, 'y quitado')
-    blob = patch(own, startup_file='' if a.menu else a.pak, volume=a.volume, backlight=0); assert blob, 'CONFIG not recognised'
+    blob = patch(own, startup_file='' if a.menu or a.lanzador else a.pak, volume=a.volume, backlight=0, **LZ); assert blob, 'CONFIG not recognised'
     g.sd_write_file('/CONFIG', blob); assert bytes(g.sd_read_file('/CONFIG')) == blob
     say('CONFIG de prueba escrito: inicio', a.pak, 'volumen', a.volume, 'brillo 0 (mínimo)')
     sonda.reinicia(b); fase = 'lanzado'; t0 = time.monotonic()
   if a.menu:
     menu_shot(b, t0)
+  elif a.lanzador:
+    lanzador(b, t0, a.lanzador.endswith(':solo'))
   else:
     last = None; rows = []
     while time.monotonic() - t0 < a.load:

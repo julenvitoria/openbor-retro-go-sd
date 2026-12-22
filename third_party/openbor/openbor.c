@@ -2006,6 +2006,11 @@ void standard_palette(int immediate) {
 
 void unload_background() {
 	int i;
+#ifdef GNW /* one in the flash image cannot be cleared: let it go, or the level's
+	      background stays behind GAME OVER and the hall of fame */
+	if(background && gnw_image_contains(background->data))
+		freescreen(&background);
+#endif
 	if(background)
 		clearscreen(background);
 #ifndef GNW /* GNW: kept for create_blending_tables to rebuild in place */

@@ -64,6 +64,16 @@ void packfile_mode(int mode);
 #define AHB_LEAVE       (12 * 1024)
 #define DTCM_HEAP_MAX   (128 * 1024)
 #define AHB_HEAP_MAX    (96 * 1024)
+/* Where the AHB pool and the core's stack start, the same in every launch.
+   The firmware's own heap ends a little higher or lower, and app_main gets a
+   deeper or shallower stack, depending on how the game was opened (seen on
+   the console: 0x3000C4C8..0x3000CDD0, 0x2001FB98 and 0x2001F920); a save
+   state only fits the layout it was made in. */
+#define AHB_HEAP_LO     0x3000F000u
+#define AHB_HEAP_HI     0x3001AF00u
+#define STACK_TOP       0x2001F200u
+#define STACK_BOTTOM    0x2001A020u     /* the firmware's _stack_bottom */
+#define STACK_PAINT     0x5AFE57ACu
 
 extern uint32_t __CORE_BSS_END__;
 
@@ -569,6 +579,11 @@ static void heap_setup(void)
     if (an > AHB_LEAVE + 16 * 1024) {
         ahb_n = an - AHB_LEAVE;
         void *p = heap_block(ahb_malloc(ahb_n), ahb_n, AHB_HEAP_MAX, &ahb_n);
+        uintptr_t lo = (uintptr_t)p, hi = lo + ahb_n;
+        if (p && lo <= AHB_HEAP_LO && hi >= AHB_HEAP_HI) {
+            p = (void *)AHB_HEAP_LO;
+            ahb_n = AHB_HEAP_HI - AHB_HEAP_LO;
+        } else printf("openbor: AHB pool at %08x+%u: states will not fit other launches\n", (unsigned)lo, (unsigned)ahb_n);
         if (!ob_heap_add(p, ahb_n)) ahb_n = 0;
         else ss_add_region(p, ahb_n);
     }
@@ -837,10 +852,11 @@ static void ss_do_load(void)
     ss_jump((void *)(uintptr_t)h.sp, tmp, h.n, ss_jb);
 }
 
-void app_main(uint8_t load, uint8_t start_paused, int8_t save_slot)
+static __attribute__((noreturn, noinline, used)) void core_run(uint32_t load, int32_t save_slot)
 {
-    (void)start_paused;
     __asm volatile ("mov %0, sp" : "=r" (ss_base));
+    for (volatile uint32_t *p = (volatile uint32_t *)STACK_BOTTOM; (uint32_t)(uintptr_t)p < ss_base - 256; p++)
+        *p = STACK_PAINT;       /* what is left of it at the end is what was never used */
     ss_boot_pending = load != 0;
     ss_boot_slot = save_slot;
     gw_core_bridge_init();
@@ -881,4 +897,20 @@ void app_main(uint8_t load, uint8_t start_paused, int8_t save_slot)
         openborMain(1, argv);
     }
     borExit(0);
+    for (;;) wdog_refresh();
+}
+
+/* The core never returns to the firmware (it leaves through
+   odroid_system_switch_app), so it can run on a stack that starts at the
+   same address however deep the launcher called from. */
+void app_main(uint8_t load, uint8_t start_paused, int8_t save_slot)
+{
+    (void)start_paused;
+    uint32_t sp;
+    __asm volatile ("mov %0, sp" : "=r" (sp));
+    register uint32_t r0 __asm("r0") = load;
+    register int32_t r1 __asm("r1") = save_slot;
+    register uint32_t top __asm("r2") = sp > STACK_TOP ? STACK_TOP : sp & ~7u;
+    __asm volatile ("mov sp, r2\n\tb core_run" : : "r" (r0), "r" (r1), "r" (top) : "memory");
+    __builtin_unreachable();
 }
