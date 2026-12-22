@@ -41,10 +41,16 @@ libvorbisfile y zlib).
        python3 paknorm.py BOR.PAK bor.pak
 
 2. Opcional: quita lo que la consola no necesita, para ahorrar espacio en
-   la tarjeta y tiempo de copia. Por ejemplo, las escenas de historia de
-   Double Dragon Advance:
+   la tarjeta y tiempo de copia. `--unused` quita la música, las escenas,
+   los personajes y los fondos que nada en el juego nombra: la mitad de los
+   132 MB de BoR Xtra es de otra edición suya. `--drop` quita lo que elijas;
+   por ejemplo, las escenas de historia de Double Dragon Advance:
 
+       python3 pakslim.py borx.pak borx_slim.pak --unused
        python3 pakslim.py dda.pak dda_slim.pak --drop data/scenes/
+
+   Guarda el paquete original: `--unused` no ve los nombres que un script
+   compone mientras corre el juego.
 
 3. Solo para los juegos con música Ogg (`data/music/*.ogg`, como Double
    Dragon 3): conviértela al formato propio del motor. La consola no tiene
@@ -71,6 +77,8 @@ libvorbisfile y zlib).
 
 - Los módulos de 320×240 y color de 8 bits hechos para OpenBOR hasta más o
   menos la 3.0 build 3400 son los que más opciones tienen.
+- Los enemigos se cargan cuando aparecen y los personajes jugables cuando se
+  eligen, así que caben módulos con muchos (BoR Xtra tiene nueve para elegir).
 - Los módulos de color de 16/32 bits (`colourdepth` en `data/video.txt`) y
   los de alta resolución no caben.
 - Los paquetes cifrados `.spk` no se pueden leer.

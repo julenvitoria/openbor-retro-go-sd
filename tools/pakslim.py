@@ -10,13 +10,14 @@ test slot; a title-and-level-1 test needs a few tracks and scenes.
 The flash image must then be made from the slim pack (its directory holds
 the pack's offsets).
 
---unused leaves out the music and the scenes that nothing in the game names:
-whatever cannot be reached from its level order, its models and its scripts.
-Some packs carry those of another edition (BoR Xtra: 73 of its 132 MB)."""
+--unused leaves out the music, scenes, characters and level backgrounds that
+nothing in the game names: whatever cannot be reached from its level order, its
+models and its scripts. Some packs carry those of another edition."""
 import re, struct, sys
 
 ROOTS = ('data/levels.txt', 'data/models.txt', 'data/menu.txt', 'data/video.txt', 'data/script.txt', 'data/select.txt',
          'data/lifebar.txt', 'data/scenes/logo.txt', 'data/scenes/intro.txt', 'data/scenes/howto.txt', 'data/scenes/gameover.txt')
+ENDS = ('', '.gif', '.png', '.pcx', '.bmp', '.bor', '.ogg', '.wav', '.txt', '.act', '.c', '.h')
 MUSIC = ('menu', 'remix', 'complete', 'gameover')       # data/music/<these>: the engine's own
 
 
@@ -31,7 +32,7 @@ def reached(files):
         if not n.endswith(('.txt', '.c', '.h')): continue
         for line in files[n]().decode('latin-1').lower().replace('\\', '/').splitlines():
             for w in re.split(r'[\s"\'(),;]+', line if n.endswith('.txt') is False else line.split('#')[0]):
-                todo += [w + e for e in ('', '.bor', '.ogg', '.txt', '.gif') if w + e in files]
+                todo += [w + e for e in ENDS if w + e in files]
     return seen
 
 
@@ -57,8 +58,13 @@ def main(argv):
         if 'data/levels.txt' not in files:
             raise SystemExit('no data/levels.txt: normalise the names first (paknorm.py)')
         seen = reached(files)
-        gone = sorted(n for n in files if n.startswith(('data/music/', 'data/scenes/')) and n not in seen and n not in keep)
-        print('unused:', ' '.join(gone) or 'nothing'); drop += [n + '\0' for n in gone]
+        # what is straight in data/bgs (title, select, hiscore...) the engine takes by name
+        gone = sorted(n for n in files if n not in seen and n not in keep and
+                      (n.startswith(('data/music/', 'data/scenes/', 'data/chars/')) or re.match('data/bgs/[^/]+/', n)))
+        where = lambda n: '/'.join(n.split('/')[:3 if n.count('/') > 2 else 2])
+        for d in sorted({where(n) for n in gone}):
+            print(f"  unused in {d}: {sum(where(n) == d for n in gone)} of {sum(where(n) == d for n in files)} files")
+        drop += [n + '\0' for n in gone]
     out = bytearray(data[:8])                  # magic, version
     table = bytearray()
     p = struct.unpack_from('<I', data, len(data) - 4)[0]

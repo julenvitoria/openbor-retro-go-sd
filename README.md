@@ -40,9 +40,16 @@ and zlib).
        python3 paknorm.py BOR.PAK bor.pak
 
 2. Optional: leave out what the console does not need, to save card space
-   and copy time. For example, the story scenes of Double Dragon Advance:
+   and copy time. `--unused` drops the music, scenes, characters and
+   backgrounds that nothing in the game names: half of BoR Xtra's 132 MB
+   belongs to another edition of it. `--drop` drops what you choose, for
+   example the story scenes of Double Dragon Advance:
 
+       python3 pakslim.py borx.pak borx_slim.pak --unused
        python3 pakslim.py dda.pak dda_slim.pak --drop data/scenes/
+
+   Keep the original pack: `--unused` does not see a name that a script
+   puts together while the game runs.
 
 3. Only for games whose music is Ogg (`data/music/*.ogg`, as in Double
    Dragon 3): convert it to the engine's own format. The console has no
@@ -68,6 +75,8 @@ and zlib).
 
 - Mods for 320×240, 8-bit colour, made for OpenBOR builds up to about
   3.0 build 3400 have the best chance.
+- Enemies are loaded when they appear and playable characters when they are
+  chosen, so mods with many of them fit (BoR Xtra has nine to choose from).
 - 16/32-bit colour mods (`colourdepth` in `data/video.txt`) and
   high-resolution mods do not fit.
 - Encrypted `.spk` packs cannot be read.
