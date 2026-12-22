@@ -37,6 +37,7 @@ A.add_argument('--pak', default='/roms/openbor/bor.pak')
 A.add_argument('--load', type=float, default=240, help='seconds to wait for the engine to run')
 A.add_argument('--volume', type=int, default=4, help='console volume for the run (the rule is 4; 0 checks the muted path)')
 A.add_argument('--endgame', type=float, default=0, help='after the play, leave through the pause menu\'s End Game (lives to 0) and watch GAME OVER, the hall of fame and the title for this many seconds')
+A.add_argument('--final-entero', action='store_true', help='with --endgame: press nothing after End Game, a shot every 1.5 s of GAME OVER and the hall of fame until they leave by themselves')
 A.add_argument('--segunda', type=float, default=0, help='after --endgame, start a new game (GAME every 2 s) and play this many seconds of level 1')
 A.add_argument('--lr', type=int, default=0, help='in the level, this many halt samples of PC and LR, far apart: who calls memcpy and the other leaves')
 A.add_argument('--parada', type=int, default=2, help='seconds without a frame that count as a stall in the level')
@@ -569,10 +570,12 @@ try:
         for k, n in R['pc_lr'][:15]: say('  %3d  %s' % (n, k))
     if a.endgame and 'incidente' not in R:
         # pause, End Game, then skip GAME OVER (A) and the hall of fame (GAME)
-        for at, m in ((0.5, 'game'), (2.0, 'down'), (3.5, 'game'), (6.0, 'a'), (9.0, 'game')):
+        for at, m in ((0.5, 'game'), (2.0, 'down'), (3.5, 'game'), (6.0, 'a'), (9.0, 'game'))[:3 if a.final_entero else 5]:
             time.sleep(max(0, at - (time.monotonic() - t2 - a.play)))
             if at in (6.0, 9.0): shot(b, 'fin-gameover' if at == 6.0 else 'fin-records')
             press(b, 1 << BITS[m]); time.sleep(0.3); press(b, 0)
+        for k in range(20 if a.final_entero else 0):
+            time.sleep(max(0, 5 + 1.5 * k - (time.monotonic() - t2 - a.play))); shot(b, 'final-%02d' % k)
         t3 = time.monotonic(); rows = [counters(b)]; shots = {1: 'fin-01', 6: 'fin-06', a.endgame - 1: 'fin-ultima'}
         while time.monotonic() - t3 < a.endgame:
             s = time.monotonic() - t3
