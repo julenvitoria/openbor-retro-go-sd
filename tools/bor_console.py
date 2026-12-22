@@ -206,7 +206,7 @@ def lanzador(b, t0, solo=False):
         else: raise SystemExit('el juego no arranca desde el lanzador')
         say('código frío en', hex(rd('ob_ro_flash'))); juego = bytes(b.read_memory(SYM['packfile'], 64)).split(b'\0')[0].decode('latin1')
         L.setdefault('juegos', []).append(juego); say('juego', juego)
-        if juego != a.pak: raise SystemExit('no es el juego pedido (%s)' % a.pak)
+        if juego.lower() != a.pak.lower(): raise SystemExit('no es el juego pedido (%s)' % a.pak)
         say('juego en marcha a los %.1f s | pila libre' % (time.monotonic() - t), pila())
     def pila():
         lo, k = 0x2001A020, 0
@@ -510,7 +510,7 @@ try:
     time.sleep(3)
     for k in range(3):   # the last press of the menus may land as the level starts, and pause it
         if not b.read_uint32(SYM['borPause']): break
-        say('en pausa: Continue'); press(b, 1 << BITS['a']); time.sleep(0.25); press(b, 0); time.sleep(1)
+        say('en pausa: Continue'); press(b, 1 << BITS['game']); time.sleep(0.25); press(b, 0); time.sleep(1.5)     # the engine's pause menu takes Start only
     shot(b, 'nivel-entra'); musica(b, 'nivel-entra')
     # level: walk right, A every second
     t2 = time.monotonic(); rows = [counters(b)]; pcs = []; shots = {15: 'nivel-15', a.play - 2: 'nivel-fin'}
