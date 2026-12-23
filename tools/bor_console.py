@@ -230,13 +230,12 @@ def lanzador(b, t0, solo=False):
         while time.monotonic() - t < 60 and rd('current_level') == n0: time.sleep(0.5)
         time.sleep(8 * slow); say('nivel', n0, '->', rd('current_level'))
     def ss(): return {k: rd('ob_ss_' + k) for k in ('saves', 'loads', 'refused', 'errors')}
-    def cargada():   # the load is over when its counter moves (gwemu's card is slow)
+    def cargada():   # the load is over when its counter moves and the game draws again (halfway the counters are the saved game's)
         t = time.monotonic()
         while time.monotonic() - t < 45:
-            c = ss()
-            if c['loads'] or c['refused'] or c['errors']: break
-            time.sleep(0.5)
-        time.sleep(1); return ss()
+            c = ss(); f0 = rd('ob_frames'); time.sleep(1)
+            if (c['loads'] or c['refused'] or c['errors']) and ss() == c and rd('ob_frames') - f0 > 5: break
+        L.setdefault('carga_s', []).append(round(time.monotonic() - t, 1)); return ss()
     def sigue():
         f0 = rd('ob_frames'); time.sleep(6); return rd('ob_frames') - f0
     time.sleep(max(0, (25 if a.emu else 12) - (time.monotonic() - t0)))
