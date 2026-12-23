@@ -264,13 +264,12 @@ def carpeta(b, path):
     """calls the core's odroid_sdcard_mkdir(path) with the CPU halted while it draws a sprite, never inside
     FatFs: string and stack below the drawing's own, the return into a `b .` of the core, then all back."""
     import sonda
-    def lee(r):          # xPSR has its own name in OpenOCD and its own number (25) in QEMU's stub
-        if r != 'xpsr': return b.read_register(r)
-        return int.from_bytes(bytes.fromhex(b._send_command(b'p19').decode()), 'little') if a.emu else int(b('reg xPSR', decode=False).decode().split()[-1], 16)
+    def lee(r):          # xPSR has its own number (25) in QEMU's stub
+        if r != 'xpsr' or not a.emu: return b.read_register(r)
+        return int.from_bytes(bytes.fromhex(b._send_command(b'p19').decode()), 'little')
     def pon(r, v):
-        if r != 'xpsr': b.write_register(r, v)
-        elif a.emu: b._send_command(b'P19=' + v.to_bytes(4, 'little').hex().encode())
-        else: b('reg xPSR 0x%08x' % v, decode=False)
+        if r != 'xpsr' or not a.emu: b.write_register(r, v)
+        else: b._send_command(b'P19=' + v.to_bytes(4, 'little').hex().encode())
     dibuja = sonda.rangos(ELF, 'putsprite_8'); lo, n = sonda.rangos(ELF, 'core_assert_func')[0]
     code = bytes(b.read_memory(lo, max(n, 68))); k = next(i for i in range(0, n, 2) if code[i:i + 2] == b'\xfe\xe7'); fin = lo + k
     fn = sonda.rangos(ELF, 'core_odroid_sdcard_mkdir')[0][0]
