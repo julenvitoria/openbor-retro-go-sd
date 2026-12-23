@@ -62,7 +62,7 @@ mkimage: $(MKIMAGE)
 PAKMUSIC := build/run/pc/openbor_pakmusic
 $(PAKMUSIC): port/pc/pakmusic.c third_party/openbor/source/adpcmlib/adpcm.c
 	@mkdir -p $(dir $@)
-	$(CC) -O3 -ffast-math -Wall -Ithird_party/openbor/source/adpcmlib -o $@ $^ -lvorbisfile -lvorbis -lm
+	$(CC) -std=gnu11 -O3 -ffast-math -Wall -Ithird_party/openbor/source/adpcmlib -o $@ $^ -lvorbisfile -lvorbis -lm
 pakmusic: $(PAKMUSIC)
 all: $(BIN) $(MKIMAGE) $(PAKMUSIC)
 
