@@ -204,7 +204,7 @@ was walked with the address sanitizer: no error.
 
 | Mod | Pack | Image | Entries | Heap on the PC, KiB | gwemu | Console |
 | --- | --- | --- | --- | --- | --- | --- |
-| Rage of the Streets (Streets of Rage) | 42.8 MB | 12.6 MB | 34 | 872 | whole, peak 715 KB | not yet |
+| Rage of the Streets (Streets of Rage) | 42.8 MB | 12.6 MB | 34 | 872 | whole, peak 715 KB | whole, peak 717 KB, 59–60 fps |
 | Teenage Mutant Ninja Turtles | 10.4 MB | 7.2 MB | 17 | 801 | whole, peak 639 KB | whole, peak 640 KB, 52–60 fps |
 | Xenozoic Tales (Cadillacs and Dinosaurs) | 19.0 MB | 9.6 MB | 28 | 813 | whole, peak 639 KB | not yet |
 | Night Slashers X | 21.6 MB | 15.0 MB | 50 | 799 | whole, peak 632 KB | not yet |
@@ -224,5 +224,6 @@ slots were tried through the launcher's own menus with Double Dragon
 Advance: save and quit, resume from the list, reload from the pause menu.
 
 Losing the last life and going on with another character (`bor_console
---continua`, gwemu, Beats of Rage): seven changes at Select Hero, never more
-than two characters loaded, heap peak +46 KB, and the game goes on.
+--continua`, gwemu): in Beats of Rage and through the nine of BoR Xtra, never
+more than two characters loaded, heap peak +46 and +100 KB (708 KB), and the
+game goes on.

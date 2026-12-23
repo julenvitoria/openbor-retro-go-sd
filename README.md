@@ -93,7 +93,7 @@ None is included, here or in the releases: look for the `.pak` yourself.
 | Double Dragon Advance | whole | whole |
 | Double Dragon 3 | whole | whole, music included |
 | Rhythm of Destruction | whole | whole, the version without music |
-| Rage of the Streets (Streets of Rage) | whole | not yet |
+| Rage of the Streets (Streets of Rage) | whole | whole |
 | Teenage Mutant Ninja Turtles | whole | whole |
 | Xenozoic Tales (Cadillacs and Dinosaurs) | whole | not yet |
 | Night Slashers X | whole | not yet |

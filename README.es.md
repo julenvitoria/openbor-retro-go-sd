@@ -97,7 +97,7 @@ pones tú.
 | Double Dragon Advance | entero | entero |
 | Double Dragon 3 | entero | entero, con su música |
 | Rhythm of Destruction | entero | entero, la versión sin música |
-| Rage of the Streets (Streets of Rage) | entero | todavía no |
+| Rage of the Streets (Streets of Rage) | entero | entero |
 | Teenage Mutant Ninja Turtles (Tortugas Ninja) | entero | entero |
 | Xenozoic Tales (Cadillacs and Dinosaurs) | entero | todavía no |
 | Night Slashers X | entero | todavía no |
