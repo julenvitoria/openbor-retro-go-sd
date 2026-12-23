@@ -16,6 +16,7 @@
 #include "openbor.h"
 #ifdef GNW /* GNW */
 #include "gnw_image.h"
+#include "gnw_control.h"
 #endif
 #include "commands.h"
 #include "models.h"
@@ -57,7 +58,11 @@ s_player_min_max_z_bgheight player_min_max_z_bgheight = {
 };
 
 char custom_button_names[CB_MAX][16];
+#ifdef GNW	/* no screenshots here (SDID_SCREENSHOT): not in the controls screen */
+char disabledkey[CB_MAX] = { [CB_MAX - 1] = 1 };
+#else
 char disabledkey[CB_MAX] = { 0 };
+#endif
 
 int quit_game = 0;
 
@@ -1300,6 +1305,9 @@ void execute_pdie_script(int index) {
 
 void clearsettings(void) {
 	savedata = savedata_default;
+#ifdef GNW	/* the layout of the console it runs on */
+	gnw_default_keys(savedata.keys[0]);
+#endif
 }
 
 void save(char* dest, char* buf, size_t size) {
@@ -1401,6 +1409,9 @@ void loadsettings(void) {
 	fclose(handle);
 	if(savedata.compatibleversion != COMPATIBLEVERSION)
 		clearsettings();
+#ifdef GNW	/* a file of v0.1.5 or older: its button numbers were others */
+	gnw_upgrade_keys(savedata.keys[0]);
+#endif
 }
 
 void loadfromdefault(void) {
@@ -1417,6 +1428,9 @@ void loadfromdefault(void) {
 	fclose(handle);
 	if(savedata.compatibleversion != COMPATIBLEVERSION)
 		clearsettings();
+#ifdef GNW	/* a file of v0.1.5 or older: its button numbers were others */
+	gnw_upgrade_keys(savedata.keys[0]);
+#endif
 }
 
 
@@ -1753,6 +1767,24 @@ float randf(float max) {
 // ----------------------- Loaders ------------------------------
 
 
+#ifdef GNW /* GNW */
+/* The palettes that sit among pointers, in the globals and in the level:
+   bytes, whatever they look like when a save state is loaded
+   (port/gnw/gnw_main.c, ss_reloc). At most four. */
+int gnw_palettes(unsigned char *at[], unsigned size[]) {
+	int n = 0;
+	at[n] = pal;
+	size[n++] = sizeof(pal);
+	at[n] = neontable;
+	size[n++] = sizeof(neontable);
+	if(level) {
+		at[n] = level->palettes[0];
+		size[n++] = sizeof(level->palettes);
+	}
+	return n;
+}
+#endif
+
 // Creates a remapping table from two images
 int load_colourmap(s_model * model, char *image1, char *image2) {
 	int i, j, k;
@@ -1772,6 +1804,7 @@ int load_colourmap(s_model * model, char *image1, char *image2) {
 	if((map = malloc(MAX_PAL_SIZE / 4)) == NULL) {
 		return -2;
 	}
+	GNW_BYTES(map, 0);	/* GNW */
 #ifdef GNW
 	{			/* GNW: made on the PC (openbor_mkimage): decoding both
 				   images here asked for two blocks their size, which a
@@ -2350,6 +2383,7 @@ s_sprite *loadsprite2(char *filename, int *width, int *height) {
 		freebitmap(bitmap);
 		return NULL;
 	}
+	GNW_BYTES(sprite, sizeof(s_sprite) / 4);	/* GNW */
 	encodesprite(-clipl, -clipt, bitmap, sprite);
 	freebitmap(bitmap);
 
@@ -2436,6 +2470,7 @@ int loadfrontpanel(char *filename) {
 		freebitmap(bitmap);
 		return 0;
 	}
+	GNW_BYTES(frontpanels[frontpanels_loaded], sizeof(s_sprite) / 4);	/* GNW */
 	encodesprite(-clipl, -clipt, bitmap, frontpanels[frontpanels_loaded]);
 
 	freebitmap(bitmap);
@@ -2646,6 +2681,7 @@ int loadsprite(char *filename, int ofsx, int ofsy, int bmpformat) {
 		freebitmap(bitmap);
 		shutdown(1, (char*) E_OUT_OF_MEMORY);
 	}
+	GNW_BYTES(curr->sprite, sizeof(s_sprite) / 4);	/* GNW */
 	encodesprite(ofsx - clipl, ofsy - clipt, bitmap, curr->sprite);
 #ifdef GNW
 	gnw_listed:
@@ -4613,12 +4649,14 @@ s_model *load_cached_model(char *name, char *owner, char unload) {
 	if(buffer_pakfile(filename, &buf, &size) != 1)
 		shutdown(1, "Unable to open file '%s'\n\n", filename);
 
+#ifndef GNW /* GNW: twice the text of the model in one block, and most models have no script: asked for at the first one */
 	scriptbuf = (char *) malloc(size * 2 + 1);
 
 	if(scriptbuf == NULL) {
 		shutdown(1, "Unable to create script buffer for file '%s' (%i bytes)", filename, size * 2);
 	}
 	scriptbuf[0] = 0;
+#endif
 
 	//_peek_model_name(cacheindex);
 	newchar = init_model(cacheindex, unload);
@@ -6076,6 +6114,12 @@ s_model *load_cached_model(char *name, char *owner, char unload) {
 						shutdownmessage = "command '@script' must follow an animation!";
 						goto lCleanup;
 					}
+#ifdef GNW
+					if(!scriptbuf && !(scriptbuf = calloc(1, size * 2 + 1))) {
+						shutdownmessage = "no memory for the script";
+						goto lCleanup;
+					}
+#endif
 					if(!scriptbuf[0]) {	// if empty, paste the main function text here
 						strcat(scriptbuf, pre_text);
 					}
@@ -6106,6 +6150,12 @@ s_model *load_cached_model(char *name, char *owner, char unload) {
 						shutdownmessage = "command '@cmd' must follow an animation!";
 						goto lCleanup;
 					}
+#ifdef GNW
+					if(!scriptbuf && !(scriptbuf = calloc(1, size * 2 + 1))) {
+						shutdownmessage = "no memory for the script";
+						goto lCleanup;
+					}
+#endif
 					if(!scriptbuf[0]) {	// if empty, paste the main function text here
 						strcat(scriptbuf, pre_text);
 					}
@@ -6151,7 +6201,7 @@ s_model *load_cached_model(char *name, char *owner, char unload) {
 
 
 	tempInt = 1;
-	if(scriptbuf[0]) {
+	if(scriptbuf && scriptbuf[0]) {
 		//printf("\n%s\n", scriptbuf);
 		if(!Script_IsInitialized(newchar->scripts.animation_script))
 			Script_Init(newchar->scripts.animation_script, newchar->name, 0);
@@ -19337,6 +19387,12 @@ void fade_out(int type, int speed) {
 }
 
 
+
+#ifdef GNW	/* player 1's: a save slot must not bring its old ones back (gnw_main.c) */
+int *gnw_keys(void) {
+	return savedata.keys[0];
+}
+#endif
 
 void apply_controls() {
 	int p;

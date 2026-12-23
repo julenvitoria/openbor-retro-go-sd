@@ -224,6 +224,9 @@ static int config_settings_toggle_cb(int direction, int* quit, int* selector, vo
 			init_videomodes();
 			SB_setvolume(SB_VOICEVOL, savedata.soundvol);
 			sound_volume_music(savedata.musicvol, savedata.musicvol);
+#ifdef GNW	/* the buttons too, not only at the next start */
+			apply_controls();
+#endif
 			cb_data->loaded = 1;
 			break;
 		case 2:
@@ -232,6 +235,9 @@ static int config_settings_toggle_cb(int direction, int* quit, int* selector, vo
 			init_videomodes();
 			SB_setvolume(SB_VOICEVOL, savedata.soundvol);
 			sound_volume_music(savedata.musicvol, savedata.musicvol);
+#ifdef GNW
+			apply_controls();
+#endif
 			cb_data->restored = 1;
 			break;
 		default:
@@ -988,7 +994,11 @@ static int main_menu_mode_toggle_cb(int direction, int* quit, int* selector, voi
 }
 
 int main_menu(int* started, u32* introtime, int *players) {
+#ifdef GNW	/* called once a frame: the line has to last (it was whatever the stack held) */
+	static int selector;
+#else
 	int selector;
+#endif
 	int ret = 0;
 	main_menu_cb_data cb_data = {started, introtime, players};
 	_menutextm((selector == 0), 2, 0, "Start Game");

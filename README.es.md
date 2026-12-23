@@ -25,8 +25,47 @@ más abajo.
 La consola tiene unos 940 KB de RAM para el motor, así que los dibujos,
 los fondos, las fuentes y los textos del paquete se leen de la flash: la
 imagen `.gnw` los lleva ya descodificados. El primer arranque de un juego
-copia su imagen a la flash de la consola («Caching game file»); los
-siguientes arranques con la misma imagen empiezan antes.
+copia su imagen a la flash de la consola («Almacenando en Memoria Flash...»);
+los siguientes arranques con la misma imagen empiezan antes.
+
+## Botones
+
+Los mismos en todos los juegos mientras no los cambies:
+
+| Botón | En el juego |
+| --- | --- |
+| Cruceta | moverse |
+| B | ataque 1 |
+| A | salto |
+| SELECT | ataque 2 |
+| TIME | ataque 3 |
+| START | especial |
+| GAME | Start: empezar, continuar y la pausa del propio juego |
+| PAUSE/SET | el menú de RETRO-GO: sus ranuras de guardado, volumen y brillo |
+
+El ataque 4 no tiene botón. Muchos juegos solo usan el ataque 1, el salto y
+el especial: en ellos los demás ataques no hacen nada. La consola de Mario no
+tiene START ni SELECT, así que en ella el especial es TIME, y los ataques 2 y
+3 tampoco tienen botón.
+
+En los menús del propio juego vale cualquiera para aceptar, y GAME cierra la
+pausa que abrió.
+
+Para cambiarlos, en el menú principal del juego entra en Options, Control
+Options, Setup Player 1. Elige una acción: pone «Press button», y el siguiente
+botón que pulses es el que se queda (si lo tenía otra acción, se los
+intercambian). OK guarda los cambios y Cancel los deja como estaban. Cada
+juego tiene los suyos, guardados en la tarjeta. Para volver a los de la tabla:
+Options, System Options, Config Settings, Restore OpenBoR Defaults (también
+devuelve a su sitio los volúmenes y las demás opciones del juego).
+
+Las ranuras del menú de RETRO-GO solo valen con la versión del núcleo que las
+hizo: al cambiarlo no se cargan y el juego empieza de cero. Las partidas del
+propio juego («Load Game») y los récords siguen ahí.
+
+Hasta la v0.1.5 los botones eran otros. Los juegos que ya habías jugado pasan
+solos a los de la tabla, también aquellos en los que los habías cambiado:
+vuelve a ponerlos si los prefieres.
 
 ## Preparar un juego (PC, Linux)
 
@@ -96,16 +135,16 @@ pones tú.
 | Beats of Rage | entero | entero |
 | Double Dragon Advance | entero | entero |
 | Double Dragon 3 | entero | entero, con su música |
-| Rhythm of Destruction | entero | entero, la versión sin música |
+| Rhythm of Destruction | entero | varias fases con su música; entero sin ella |
 | Rage of the Streets (Streets of Rage) | entero | entero |
 | Teenage Mutant Ninja Turtles (Tortugas Ninja) | entero | entero |
-| Xenozoic Tales (Cadillacs and Dinosaurs) | entero | todavía no |
-| Night Slashers X | entero | todavía no |
-| BoR Xtra | entero | entero; mira su límite más abajo |
-| Battletoads | entero | todavía no |
-| Knights & Dragons (Tower of Doom, Shadow over Karameikos) | entero | todavía no |
-| Strider | entero | todavía no |
-| Megaman Forever (2022) | entero | todavía no |
+| Xenozoic Tales (Cadillacs and Dinosaurs) | entero | entero |
+| Night Slashers X | entero | entero |
+| BoR Xtra | entero | entero |
+| Battletoads | entero | entero |
+| Knights & Dragons (Tower of Doom, Shadow over Karameikos) | entero | entero |
+| Strider | entero | entero |
+| Megaman Forever (2022) | entero | entero |
 | Golden Axe: The Curse of Death Adder 3.0, He-Man (2020), TMNT Rescue Palooza | no: color de 32 bits | no |
 | Ghosts'n Demons | no: pantalla de 480×272 | no |
 
@@ -122,10 +161,6 @@ Forever son las versiones recortadas para el OpenBOR de la PS2.
 - Los enemigos se cargan cuando aparecen y los personajes jugables cuando se
   eligen, así que caben módulos con muchos (BoR Xtra tiene nueve, dos de
   ellos secretos).
-- BoR Xtra con la v0.1.5: si pierdes todas las vidas y pasas por otros
-  personajes para continuar, el juego puede cerrarse por falta de memoria.
-  Guarda en una ranura de vez en cuando; el arreglo está listo para la
-  próxima versión.
 - Los módulos de color de 16/32 bits (`colourdepth` en `data/video.txt`) y
   los de alta resolución no caben.
 - Los paquetes cifrados `.spk` no se pueden leer.

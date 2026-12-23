@@ -168,6 +168,32 @@ bool ob_heap_add(void *mem, size_t size)
     return true;
 }
 
+/* what a block holds is kept in the block's own header (tlsf.c, GNW) */
+void ob_heap_bytes(void *p, unsigned words)
+{
+#ifndef OB_HEAP_SITES                   /* there p is not the block's start */
+    if (p && words <= 14) block_from_ptr(p)->size |= (size_t)(words + 1) << 28;
+#else
+    (void)p; (void)words;
+#endif
+}
+
+struct walk { ob_heap_fn fn; void *user; };
+
+static void walk_used(void *p, size_t n, int used, void *user)
+{
+    const struct walk *w = user;
+    size_t mark = block_from_ptr(p)->size >> 28;
+    if (mark && n > (mark - 1) * 4) n = (mark - 1) * 4;
+    if (used && n) w->fn(p, n, w->user);
+}
+
+void ob_heap_walk(ob_heap_fn fn, void *user)
+{
+    struct walk w = { fn, user };
+    for (int k = 0; k < nregions; k++) tlsf_walk_pool(pools[k], walk_used, &w);
+}
+
 #ifdef OB_HEAP_SITES
 /* Measuring build only (make EXTRA_DEFS=-DOB_HEAP_SITES): the live bytes per
    calling function, for the probe to dump (ob_heap_sites: return address,

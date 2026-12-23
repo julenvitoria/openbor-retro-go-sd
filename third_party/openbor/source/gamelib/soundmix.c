@@ -337,6 +337,7 @@ static int loadwave(char *filename, char *packname, samplestruct * buf, unsigned
 		closepackfile(handle);
 		return 0;
 	}
+	GNW_BYTES(buf->sampleptr, 0);	/* GNW */
 	if(fmt.samplebits == 8)
 		memset(buf->sampleptr, 0x80, maxsize * mulbytes + 8);
 	else
@@ -894,11 +895,13 @@ int sound_open_adpcm(char *filename, char *packname, int volume, int loop, u32 m
 	adpcm_inbuf = malloc(MUSIC_BUF_SIZE / 2);
 	if(adpcm_inbuf == NULL)
 		goto error_exit;
+	GNW_BYTES(adpcm_inbuf, 0);	/* GNW */
 
 	for(i = 0; i < MUSIC_NUM_BUFFERS; i++) {
 		musicchannel.buf[i] = malloc(MUSIC_BUF_SIZE * sizeof(short));
 		if(musicchannel.buf[i] == NULL)
 			goto error_exit;
+		GNW_BYTES(musicchannel.buf[i], 0);	/* GNW */
 		memset(musicchannel.buf[i], 0, MUSIC_BUF_SIZE * sizeof(short));
 	}
 

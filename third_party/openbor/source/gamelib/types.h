@@ -83,6 +83,16 @@ typedef unsigned long long u64;
 #endif
 #endif
 
+/* GNW: a block just allocated holds bytes only -- pixels, colours, samples --
+   after its first `words` words: loading a save state looks for no pointers
+   there (port/gnw/ob_heap.h) */
+#ifdef GNW_CONSOLE
+void ob_heap_bytes(void *p, unsigned words);
+#define GNW_BYTES(p, words) ob_heap_bytes(p, words)
+#else
+#define GNW_BYTES(p, words) ((void) 0)
+#endif
+
 typedef struct {
 	int width;
 	int height;

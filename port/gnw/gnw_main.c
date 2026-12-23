@@ -47,6 +47,8 @@
 void packfile_mode(int mode);
 #include "soundmix.h"
 #include "gnw_image.h"
+#include "gnw_control.h"
+#include "gnw_pairs.h"
 #include "ob_heap.h"
 #include "ob_timing.h"
 #include "gnw_flash_ro.h"
@@ -96,74 +98,29 @@ static void fail(const char *what, const char *detail);
 
 /* ------------------------------------------------------------------- input */
 
-static uint32_t held_keys;
-
-/* The G&W's A and B are attack and jump, GAME is Start, TIME the special
-   (FIRE3); on the Zelda console X and Y are FIRE5 and FIRE6. PAUSE/SET stays
-   the firmware's menu (Quit is there). */
+/* The firmware's names are not the console's: its START and SELECT are the
+   GAME and TIME buttons, its X and Y the Zelda console's START and SELECT.
+   PAUSE/SET stays the firmware's menu. What each button does: gnw_control.c. */
 static uint32_t read_keys(const odroid_gamepad_state_t *joy)
 {
+    static const uint8_t from[][2] = {
+        { ODROID_INPUT_UP, GNW_KEY_UP }, { ODROID_INPUT_DOWN, GNW_KEY_DOWN },
+        { ODROID_INPUT_LEFT, GNW_KEY_LEFT }, { ODROID_INPUT_RIGHT, GNW_KEY_RIGHT },
+        { ODROID_INPUT_A, GNW_KEY_A }, { ODROID_INPUT_B, GNW_KEY_B },
+        { ODROID_INPUT_START, GNW_KEY_GAME }, { ODROID_INPUT_SELECT, GNW_KEY_TIME },
+        { ODROID_INPUT_X, GNW_KEY_START }, { ODROID_INPUT_Y, GNW_KEY_SELECT },
+    };
     uint32_t k = 0;
-    if (joy->values[ODROID_INPUT_UP])     k |= 1u << GNW_KEY_UP;
-    if (joy->values[ODROID_INPUT_DOWN])   k |= 1u << GNW_KEY_DOWN;
-    if (joy->values[ODROID_INPUT_LEFT])   k |= 1u << GNW_KEY_LEFT;
-    if (joy->values[ODROID_INPUT_RIGHT])  k |= 1u << GNW_KEY_RIGHT;
-    if (joy->values[ODROID_INPUT_A])      k |= 1u << GNW_KEY_A;
-    if (joy->values[ODROID_INPUT_B])      k |= 1u << GNW_KEY_B;
-    if (joy->values[ODROID_INPUT_START])  k |= 1u << GNW_KEY_START;
-    if (joy->values[ODROID_INPUT_SELECT]) k |= 1u << GNW_KEY_GAME;
-    if (joy->values[ODROID_INPUT_X])      k |= 1u << GNW_KEY_X;
-    if (joy->values[ODROID_INPUT_Y])      k |= 1u << GNW_KEY_Y;
+    for (size_t i = 0; i < sizeof from / sizeof *from; i++)
+        if (joy->values[from[i][0]]) k |= 1u << from[i][1];
     return k;
 }
 
-static const char *keynames[GNW_KEY_COUNT] = {
-    "None", "Up", "Down", "Left", "Right", "A", "B", "X", "Y",
-    "Game", "Select", "Time", "Time", "Shot"
-};
-
-void control_exit(void) { }
-void control_init(int joy_enable) { (void)joy_enable; }
-int control_usejoy(int enable) { (void)enable; return 0; }
-int control_getjoyenabled(void) { return 0; }
-
-void control_setkey(s_playercontrols *pcontrols, unsigned int flag, int key)
+bool gnw_is_mario(void)
 {
-    if (!pcontrols) return;
-    for (int k = 0; k < 32; k++)
-        if (flag & (1u << k)) pcontrols->settings[k] = key;
+    const gw_firmware_abi_t *abi = gw_firmware_abi();
+    return abi->get_ofw_is_mario && abi->get_ofw_is_mario();
 }
-
-int control_scankey(void)
-{
-    for (int k = 1; k < GNW_KEY_COUNT; k++)
-        if (held_keys & (1u << k)) return k;
-    return 0;
-}
-
-char *control_getkeyname(unsigned int keycode)
-{
-    return (char *)(keycode < GNW_KEY_COUNT ? keynames[keycode] : "?");
-}
-
-void control_update(s_playercontrols **playercontrols, int numplayers)
-{
-    for (int p = 0; p < numplayers; p++) {
-        s_playercontrols *pc = playercontrols[p];
-        uint32_t flags = 0;
-        if (!pc) continue;
-        if (p == 0)
-            for (int k = 0; k < 32; k++) {
-                int key = pc->settings[k];
-                if (key > 0 && key < GNW_KEY_COUNT && (held_keys & (1u << key))) flags |= 1u << k;
-            }
-        pc->newkeyflags = flags & ~pc->keyflags;
-        pc->keyflags = flags;
-    }
-}
-
-void control_rumble(int port, int msec) { (void)port; (void)msec; }
-int keyboard_getlastkey(void) { return control_scankey(); }
 
 /* ------------------------------------------------------------------- timer */
 
@@ -286,7 +243,14 @@ void SB_updatevolume(int volume) { (void)volume; }
 
 /* ------------------------------------------------------------------- video */
 
-static uint16_t lut[256];
+/* the LCD in RGB565, or in LUT8: one of the two all the time */
+static union {
+    struct {
+        uint16_t lut[256];              /* the palette in the LCD's colours */
+        uint16_t row[LCD_W];            /* a row on its way to the LCD */
+    } rgb;
+    gnw_pairs_t pairs;                  /* work: RETRO-GO's menu, a slot's picture */
+} work;
 static s_screen *last_screen;
 
 /* LUT8: the LCD scans the 8-bit screen out through its own palette (the
@@ -299,11 +263,23 @@ static size_t lut8_bonus_n;
 static uint32_t clut[256];
 static bool clut_dirty;
 
+/* While RETRO-GO draws over the game the frame goes in other colours
+   (gnw_pairs.c): the number in the palette, then, of each of the game's. */
+static enum { NOTHING, OVER, MENU } on_top;     /* OVER: the volume bar, the FPS... and the game goes on */
+static uint8_t top_map[256];
+
 static void video_mode_setup(void)
 {
+    /* Until the game sets its palette the screen is the firmware's ("Caching
+       game file"). Its own colours it brings along, but not those of the
+       battery's inside (its COLOR_GREEN and COLOR_RED, and the pure ones of
+       older firmwares): with none like them here they came out as the
+       theme's nearest, the outline's. */
+    static const uint32_t start[16] = { 0, 0x00FA00, 0xDE2800, 0x00FF00, 0xFF0000, 0xFFA500 };
     const gw_firmware_abi_t *abi = gw_firmware_abi();
     if (!abi->lcd_setup_framebuffers || !abi->lcd_get_bonus_pool || !abi->lcd_set_clut) return;
     lcd_setup_framebuffers(LCD_MODE_LUT8);
+    lcd_set_clut(start, 16);
     lcd_get_bonus_pool(&lut8_bonus, &lut8_bonus_n);
     lut8 = true;
 }
@@ -319,7 +295,7 @@ void vga_setpalette(unsigned char *palette)
     }
     for (int i = 0; i < 256; i++) {
         unsigned r = palette[3 * i], g = palette[3 * i + 1], b = palette[3 * i + 2];
-        lut[i] = (uint16_t)(((r & 0xF8) << 8) | ((g & 0xFC) << 3) | (b >> 3));
+        work.rgb.lut[i] = (uint16_t)(((r & 0xF8) << 8) | ((g & 0xFC) << 3) | (b >> 3));
     }
 }
 void vga_set_color_correction(int gm, int br) { (void)gm; (void)br; }
@@ -342,6 +318,14 @@ static void wait_swap(void)
     OB_T1(4);
 }
 
+static void blit_map(const s_screen *src, uint8_t *fb, const uint8_t *map, int w, int h)
+{
+    for (int y = 0; y < h; y++, fb += LCD_W) {
+        const uint8_t *s = (const uint8_t *)src->data + y * src->width;
+        for (int x = 0; x < w; x++) fb[x] = map[s[x]];
+    }
+}
+
 /* the 8-bit screen through the palette, a row at a time (the LCD's buffers
    are uncached: each pixel written once, from a row converted in RAM) */
 static void blit(const s_screen *src, void *fbv)
@@ -351,13 +335,14 @@ static void blit(const s_screen *src, void *fbv)
 #ifdef GNW_TIMING
     ob_in_blit = 1;
 #endif
-    static uint16_t row[LCD_W];
     int w = src->width < LCD_W ? src->width : LCD_W;
     int h = src->height < LCD_H ? src->height : LCD_H;
     int x0 = (LCD_W - w) / 2, y0 = (LCD_H - h) / 2;
     if (lut8) {
         uint8_t *fb8 = fbv;
-        if (w == LCD_W && src->width == LCD_W)
+        if (on_top)
+            blit_map(src, fb8 + y0 * LCD_W + x0, top_map, w, h);
+        else if (w == LCD_W && src->width == LCD_W)
             memcpy(fb8 + y0 * LCD_W, src->data, (size_t)w * h);
         else
             for (int y = 0; y < h; y++)
@@ -366,8 +351,8 @@ static void blit(const s_screen *src, void *fbv)
     }
     for (int y = 0; y < h; y++) {
         const uint8_t *s = (const uint8_t *)src->data + y * src->width;
-        for (int x = 0; x < w; x++) row[x] = lut[s[x]];
-        memcpy(fb + (y0 + y) * LCD_W + x0, row, w * 2);
+        for (int x = 0; x < w; x++) work.rgb.row[x] = work.rgb.lut[s[x]];
+        memcpy(fb + (y0 + y) * LCD_W + x0, work.rgb.row, w * 2);
     }
 #ifdef GNW_TIMING
     ob_in_blit = 0;
@@ -375,15 +360,70 @@ static void blit(const s_screen *src, void *fbv)
     OB_T1(3);
 }
 
-static void repaint(void)
+/* the palette for the frame about to be drawn, at the next swap (none may be
+   pending: the frame on the screen would get it) */
+static void put_palette(const s_screen *src, int top)
 {
-    if (last_screen) blit(last_screen, lcd_get_active_buffer());
+    if (!lut8) return;
+    bool fresh = top != (int)on_top || clut_dirty;
+    int w = src->width < LCD_W ? src->width : LCD_W;
+    int h = src->height < LCD_H ? src->height : LCD_H;
+    on_top = top;
+    clut_dirty = false;
+    if (top == OVER)
+        fresh = gnw_over_palette(&work.pairs, top_map, clut, (const uint8_t *)src->data, src->width, w, h, fresh);
+    else if (top == MENU && fresh)
+        gnw_menu_palette(&work.pairs, top_map, clut, (const uint8_t *)src->data, src->width, w, h);
+    if (fresh) lcd_set_clut(top ? work.pairs.u.palette : clut, 256);
 }
 
+/* Over the game running the firmware may also show the FPS, if asked to, and
+   that the battery is low, and it does not say so: seen by what it leaves in
+   the frame, at the top left and in the middle. */
+static bool drawn_over(const s_screen *src, const uint8_t *fb)
+{
+    static const struct { uint8_t x, y; } where[] = { { 4, 3 }, { 4, 5 }, { 4, 7 }, { 144, 120 } };
+    if (!lut8 || src->width != LCD_W || src->height != LCD_H) return false;
+    for (size_t i = 0; i < sizeof where / sizeof *where; i++) {
+        int at = where[i].y * LCD_W + where[i].x;
+        const uint8_t *s = (const uint8_t *)src->data + at;
+        for (int x = 0; x < 32; x++)
+            if (fb[at + x] != (on_top ? top_map[s[x]] : s[x])) return true;
+    }
+    return false;
+}
+
+/* the game behind the firmware's menu */
+static void repaint(void)
+{
+    if (!last_screen) return;
+    wait_swap();
+    put_palette(last_screen, MENU);
+    blit(last_screen, lcd_get_active_buffer());
+}
+
+/* The picture that goes with a save slot, in the few colours its file has
+   room for. The firmware takes them from the palette set here; the right one
+   is back with the next frame, before any swap. */
 static void *gnw_screenshot(void)
 {
-    repaint();
-    return lcd_get_active_buffer();
+    const s_screen *src = last_screen;
+    if (!lut8 || !src) {
+        repaint();
+        return lcd_get_active_buffer();
+    }
+    int w = src->width < LCD_W ? src->width : LCD_W;
+    int h = src->height < LCD_H ? src->height : LCD_H;
+    wait_swap();
+    uint8_t *fb = lcd_get_active_buffer();
+    wdog_refresh();
+    gnw_photo_palette(&work.pairs, top_map, clut, (const uint8_t *)src->data, src->width, w, h);
+    memset(fb, 0, LCD_W * LCD_H);
+    blit_map(src, fb + (LCD_H - h) / 2 * LCD_W + (LCD_W - w) / 2, top_map, w, h);
+    lcd_set_clut(work.pairs.colour, GNW_PHOTO_COLOURS);
+    clut_dirty = true;
+    wdog_refresh();
+    return fb;
 }
 
 #ifdef GNW_TIMING
@@ -468,14 +508,15 @@ int video_copy_screen(s_screen *src)
         memset(&joy, 0, sizeof joy);
         src = last_screen;
     }
-    held_keys = read_keys(&joy);
+    gnw_buttons(read_keys(&joy));
     wait_swap();
-    if (clut_dirty) {
-        clut_dirty = false;
-        lcd_set_clut(clut, 256);
-    }
-    blit(src, lcd_get_active_buffer());
+    static uint8_t over;                /* frames it is still taken to be drawing (the battery's blinks) */
+    if (over) over--;
+    put_palette(src, over || common_emu_state.overlay != INGAME_OVERLAY_NONE ? OVER : NOTHING);
+    uint8_t *fb = lcd_get_active_buffer();
+    blit(src, fb);
     common_ingame_overlay();
+    if (over < 128 && drawn_over(src, fb)) over = 255;
     lcd_swap();
     audio_fill();
     ob_frames++;
@@ -733,10 +774,14 @@ static bool ss_xfer(FILE *f, void *p, uint32_t n, int wr)
     return true;
 }
 
+/* the engine's Movie Mode keeps its own FILE * open, which another boot
+   could not use: no state while a movie is recorded or played */
+extern FILE *moviefile;                 /* movie.c */
+
 static bool ss_save(const char *path)
 {
     if (!path || !ss_ready || !ss_in_menu || !ss_base || ss_sp >= ss_base
-        || ss_base - ss_sp > SS_STACK_MAX || !ob_fds_save_ready()) {
+        || ss_base - ss_sp > SS_STACK_MAX || !ob_fds_save_ready() || moviefile) {
         ob_ss_refused++;
         return false;
     }
@@ -783,10 +828,37 @@ static bool ss_load(const char *path)
     return true;
 }
 
-static void ss_reloc(uint32_t from, uint32_t size, uint32_t to, uint32_t *w, uint32_t n)
+/* Words that pointed into the sprite image or openbor.ro, to where those are
+   now. Both in ONE pass: the new place of one may lie over the old place of
+   the other, and a word already moved must not be moved again.
+
+   Four bytes of a colour table may look like such a word, and moving it
+   leaves wrong dots on the screen. So the heap is walked block by block,
+   without what was marked as bytes when it was allocated (GNW_BYTES in the
+   engine), and the palettes that sit among pointers are left alone. */
+int gnw_palettes(unsigned char *at[], unsigned size[]);     /* openbor.c */
+
+typedef struct {
+    const ss_hdr_t *h;
+    uint32_t img_now, ro_now;
+    int npal;
+    unsigned char *pal[4];
+    unsigned pal_n[4];
+} ss_move_t;
+
+static void ss_reloc(void *p, size_t n, void *user)
 {
-    for (uint32_t i = 0; i < n / 4; i++)
-        if (w[i] - from < size) w[i] += to - from;
+    const ss_move_t *m = user;
+    const ss_hdr_t *h = m->h;
+    for (uint32_t *w = p, *end = w + n / 4; w < end; w++) {
+        uint32_t v = *w;
+        if (v - h->img_base < h->img_size) v += m->img_now - h->img_base;
+        else if (v - h->ro_base < h->ro_size) v += m->ro_now - h->ro_base;
+        else continue;
+        int k = 0;
+        while (k < m->npal && (uintptr_t)w - (uintptr_t)m->pal[k] >= m->pal_n[k]) k++;
+        if (k == m->npal) *w = v;
+    }
 }
 
 /* copy the saved stack in and jump into the saved frame: registers only,
@@ -823,6 +895,9 @@ static void ss_do_load(void)
     ob_fds_live(live);
     uint32_t img_now = (uint32_t)(uintptr_t)gnw_image_base(), ro_now = ob_ro_flash;
     uint32_t c_saves = ob_ss_saves, c_loads = ob_ss_loads, c_ref = ob_ss_refused, c_err = ob_ss_errors;
+    int keys[GNW_ACTIONS];              /* the buttons as they are set now, not when the slot was made */
+    memcpy(keys, gnw_keys(), sizeof keys);
+    struct _reent *reent = _impure_ptr; /* the firmware's own, wherever this firmware keeps it */
     audio_release();
 
     /* PAST THIS POINT A SHORT READ LEAVES A HALF-LOADED GAME. */
@@ -833,16 +908,19 @@ static void ss_do_load(void)
     fclose(f);
     if (!ok) fail("save state", "the card could not be read");
 
-    for (int k = 0; k < 2; k++) {
-        uint32_t from = k ? h.ro_base : h.img_base, to = k ? ro_now : img_now, size = k ? h.ro_size : h.img_size;
-        if (from == to) continue;
-        for (uint32_t i = 0; i < h.nreg; i++)
-            ss_reloc(from, size, to, (uint32_t *)(uintptr_t)h.reg[i].addr, h.reg[i].len);
-        ss_reloc(from, size, to, (uint32_t *)tmp, h.n);
+    if (img_now != h.img_base || ro_now != h.ro_base) {
+        ss_move_t m = { .h = &h, .img_now = img_now, .ro_now = ro_now };
+        m.npal = gnw_palettes(m.pal, m.pal_n);
+        ss_reloc((void *)(uintptr_t)h.reg[0].addr, h.reg[0].len, &m);   /* .data + .bss */
+        ob_heap_walk(ss_reloc, &m);                                     /* all the other regions */
+        ss_reloc(tmp, h.n, &m);                                         /* the stack */
     }
+    _impure_ptr = reent;
     if (!ob_fds_reopen(live)) fail("save state", "a game file is missing");
     ss_tick_off = HAL_GetTick() - h.tick;
     ob_ss_saves = c_saves; ob_ss_loads = c_loads; ob_ss_refused = c_ref; ob_ss_errors = c_err;
+    memcpy(gnw_keys(), keys, sizeof keys);
+    apply_controls();
     ss_load_path[0] = 0;
     ss_boot_pending = false;
     clut_dirty = true;

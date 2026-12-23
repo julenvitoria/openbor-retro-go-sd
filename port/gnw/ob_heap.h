@@ -17,3 +17,11 @@ int ob_heap_regions(void);
 /* the bytes the heap can still give, less a margin: Lua's collector starts
    its next cycle early enough to stay inside (LUA_GC_ROOM) */
 ptrdiff_t ob_heap_room(void);
+/* The block at p holds bytes only -- pixels, colours, samples -- after its
+   first `words` words (at most 14), for ob_heap_walk. To be said of a block
+   just allocated; forgotten when it is freed or resized. Not saying it of
+   one is harmless, saying it of one with pointers further in is not. */
+void ob_heap_bytes(void *p, unsigned words);
+/* every block in use, without the bytes marked so */
+typedef void (*ob_heap_fn)(void *p, size_t n, void *user);
+void ob_heap_walk(ob_heap_fn fn, void *user);

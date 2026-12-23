@@ -41,6 +41,7 @@ s_screen *allocscreen(int width, int height, int pixelformat) {
 		    (s_screen *) malloc(sizeof(s_screen) + width * height * pixelbytes[(int) pixelformat] + ANYNUMBER);
 	if(screen == NULL)
 		return NULL;
+	GNW_BYTES(screen, sizeof(s_screen) / 4);	/* GNW */
 	screen->data = (unsigned char *) (screen + 1);
 	screen->width = width;
 	screen->height = height;
