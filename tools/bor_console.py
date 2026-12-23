@@ -572,6 +572,8 @@ try:
         def toca(x): press(b, 1 << BITS[x]); time.sleep(.3); press(b, 0)
         press(b, 0); C = R['continua'] = {'antes': jugador(), 'cambios': []}; pico0 = counters(b)['ob_heap_peak']
         for n in ('livescheat', 'healthcheat'): b.write_uint32(SYM[n], 0)
+        reloj = b.read_uint32(SYM['level']) + 87892      # s_level.settime: a stage without a clock gets one, or the time is never over
+        if not b.read_uint32(reloj): b.write_uint32(reloj, 99); C['sin_reloj'] = True
         b.write_memory(P + 46, b'\1'); b.write_uint32(SYM['timeleft'], 1)
         C['muere'] = hasta(lambda j: not j['vidas'] and not j['ent'], 20); time.sleep(1); shot(b, 'continua-00')
         for _ in range(4):
