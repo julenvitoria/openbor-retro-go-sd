@@ -1767,6 +1767,24 @@ float randf(float max) {
 // ----------------------- Loaders ------------------------------
 
 
+#ifdef GNW /* GNW */
+/* The palettes that sit among pointers, in the globals and in the level:
+   bytes, whatever they look like when a save state is loaded
+   (port/gnw/gnw_main.c, ss_reloc). At most four. */
+int gnw_palettes(unsigned char *at[], unsigned size[]) {
+	int n = 0;
+	at[n] = pal;
+	size[n++] = sizeof(pal);
+	at[n] = neontable;
+	size[n++] = sizeof(neontable);
+	if(level) {
+		at[n] = level->palettes[0];
+		size[n++] = sizeof(level->palettes);
+	}
+	return n;
+}
+#endif
+
 // Creates a remapping table from two images
 int load_colourmap(s_model * model, char *image1, char *image2) {
 	int i, j, k;
@@ -1786,6 +1804,7 @@ int load_colourmap(s_model * model, char *image1, char *image2) {
 	if((map = malloc(MAX_PAL_SIZE / 4)) == NULL) {
 		return -2;
 	}
+	GNW_BYTES(map, 0);	/* GNW */
 #ifdef GNW
 	{			/* GNW: made on the PC (openbor_mkimage): decoding both
 				   images here asked for two blocks their size, which a
@@ -2364,6 +2383,7 @@ s_sprite *loadsprite2(char *filename, int *width, int *height) {
 		freebitmap(bitmap);
 		return NULL;
 	}
+	GNW_BYTES(sprite, sizeof(s_sprite) / 4);	/* GNW */
 	encodesprite(-clipl, -clipt, bitmap, sprite);
 	freebitmap(bitmap);
 
@@ -2450,6 +2470,7 @@ int loadfrontpanel(char *filename) {
 		freebitmap(bitmap);
 		return 0;
 	}
+	GNW_BYTES(frontpanels[frontpanels_loaded], sizeof(s_sprite) / 4);	/* GNW */
 	encodesprite(-clipl, -clipt, bitmap, frontpanels[frontpanels_loaded]);
 
 	freebitmap(bitmap);
@@ -2660,6 +2681,7 @@ int loadsprite(char *filename, int ofsx, int ofsy, int bmpformat) {
 		freebitmap(bitmap);
 		shutdown(1, (char*) E_OUT_OF_MEMORY);
 	}
+	GNW_BYTES(curr->sprite, sizeof(s_sprite) / 4);	/* GNW */
 	encodesprite(ofsx - clipl, ofsy - clipt, bitmap, curr->sprite);
 #ifdef GNW
 	gnw_listed:

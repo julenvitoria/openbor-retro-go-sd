@@ -147,6 +147,7 @@ int font_load(int which, char *filename, char *packfile, int monospace) {
 				font_unload(which);
 				goto err;
 			}
+			GNW_BYTES(fonts[which].token[index], sizeof(s_sprite) / 4);	/* GNW */
 			encodesprite(-cx, -cy, bitmap, fonts[which].token[index]);
 			fonts[which].token_width[index] =
 			    monospace ? tw : (fonts[which].token[index]->width + (tw / 10));

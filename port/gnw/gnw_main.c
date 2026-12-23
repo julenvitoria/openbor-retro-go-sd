@@ -774,10 +774,14 @@ static bool ss_xfer(FILE *f, void *p, uint32_t n, int wr)
     return true;
 }
 
+/* the engine's Movie Mode keeps its own FILE * open, which another boot
+   could not use: no state while a movie is recorded or played */
+extern FILE *moviefile;                 /* movie.c */
+
 static bool ss_save(const char *path)
 {
     if (!path || !ss_ready || !ss_in_menu || !ss_base || ss_sp >= ss_base
-        || ss_base - ss_sp > SS_STACK_MAX || !ob_fds_save_ready()) {
+        || ss_base - ss_sp > SS_STACK_MAX || !ob_fds_save_ready() || moviefile) {
         ob_ss_refused++;
         return false;
     }
@@ -826,12 +830,34 @@ static bool ss_load(const char *path)
 
 /* Words that pointed into the sprite image or openbor.ro, to where those are
    now. Both in ONE pass: the new place of one may lie over the old place of
-   the other, and a word already moved must not be moved again. */
-static void ss_reloc(const ss_hdr_t *h, uint32_t img_now, uint32_t ro_now, uint32_t *w, uint32_t n)
+   the other, and a word already moved must not be moved again.
+
+   Four bytes of a colour table may look like such a word, and moving it
+   leaves wrong dots on the screen. So the heap is walked block by block,
+   without what was marked as bytes when it was allocated (GNW_BYTES in the
+   engine), and the palettes that sit among pointers are left alone. */
+int gnw_palettes(unsigned char *at[], unsigned size[]);     /* openbor.c */
+
+typedef struct {
+    const ss_hdr_t *h;
+    uint32_t img_now, ro_now;
+    int npal;
+    unsigned char *pal[4];
+    unsigned pal_n[4];
+} ss_move_t;
+
+static void ss_reloc(void *p, size_t n, void *user)
 {
-    for (uint32_t i = 0; i < n / 4; i++) {
-        if (w[i] - h->img_base < h->img_size) w[i] += img_now - h->img_base;
-        else if (w[i] - h->ro_base < h->ro_size) w[i] += ro_now - h->ro_base;
+    const ss_move_t *m = user;
+    const ss_hdr_t *h = m->h;
+    for (uint32_t *w = p, *end = w + n / 4; w < end; w++) {
+        uint32_t v = *w;
+        if (v - h->img_base < h->img_size) v += m->img_now - h->img_base;
+        else if (v - h->ro_base < h->ro_size) v += m->ro_now - h->ro_base;
+        else continue;
+        int k = 0;
+        while (k < m->npal && (uintptr_t)w - (uintptr_t)m->pal[k] >= m->pal_n[k]) k++;
+        if (k == m->npal) *w = v;
     }
 }
 
@@ -883,9 +909,11 @@ static void ss_do_load(void)
     if (!ok) fail("save state", "the card could not be read");
 
     if (img_now != h.img_base || ro_now != h.ro_base) {
-        for (uint32_t i = 0; i < h.nreg; i++)
-            ss_reloc(&h, img_now, ro_now, (uint32_t *)(uintptr_t)h.reg[i].addr, h.reg[i].len);
-        ss_reloc(&h, img_now, ro_now, (uint32_t *)tmp, h.n);
+        ss_move_t m = { .h = &h, .img_now = img_now, .ro_now = ro_now };
+        m.npal = gnw_palettes(m.pal, m.pal_n);
+        ss_reloc((void *)(uintptr_t)h.reg[0].addr, h.reg[0].len, &m);   /* .data + .bss */
+        ob_heap_walk(ss_reloc, &m);                                     /* all the other regions */
+        ss_reloc(tmp, h.n, &m);                                         /* the stack */
     }
     _impure_ptr = reent;
     if (!ob_fds_reopen(live)) fail("save state", "a game file is missing");

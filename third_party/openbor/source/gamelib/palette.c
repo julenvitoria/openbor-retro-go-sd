@@ -132,7 +132,10 @@ unsigned char *palette_lut_reuse;
 static unsigned char *palette_lut_alloc(void) {
 	unsigned char *p = palette_lut_reuse;
 	palette_lut_reuse = NULL;
-	return p ? p : (unsigned char *) malloc(256 * 256);
+	if(!p)
+		p = (unsigned char *) malloc(256 * 256);
+	GNW_BYTES(p, 0);
+	return p;
 }
 #else
 #define palette_lut_alloc() ((unsigned char *) malloc(256 * 256))

@@ -322,6 +322,13 @@ static const size_t block_header_free_bit = 1 << 0;
 static const size_t block_header_prev_free_bit = 1 << 1;
 
 /*
+** GNW: bits 28..31 of a used block's size say what it holds (ob_heap.c,
+** ob_heap_bytes): 0, anything; n, bytes after its first n - 1 words. No
+** block here comes near 256 MB. Cleared when the block is taken and freed.
+*/
+static const size_t block_header_bytes_mask = (size_t)0xF << 28;
+
+/*
 ** The size of the block header exposed to used blocks is the size field.
 ** The prev_phys_block field is stored *inside* the previous free block.
 */
@@ -368,7 +375,7 @@ typedef ptrdiff_t tlsfptr_t;
 
 static size_t block_size(const block_header_t* block)
 {
-	return block->size & ~(block_header_free_bit | block_header_prev_free_bit);
+	return block->size & ~(block_header_free_bit | block_header_prev_free_bit | block_header_bytes_mask);
 }
 
 static void block_set_size(block_header_t* block, size_t size)
@@ -389,12 +396,12 @@ static int block_is_free(const block_header_t* block)
 
 static void block_set_free(block_header_t* block)
 {
-	block->size |= block_header_free_bit;
+	block->size = (block->size & ~block_header_bytes_mask) | block_header_free_bit;
 }
 
 static void block_set_used(block_header_t* block)
 {
-	block->size &= ~block_header_free_bit;
+	block->size &= ~(block_header_free_bit | block_header_bytes_mask);
 }
 
 static int block_is_prev_free(const block_header_t* block)
