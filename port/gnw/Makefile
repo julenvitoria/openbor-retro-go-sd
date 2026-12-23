@@ -41,6 +41,7 @@ gnw_dirent.c \
 gnw_fastcopy.c \
 ../common/gnw_image.c \
 ../common/gnw_control.c \
+../common/gnw_pairs.c \
 $(addprefix $(OB)/,$(ENGINE))
 
 CORE_C_INCLUDES := -I. -Icompat -I../include -I../common -I$(TL) -I$(OB) -I$(OB)/source \

@@ -31,6 +31,7 @@
 #include "soundmix.h"
 #include "gnw_image.h"
 #include "gnw_control.h"
+#include "gnw_pairs.h"
 
 char packfile[128] = { "bor.pak" };
 char savesDir[128] = { "Saves" };
@@ -65,6 +66,8 @@ void heapprof_report(void);
 static void sound_close(void);
 static void sound_frame(void);
 
+static struct { long frames, palettes, pixels; int worst; } over;	/* check_over() */
+
 static void report(const char *why) {
 #ifdef WDOG_METER
 	{ void wdogmeter_report(void); wdogmeter_report(); }
@@ -76,6 +79,9 @@ static void report(const char *why) {
 #endif
 	printf("[pc] %s after %ld frames; heap peak %zu bytes at frame %ld\n", why, frame_no,
 	       heap_peak, heap_peak_frame);
+	if(over.frames)
+		printf("[pc] under RETRO-GO's bar: %ld frames, %ld palettes, %ld pixels not exact, by %d at most\n",
+		       over.frames, over.palettes, over.pixels, over.worst);
 }
 static const char *dump_dir = "frames"; /* relative to the working dir */
 
@@ -166,6 +172,83 @@ static void dump_ppm(s_screen *src) {
 	fclose(f);
 }
 
+/* OB_PHOTO=1: with each frame dumped, what the core gives RETRO-GO of it, all
+   in 320x240 bytes: the picture a save slot keeps, as the firmware writes it
+   (.raw: then 32 colours in RGB565); and after a palette of 256 RGB colours,
+   the frame itself (.idx) and the one behind its menu (.pau). */
+static void dump_retrogo(const s_screen *src) {
+	static gnw_pairs_t pairs;
+	uint32_t clut[256];
+	uint8_t map[256], out[320 * 240], rgb[768];
+	const char *ext[] = { "idx", "pau", "raw" };
+	char name[256];
+	int i, x, y, k, x0 = (320 - src->width) / 2, y0 = (240 - src->height) / 2;
+	FILE *f;
+	if(src->width > 320 || src->height > 240 || (src->pixelformat != PIXEL_8 && src->pixelformat != PIXEL_x8))
+		return;
+	for(i = 0; i < 256; i++) {
+		clut[i] = (uint32_t) cur_palette[i * 3] << 16 | cur_palette[i * 3 + 1] << 8 | cur_palette[i * 3 + 2];
+		map[i] = (uint8_t) i;
+	}
+	for(k = 0; k < 3; k++) {
+		const uint32_t *pal = k ? pairs.u.palette : clut;
+		if(k == 1)
+			gnw_menu_palette(&pairs, map, clut, src->data, src->width, src->width, src->height);
+		if(k == 2)
+			gnw_photo_palette(&pairs, map, clut, src->data, src->width, src->width, src->height);
+		memset(out, 0, sizeof out);
+		for(y = 0; y < src->height; y++)
+			for(x = 0; x < src->width; x++)
+				out[(y0 + y) * 320 + x0 + x] = map[((u8 *) src->data)[y * src->width + x]];
+		snprintf(name, sizeof(name), "%s/f%06ld.%s", dump_dir, frame_no, ext[k]);
+		f = fopen(name, "wb");
+		if(!f)
+			return;
+		for(i = 0; i < 256; i++)
+			rgb[3 * i] = pal[i] >> 16, rgb[3 * i + 1] = pal[i] >> 8, rgb[3 * i + 2] = pal[i];
+		if(k < 2)
+			fwrite(rgb, 1, sizeof rgb, f);
+		fwrite(out, 1, sizeof out, f);
+		for(i = 0; k == 2 && i < GNW_PHOTO_COLOURS; i++) {
+			uint32_t c = pairs.colour[i];
+			uint16_t v = (uint16_t) ((c >> 8 & 0xF800) | (c >> 5 & 0x07E0) | (c >> 3 & 0x001F));
+			fwrite(&v, 2, 1, f);
+		}
+		fclose(f);
+	}
+}
+
+/* and with every frame, as if RETRO-GO's volume bar were always over it: how
+   far what the LCD would show is from the game's colours */
+static void check_over(const s_screen *src) {
+	static gnw_pairs_t pairs;
+	static uint32_t clut[256];
+	static uint8_t map[256];
+	uint32_t now[256];
+	int i, j, bad = 0;
+	if(src->pixelformat != PIXEL_8 && src->pixelformat != PIXEL_x8)
+		return;
+	for(i = 0; i < 256; i++)
+		now[i] = (uint32_t) cur_palette[i * 3] << 16 | cur_palette[i * 3 + 1] << 8 | cur_palette[i * 3 + 2];
+	i = !over.frames++ || memcmp(now, clut, sizeof now);
+	memcpy(clut, now, sizeof clut);
+	over.palettes += gnw_over_palette(&pairs, map, clut, src->data, src->width, src->width, src->height, i);
+	for(i = 0; i < src->width * src->height; i++) {
+		int c = ((u8 *) src->data)[i], m = map[c];
+		if(m >= 64 && m < 73)
+			over.worst = 999;	/* one of the firmware's */
+		if(pairs.u.palette[m] == clut[c])
+			continue;
+		bad++;
+		for(j = 0; j < 24; j += 8) {
+			int d = abs((int) (pairs.u.palette[m] >> j & 255) - (int) (clut[c] >> j & 255));
+			if(d > over.worst)
+				over.worst = d;
+		}
+	}
+	over.pixels += bad;
+}
+
 static void apply_input(void) {
 	int i;
 	for(i = 0; i < nevents; i++)
@@ -215,8 +298,13 @@ int video_copy_screen(s_screen *src) {
 	wdogmeter_frame = frame_no;
 	wdog_refresh();
 #endif
-	if(dump_every > 0 && frame_no % dump_every == 0)
+	if(getenv("OB_PHOTO"))
+		check_over(src);
+	if(dump_every > 0 && frame_no % dump_every == 0) {
 		dump_ppm(src);
+		if(getenv("OB_PHOTO"))
+			dump_retrogo(src);
+	}
 	frame_no++;
 	/* one 60 Hz frame per flip: 16/17/17 ms */
 	virtual_ms += (unsigned) (frame_no * 1000 / 60 - (frame_no - 1) * 1000 / 60);

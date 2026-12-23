@@ -48,6 +48,7 @@ void packfile_mode(int mode);
 #include "soundmix.h"
 #include "gnw_image.h"
 #include "gnw_control.h"
+#include "gnw_pairs.h"
 #include "ob_heap.h"
 #include "ob_timing.h"
 #include "gnw_flash_ro.h"
@@ -242,7 +243,14 @@ void SB_updatevolume(int volume) { (void)volume; }
 
 /* ------------------------------------------------------------------- video */
 
-static uint16_t lut[256];
+/* the LCD in RGB565, or in LUT8: one of the two all the time */
+static union {
+    struct {
+        uint16_t lut[256];              /* the palette in the LCD's colours */
+        uint16_t row[LCD_W];            /* a row on its way to the LCD */
+    } rgb;
+    gnw_pairs_t pairs;                  /* work: RETRO-GO's menu, a slot's picture */
+} work;
 static s_screen *last_screen;
 
 /* LUT8: the LCD scans the 8-bit screen out through its own palette (the
@@ -255,11 +263,23 @@ static size_t lut8_bonus_n;
 static uint32_t clut[256];
 static bool clut_dirty;
 
+/* While RETRO-GO draws over the game the frame goes in other colours
+   (gnw_pairs.c): the number in the palette, then, of each of the game's. */
+static enum { NOTHING, OVER, MENU } on_top;     /* OVER: the volume bar, the FPS... and the game goes on */
+static uint8_t top_map[256];
+
 static void video_mode_setup(void)
 {
+    /* Until the game sets its palette the screen is the firmware's ("Caching
+       game file"). Its own colours it brings along, but not those of the
+       battery's inside (its COLOR_GREEN and COLOR_RED, and the pure ones of
+       older firmwares): with none like them here they came out as the
+       theme's nearest, the outline's. */
+    static const uint32_t start[16] = { 0, 0x00FA00, 0xDE2800, 0x00FF00, 0xFF0000, 0xFFA500 };
     const gw_firmware_abi_t *abi = gw_firmware_abi();
     if (!abi->lcd_setup_framebuffers || !abi->lcd_get_bonus_pool || !abi->lcd_set_clut) return;
     lcd_setup_framebuffers(LCD_MODE_LUT8);
+    lcd_set_clut(start, 16);
     lcd_get_bonus_pool(&lut8_bonus, &lut8_bonus_n);
     lut8 = true;
 }
@@ -275,7 +295,7 @@ void vga_setpalette(unsigned char *palette)
     }
     for (int i = 0; i < 256; i++) {
         unsigned r = palette[3 * i], g = palette[3 * i + 1], b = palette[3 * i + 2];
-        lut[i] = (uint16_t)(((r & 0xF8) << 8) | ((g & 0xFC) << 3) | (b >> 3));
+        work.rgb.lut[i] = (uint16_t)(((r & 0xF8) << 8) | ((g & 0xFC) << 3) | (b >> 3));
     }
 }
 void vga_set_color_correction(int gm, int br) { (void)gm; (void)br; }
@@ -298,6 +318,14 @@ static void wait_swap(void)
     OB_T1(4);
 }
 
+static void blit_map(const s_screen *src, uint8_t *fb, const uint8_t *map, int w, int h)
+{
+    for (int y = 0; y < h; y++, fb += LCD_W) {
+        const uint8_t *s = (const uint8_t *)src->data + y * src->width;
+        for (int x = 0; x < w; x++) fb[x] = map[s[x]];
+    }
+}
+
 /* the 8-bit screen through the palette, a row at a time (the LCD's buffers
    are uncached: each pixel written once, from a row converted in RAM) */
 static void blit(const s_screen *src, void *fbv)
@@ -307,13 +335,14 @@ static void blit(const s_screen *src, void *fbv)
 #ifdef GNW_TIMING
     ob_in_blit = 1;
 #endif
-    static uint16_t row[LCD_W];
     int w = src->width < LCD_W ? src->width : LCD_W;
     int h = src->height < LCD_H ? src->height : LCD_H;
     int x0 = (LCD_W - w) / 2, y0 = (LCD_H - h) / 2;
     if (lut8) {
         uint8_t *fb8 = fbv;
-        if (w == LCD_W && src->width == LCD_W)
+        if (on_top)
+            blit_map(src, fb8 + y0 * LCD_W + x0, top_map, w, h);
+        else if (w == LCD_W && src->width == LCD_W)
             memcpy(fb8 + y0 * LCD_W, src->data, (size_t)w * h);
         else
             for (int y = 0; y < h; y++)
@@ -322,8 +351,8 @@ static void blit(const s_screen *src, void *fbv)
     }
     for (int y = 0; y < h; y++) {
         const uint8_t *s = (const uint8_t *)src->data + y * src->width;
-        for (int x = 0; x < w; x++) row[x] = lut[s[x]];
-        memcpy(fb + (y0 + y) * LCD_W + x0, row, w * 2);
+        for (int x = 0; x < w; x++) work.rgb.row[x] = work.rgb.lut[s[x]];
+        memcpy(fb + (y0 + y) * LCD_W + x0, work.rgb.row, w * 2);
     }
 #ifdef GNW_TIMING
     ob_in_blit = 0;
@@ -331,15 +360,70 @@ static void blit(const s_screen *src, void *fbv)
     OB_T1(3);
 }
 
-static void repaint(void)
+/* the palette for the frame about to be drawn, at the next swap (none may be
+   pending: the frame on the screen would get it) */
+static void put_palette(const s_screen *src, int top)
 {
-    if (last_screen) blit(last_screen, lcd_get_active_buffer());
+    if (!lut8) return;
+    bool fresh = top != (int)on_top || clut_dirty;
+    int w = src->width < LCD_W ? src->width : LCD_W;
+    int h = src->height < LCD_H ? src->height : LCD_H;
+    on_top = top;
+    clut_dirty = false;
+    if (top == OVER)
+        fresh = gnw_over_palette(&work.pairs, top_map, clut, (const uint8_t *)src->data, src->width, w, h, fresh);
+    else if (top == MENU && fresh)
+        gnw_menu_palette(&work.pairs, top_map, clut, (const uint8_t *)src->data, src->width, w, h);
+    if (fresh) lcd_set_clut(top ? work.pairs.u.palette : clut, 256);
 }
 
+/* Over the game running the firmware may also show the FPS, if asked to, and
+   that the battery is low, and it does not say so: seen by what it leaves in
+   the frame, at the top left and in the middle. */
+static bool drawn_over(const s_screen *src, const uint8_t *fb)
+{
+    static const struct { uint8_t x, y; } where[] = { { 4, 3 }, { 4, 5 }, { 4, 7 }, { 144, 120 } };
+    if (!lut8 || src->width != LCD_W || src->height != LCD_H) return false;
+    for (size_t i = 0; i < sizeof where / sizeof *where; i++) {
+        int at = where[i].y * LCD_W + where[i].x;
+        const uint8_t *s = (const uint8_t *)src->data + at;
+        for (int x = 0; x < 32; x++)
+            if (fb[at + x] != (on_top ? top_map[s[x]] : s[x])) return true;
+    }
+    return false;
+}
+
+/* the game behind the firmware's menu */
+static void repaint(void)
+{
+    if (!last_screen) return;
+    wait_swap();
+    put_palette(last_screen, MENU);
+    blit(last_screen, lcd_get_active_buffer());
+}
+
+/* The picture that goes with a save slot, in the few colours its file has
+   room for. The firmware takes them from the palette set here; the right one
+   is back with the next frame, before any swap. */
 static void *gnw_screenshot(void)
 {
-    repaint();
-    return lcd_get_active_buffer();
+    const s_screen *src = last_screen;
+    if (!lut8 || !src) {
+        repaint();
+        return lcd_get_active_buffer();
+    }
+    int w = src->width < LCD_W ? src->width : LCD_W;
+    int h = src->height < LCD_H ? src->height : LCD_H;
+    wait_swap();
+    uint8_t *fb = lcd_get_active_buffer();
+    wdog_refresh();
+    gnw_photo_palette(&work.pairs, top_map, clut, (const uint8_t *)src->data, src->width, w, h);
+    memset(fb, 0, LCD_W * LCD_H);
+    blit_map(src, fb + (LCD_H - h) / 2 * LCD_W + (LCD_W - w) / 2, top_map, w, h);
+    lcd_set_clut(work.pairs.colour, GNW_PHOTO_COLOURS);
+    clut_dirty = true;
+    wdog_refresh();
+    return fb;
 }
 
 #ifdef GNW_TIMING
@@ -426,12 +510,13 @@ int video_copy_screen(s_screen *src)
     }
     gnw_buttons(read_keys(&joy));
     wait_swap();
-    if (clut_dirty) {
-        clut_dirty = false;
-        lcd_set_clut(clut, 256);
-    }
-    blit(src, lcd_get_active_buffer());
+    static uint8_t over;                /* frames it is still taken to be drawing (the battery's blinks) */
+    if (over) over--;
+    put_palette(src, over || common_emu_state.overlay != INGAME_OVERLAY_NONE ? OVER : NOTHING);
+    uint8_t *fb = lcd_get_active_buffer();
+    blit(src, fb);
     common_ingame_overlay();
+    if (over < 128 && drawn_over(src, fb)) over = 255;
     lcd_swap();
     audio_fill();
     ob_frames++;
