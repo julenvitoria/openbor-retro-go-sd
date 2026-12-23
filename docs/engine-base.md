@@ -228,15 +228,29 @@ in gwemu: save and quit, resume from the list, reload from the pause menu.
 ### Going on with another character (v0.1.5's limit in BoR Xtra)
 
 `bor_console --elige 8 --play 7 --continua 7`: look at every character, play,
-lose the last life, use a credit and look at others in Select Hero. Beats of
-Rage and, in most tries, BoR Xtra: never more than two characters loaded, heap
-peak up to 708 KB, and the game goes on. But BoR Xtra closed on the console,
-and in one of three tries in gwemu, when Rock came up: 35,643 bytes refused
-with 641 KB in use, that is, no free block of 36 KB in some 300 KB free.
+lose the last life, use a credit and look at others in Select Hero. Never more
+than two characters stay loaded and the game goes on:
+
+| Mod, with v0.1.5 | Where | In use while changing, KB |
+| --- | --- | --- |
+| Beats of Rage | gwemu | 614–618 |
+| Rage of the Streets | gwemu, console | 616–620 |
+| Teenage Mutant Ninja Turtles | console | 544–547 |
+| BoR Xtra | gwemu, two tries of three | 636–696 |
+
+But BoR Xtra closed on the console, and in the third try in gwemu, when Rock
+came up: 35,643 bytes refused with 641 KB in use, that is, no free block of
+36 KB in some 300 KB free.
 
 That block is `load_cached_model`'s script buffer, twice the text of the model
 plus one byte, asked for every model and used only by those with `@script` or
 `@cmd` in their text: none in the packs above. Rock's text is the longest of
 all of them (17.8 KB; the others' longest, 6 to 13 KB). The fix, on the branch
 `model-script-buffer`, asks for it at the first script: the largest block that
-loading a character needs is then its text.
+loading a character needs is then its text. With it the same run passed on the
+console (seven changes and three stages, up to 703 KB in use, peak 716 KB) and
+twice in gwemu; Beats of Rage, Double Dragon 3 and the save slots passed in
+gwemu; every entry of BoR Xtra, Rage of the Streets and Teenage Mutant Ninja
+Turtles was walked on the PC with the address sanitizer, and a pack with
+scripts written for the test ran them there. The next release waits for the
+whole round on the console.
