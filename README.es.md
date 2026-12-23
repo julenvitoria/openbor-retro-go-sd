@@ -9,8 +9,8 @@ oficial en la r3318 (2011); en [docs/engine-base.md](docs/engine-base.md)
 se explica qué supone eso para los módulos hechos para versiones
 posteriores.
 
-**Experimental.** Probado en la consola con Beats of Rage y Double Dragon
-Advance.
+**Experimental.** Los [juegos probados](#juegos-probados) hasta ahora están
+más abajo.
 
 ## Qué va en la tarjeta
 
@@ -22,7 +22,7 @@ Advance.
 /covers/openbor/<juego>.img opcional: su portada, para los temas con portadas
 ```
 
-La consola tiene unos 790 KB de RAM para el motor, así que los dibujos,
+La consola tiene unos 940 KB de RAM para el motor, así que los dibujos,
 los fondos, las fuentes y los textos del paquete se leen de la flash: la
 imagen `.gnw` los lleva ya descodificados. El primer arranque de un juego
 copia su imagen a la flash de la consola («Caching game file»); los
@@ -85,6 +85,33 @@ Lo que hace `prepare.py`, herramienta a herramienta:
    nombre del paquete:
 
        python3 pakcover.py bor.pak bor.img
+
+## Juegos probados
+
+No se incluye ninguno, ni aquí ni en las versiones publicadas: el `.pak` lo
+pones tú.
+
+| Juego | PC y emulador | Consola |
+| --- | --- | --- |
+| Beats of Rage | entero | entero |
+| Double Dragon Advance | entero | entero |
+| Double Dragon 3 | entero | entero, con su música |
+| Rhythm of Destruction | entero | entero, la versión sin música |
+| Rage of the Streets (Streets of Rage) | entero | todavía no |
+| Teenage Mutant Ninja Turtles (Tortugas Ninja) | entero | entero |
+| Xenozoic Tales (Cadillacs and Dinosaurs) | entero | todavía no |
+| Night Slashers X | entero | todavía no |
+| BoR Xtra | entero | todavía no |
+| Battletoads | entero | todavía no |
+| Knights & Dragons (Tower of Doom, Shadow over Karameikos) | entero | todavía no |
+| Golden Axe: The Curse of Death Adder 3.0, He-Man (2020), TMNT Rescue Palooza | no: color de 32 bits | no |
+| Ghosts'n Demons | no: pantalla de 480×272 | no |
+
+«Entero» es que las herramientas de prueba han entrado en todas las fases y
+han andado un rato por cada una, hasta el final: nadie los ha jugado todos de
+principio a fin. Rage of the Streets, Teenage Mutant Ninja Turtles, Xenozoic
+Tales, Night Slashers X, Battletoads y Knights & Dragons son las versiones
+recortadas para el OpenBOR de la PS2.
 
 ## Qué funciona y qué no
 

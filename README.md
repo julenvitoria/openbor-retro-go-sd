@@ -8,8 +8,7 @@ An external core for the retro-go SD firmware that runs OpenBOR games
 (2011); see [docs/engine-base.md](docs/engine-base.md) for what that means
 for mods made for later builds.
 
-**Experimental.** Tested on the console with Beats of Rage and Double
-Dragon Advance.
+**Experimental.** The [games tried](#games-tried) so far are listed below.
 
 ## What goes on the card
 
@@ -21,7 +20,7 @@ Dragon Advance.
 /covers/openbor/<game>.img  optional: its cover for the launcher's cover themes
 ```
 
-The console has about 790 KB of RAM for the engine, so sprites, backgrounds,
+The console has about 940 KB of RAM for the engine, so sprites, backgrounds,
 fonts and the pack's text files are read from flash: the `.gnw` image holds them
 already decoded. The first launch of a game copies its image into the
 console's flash ("Caching game file"); later launches with the same image
@@ -83,6 +82,32 @@ What `prepare.py` does, one tool at a time:
    name:
 
        python3 pakcover.py bor.pak bor.img
+
+## Games tried
+
+None is included, here or in the releases: look for the `.pak` yourself.
+
+| Game | PC and emulator | Console |
+| --- | --- | --- |
+| Beats of Rage | whole | whole |
+| Double Dragon Advance | whole | whole |
+| Double Dragon 3 | whole | whole, music included |
+| Rhythm of Destruction | whole | whole, the version without music |
+| Rage of the Streets (Streets of Rage) | whole | not yet |
+| Teenage Mutant Ninja Turtles | whole | whole |
+| Xenozoic Tales (Cadillacs and Dinosaurs) | whole | not yet |
+| Night Slashers X | whole | not yet |
+| BoR Xtra | whole | not yet |
+| Battletoads | whole | not yet |
+| Knights & Dragons (Tower of Doom, Shadow over Karameikos) | whole | not yet |
+| Golden Axe: The Curse of Death Adder 3.0, He-Man (2020), TMNT Rescue Palooza | no: 32-bit colour | no |
+| Ghosts'n Demons | no: 480×272 screen | no |
+
+"Whole" is every stage entered and walked for a while, up to the ending, by
+the test tools: nobody has played them all from start to finish. Rage of the
+Streets, Teenage Mutant Ninja Turtles, Xenozoic Tales, Night Slashers X,
+Battletoads and Knights & Dragons are the versions cut down for OpenBOR on
+the PS2.
 
 ## What works and what does not
 

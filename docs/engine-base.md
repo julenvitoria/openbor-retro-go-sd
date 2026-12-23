@@ -178,3 +178,44 @@ Double Dragon Advance: all 18 parts, the ending, and a second game through
 longest stall 0.53 s.
 
 Sound was not listened to (volume 0).
+
+## Playable characters on demand, and more mods (2026-12-23, v0.1.5)
+
+Until v0.1.4 every playable character was loaded at start-up and stayed.
+Now a character is loaded when the select screen shows it, the last eight
+stay loaded there, and a level keeps those that play (two while a dead
+player chooses another one). Heap peak of a run through every entry of the
+level order on the PC (`openbor_pc_heapprof`; the console's is about
+220 KB less, of about 940 KB):
+
+| Mod | Entries | v0.1.4, KiB | v0.1.5, KiB |
+| --- | --- | --- | --- |
+| Beats of Rage | 14 | 883 | 795 |
+| Double Dragon Advance | 18 | 822 | 768 |
+| Double Dragon 3 | 16 | 981 | 886 |
+| Rhythm of Destruction | 21 | 988 | 823 |
+| BoR Xtra | 16 | 1099 in the first level: refused on the console | 830 |
+
+Six more mods, from archive.org (`ps2bor-games-revisados-para-openbor`:
+mods cut down for OpenBOR's PS2 port), prepared with `prepare.py --slim`.
+All are 320×240 in 8-bit colour with the engine's own music. On the PC every
+entry of every game mode was walked with the address sanitizer: no error.
+
+| Mod | Pack | Image | Entries | Heap on the PC, KiB | gwemu | Console |
+| --- | --- | --- | --- | --- | --- | --- |
+| Rage of the Streets (Streets of Rage) | 42.8 MB | 12.6 MB | 34 | 872 | whole, peak 715 KB | not yet |
+| Teenage Mutant Ninja Turtles | 10.4 MB | 7.2 MB | 17 | 801 | whole, peak 639 KB | whole, peak 640 KB, 52–60 fps |
+| Xenozoic Tales (Cadillacs and Dinosaurs) | 19.0 MB | 9.6 MB | 28 | 813 | whole, peak 639 KB | not yet |
+| Night Slashers X | 21.6 MB | 15.0 MB | 50 | 799 | whole, peak 632 KB | not yet |
+| Battletoads | 25.3 MB | 17.2 MB | 63, four modes | 749 | first mode whole, peak 630 KB | not yet |
+| Knights & Dragons (Tower of Doom, Shadow over Karameikos) | 31.3 MB | 14.7 MB | 68, and arenas | 760 | first mode whole, peak 614 KB | not yet |
+
+TMNT Rescue Palooza (lite) needs 32-bit colour: not possible.
+
+On the console, at volume 0 and with the released core: Beats of Rage (7
+stages, peak 671 KB), Double Dragon 3 with its music (4 stages, peak 663 KB)
+and Rhythm of Destruction (4 stages, peak 615 KB) at 57–60 frames a second
+while playing, no allocation refused. Loading a character that the select
+screen shows for the first time stops the game for 0.03–0.16 s. The save
+slots were tried through the launcher's own menus with Double Dragon
+Advance: save and quit, resume from the list, reload from the pause menu.
