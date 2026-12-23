@@ -16,6 +16,7 @@
 #include "openbor.h"
 #ifdef GNW /* GNW */
 #include "gnw_image.h"
+#include "gnw_control.h"
 #endif
 #include "commands.h"
 #include "models.h"
@@ -57,7 +58,11 @@ s_player_min_max_z_bgheight player_min_max_z_bgheight = {
 };
 
 char custom_button_names[CB_MAX][16];
+#ifdef GNW	/* no screenshots here (SDID_SCREENSHOT): not in the controls screen */
+char disabledkey[CB_MAX] = { [CB_MAX - 1] = 1 };
+#else
 char disabledkey[CB_MAX] = { 0 };
+#endif
 
 int quit_game = 0;
 
@@ -1300,6 +1305,9 @@ void execute_pdie_script(int index) {
 
 void clearsettings(void) {
 	savedata = savedata_default;
+#ifdef GNW	/* the layout of the console it runs on */
+	gnw_default_keys(savedata.keys[0]);
+#endif
 }
 
 void save(char* dest, char* buf, size_t size) {
@@ -1401,6 +1409,9 @@ void loadsettings(void) {
 	fclose(handle);
 	if(savedata.compatibleversion != COMPATIBLEVERSION)
 		clearsettings();
+#ifdef GNW	/* a file of v0.1.5 or older: its button numbers were others */
+	gnw_upgrade_keys(savedata.keys[0]);
+#endif
 }
 
 void loadfromdefault(void) {
@@ -1417,6 +1428,9 @@ void loadfromdefault(void) {
 	fclose(handle);
 	if(savedata.compatibleversion != COMPATIBLEVERSION)
 		clearsettings();
+#ifdef GNW	/* a file of v0.1.5 or older: its button numbers were others */
+	gnw_upgrade_keys(savedata.keys[0]);
+#endif
 }
 
 
@@ -19351,6 +19365,12 @@ void fade_out(int type, int speed) {
 }
 
 
+
+#ifdef GNW	/* player 1's: a save slot must not bring its old ones back (gnw_main.c) */
+int *gnw_keys(void) {
+	return savedata.keys[0];
+}
+#endif
 
 void apply_controls() {
 	int p;

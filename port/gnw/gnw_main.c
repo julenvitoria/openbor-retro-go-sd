@@ -47,6 +47,7 @@
 void packfile_mode(int mode);
 #include "soundmix.h"
 #include "gnw_image.h"
+#include "gnw_control.h"
 #include "ob_heap.h"
 #include "ob_timing.h"
 #include "gnw_flash_ro.h"
@@ -96,74 +97,29 @@ static void fail(const char *what, const char *detail);
 
 /* ------------------------------------------------------------------- input */
 
-static uint32_t held_keys;
-
-/* The G&W's A and B are attack and jump, GAME is Start, TIME the special
-   (FIRE3); on the Zelda console X and Y are FIRE5 and FIRE6. PAUSE/SET stays
-   the firmware's menu (Quit is there). */
+/* The firmware's names are not the console's: its START and SELECT are the
+   GAME and TIME buttons, its X and Y the Zelda console's START and SELECT.
+   PAUSE/SET stays the firmware's menu. What each button does: gnw_control.c. */
 static uint32_t read_keys(const odroid_gamepad_state_t *joy)
 {
+    static const uint8_t from[][2] = {
+        { ODROID_INPUT_UP, GNW_KEY_UP }, { ODROID_INPUT_DOWN, GNW_KEY_DOWN },
+        { ODROID_INPUT_LEFT, GNW_KEY_LEFT }, { ODROID_INPUT_RIGHT, GNW_KEY_RIGHT },
+        { ODROID_INPUT_A, GNW_KEY_A }, { ODROID_INPUT_B, GNW_KEY_B },
+        { ODROID_INPUT_START, GNW_KEY_GAME }, { ODROID_INPUT_SELECT, GNW_KEY_TIME },
+        { ODROID_INPUT_X, GNW_KEY_START }, { ODROID_INPUT_Y, GNW_KEY_SELECT },
+    };
     uint32_t k = 0;
-    if (joy->values[ODROID_INPUT_UP])     k |= 1u << GNW_KEY_UP;
-    if (joy->values[ODROID_INPUT_DOWN])   k |= 1u << GNW_KEY_DOWN;
-    if (joy->values[ODROID_INPUT_LEFT])   k |= 1u << GNW_KEY_LEFT;
-    if (joy->values[ODROID_INPUT_RIGHT])  k |= 1u << GNW_KEY_RIGHT;
-    if (joy->values[ODROID_INPUT_A])      k |= 1u << GNW_KEY_A;
-    if (joy->values[ODROID_INPUT_B])      k |= 1u << GNW_KEY_B;
-    if (joy->values[ODROID_INPUT_START])  k |= 1u << GNW_KEY_START;
-    if (joy->values[ODROID_INPUT_SELECT]) k |= 1u << GNW_KEY_GAME;
-    if (joy->values[ODROID_INPUT_X])      k |= 1u << GNW_KEY_X;
-    if (joy->values[ODROID_INPUT_Y])      k |= 1u << GNW_KEY_Y;
+    for (size_t i = 0; i < sizeof from / sizeof *from; i++)
+        if (joy->values[from[i][0]]) k |= 1u << from[i][1];
     return k;
 }
 
-static const char *keynames[GNW_KEY_COUNT] = {
-    "None", "Up", "Down", "Left", "Right", "A", "B", "X", "Y",
-    "Game", "Select", "Time", "Time", "Shot"
-};
-
-void control_exit(void) { }
-void control_init(int joy_enable) { (void)joy_enable; }
-int control_usejoy(int enable) { (void)enable; return 0; }
-int control_getjoyenabled(void) { return 0; }
-
-void control_setkey(s_playercontrols *pcontrols, unsigned int flag, int key)
+bool gnw_is_mario(void)
 {
-    if (!pcontrols) return;
-    for (int k = 0; k < 32; k++)
-        if (flag & (1u << k)) pcontrols->settings[k] = key;
+    const gw_firmware_abi_t *abi = gw_firmware_abi();
+    return abi->get_ofw_is_mario && abi->get_ofw_is_mario();
 }
-
-int control_scankey(void)
-{
-    for (int k = 1; k < GNW_KEY_COUNT; k++)
-        if (held_keys & (1u << k)) return k;
-    return 0;
-}
-
-char *control_getkeyname(unsigned int keycode)
-{
-    return (char *)(keycode < GNW_KEY_COUNT ? keynames[keycode] : "?");
-}
-
-void control_update(s_playercontrols **playercontrols, int numplayers)
-{
-    for (int p = 0; p < numplayers; p++) {
-        s_playercontrols *pc = playercontrols[p];
-        uint32_t flags = 0;
-        if (!pc) continue;
-        if (p == 0)
-            for (int k = 0; k < 32; k++) {
-                int key = pc->settings[k];
-                if (key > 0 && key < GNW_KEY_COUNT && (held_keys & (1u << key))) flags |= 1u << k;
-            }
-        pc->newkeyflags = flags & ~pc->keyflags;
-        pc->keyflags = flags;
-    }
-}
-
-void control_rumble(int port, int msec) { (void)port; (void)msec; }
-int keyboard_getlastkey(void) { return control_scankey(); }
 
 /* ------------------------------------------------------------------- timer */
 
@@ -468,7 +424,7 @@ int video_copy_screen(s_screen *src)
         memset(&joy, 0, sizeof joy);
         src = last_screen;
     }
-    held_keys = read_keys(&joy);
+    gnw_buttons(read_keys(&joy));
     wait_swap();
     if (clut_dirty) {
         clut_dirty = false;
@@ -823,6 +779,8 @@ static void ss_do_load(void)
     ob_fds_live(live);
     uint32_t img_now = (uint32_t)(uintptr_t)gnw_image_base(), ro_now = ob_ro_flash;
     uint32_t c_saves = ob_ss_saves, c_loads = ob_ss_loads, c_ref = ob_ss_refused, c_err = ob_ss_errors;
+    int keys[GNW_ACTIONS];              /* the buttons as they are set now, not when the slot was made */
+    memcpy(keys, gnw_keys(), sizeof keys);
     audio_release();
 
     /* PAST THIS POINT A SHORT READ LEAVES A HALF-LOADED GAME. */
@@ -843,6 +801,8 @@ static void ss_do_load(void)
     if (!ob_fds_reopen(live)) fail("save state", "a game file is missing");
     ss_tick_off = HAL_GetTick() - h.tick;
     ob_ss_saves = c_saves; ob_ss_loads = c_loads; ob_ss_refused = c_ref; ob_ss_errors = c_err;
+    memcpy(gnw_keys(), keys, sizeof keys);
+    apply_controls();
     ss_load_path[0] = 0;
     ss_boot_pending = false;
     clut_dirty = true;

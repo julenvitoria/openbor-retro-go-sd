@@ -28,6 +28,41 @@ imagen `.gnw` los lleva ya descodificados. El primer arranque de un juego
 copia su imagen a la flash de la consola («Caching game file»); los
 siguientes arranques con la misma imagen empiezan antes.
 
+## Botones
+
+Los mismos en todos los juegos mientras no los cambies:
+
+| Botón | En el juego |
+| --- | --- |
+| Cruceta | moverse |
+| B | ataque 1 |
+| A | salto |
+| SELECT | ataque 2 |
+| TIME | ataque 3 |
+| START | especial |
+| GAME | Start: empezar, continuar y la pausa del propio juego |
+| PAUSE/SET | el menú de RETRO-GO: sus ranuras de guardado, volumen y brillo |
+
+El ataque 4 no tiene botón. Muchos juegos solo usan el ataque 1, el salto y
+el especial: en ellos los demás ataques no hacen nada. La consola de Mario no
+tiene START ni SELECT, así que en ella el especial es TIME, y los ataques 2 y
+3 tampoco tienen botón.
+
+En los menús del propio juego vale cualquiera para aceptar, y GAME cierra la
+pausa que abrió.
+
+Para cambiarlos, en el menú principal del juego entra en Options, Control
+Options, Setup Player 1. Elige una acción: pone «Press button», y el siguiente
+botón que pulses es el que se queda (si lo tenía otra acción, se los
+intercambian). OK guarda los cambios y Cancel los deja como estaban. Cada
+juego tiene los suyos, guardados en la tarjeta. Para volver a los de la tabla:
+Options, System Options, Config Settings, Restore OpenBoR Defaults (también
+devuelve a su sitio los volúmenes y las demás opciones del juego).
+
+Hasta la v0.1.5 los botones eran otros. Los juegos que ya habías jugado pasan
+solos a los de la tabla, también aquellos en los que los habías cambiado:
+vuelve a ponerlos si los prefieres.
+
 ## Preparar un juego (PC, Linux)
 
 Las herramientas están en el `openbor-tools-linux-x86_64.zip` de la

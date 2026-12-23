@@ -8,7 +8,7 @@
  *
  * Usage: openbor_pc <pak-or-dir> [frames] [dump-every] [input-script]
  *   input script: lines "<frame> <keys>" where keys is a list of letters
- *   (u d l r a b x y s=start e=select) held from that frame on; "-" = none.
+ *   (u d l r a b g=GAME t=TIME s=START e=SELECT) held from that frame on; "-" = none.
  */
 #include <stdio.h>
 #include <stdlib.h>
@@ -30,6 +30,7 @@
 #include "packfile.h"
 #include "soundmix.h"
 #include "gnw_image.h"
+#include "gnw_control.h"
 
 char packfile[128] = { "bor.pak" };
 char savesDir[128] = { "Saves" };
@@ -81,7 +82,6 @@ static const char *dump_dir = "frames"; /* relative to the working dir */
 #define MAX_EVENTS 256
 static struct { long frame; u32 keys; } events[MAX_EVENTS];
 static int nevents = 0;
-static u32 held_keys = 0;
 
 /* ---- timer: virtual, advanced by one 60 Hz frame per flip ---------------
  * Some engine loops (fade_out) poll the clock without flipping; a real
@@ -170,7 +170,7 @@ static void apply_input(void) {
 	int i;
 	for(i = 0; i < nevents; i++)
 		if(events[i].frame == frame_no)
-			held_keys = events[i].keys;
+			gnw_buttons(events[i].keys);
 }
 
 #ifdef WDOG_METER
@@ -312,59 +312,9 @@ void SB_playstop(void) { snd_on = 0; }
 void SB_setvolume(char dev, char volume) { (void) dev; (void) volume; }
 void SB_updatevolume(int volume) { (void) volume; }
 
-/* ---- control ------------------------------------------------------------- */
+/* ---- control: port/common/gnw_control.c; OB_MARIO=1 is the console without START and SELECT */
 
-static const char *keynames[GNW_KEY_COUNT] = {
-	"None", "Up", "Down", "Left", "Right", "A", "B", "X", "Y",
-	"Start", "Select", "Game", "Time", "Shot"
-};
-
-void control_exit(void) { }
-void control_init(int joy_enable) { (void) joy_enable; }
-int control_usejoy(int enable) { (void) enable; return 0; }
-int control_getjoyenabled(void) { return 0; }
-
-void control_setkey(s_playercontrols *pcontrols, unsigned int flag, int key) {
-	int k;
-	if(!pcontrols)
-		return;
-	for(k = 0; k < 32; k++)
-		if(flag & (1u << k))
-			pcontrols->settings[k] = key;
-}
-
-int control_scankey(void) {
-	int k;
-	for(k = 1; k < GNW_KEY_COUNT; k++)
-		if(held_keys & (1u << k))
-			return k;
-	return 0;
-}
-
-char *control_getkeyname(unsigned int keycode) {
-	return (char *) (keycode < GNW_KEY_COUNT ? keynames[keycode] : "?");
-}
-
-void control_update(s_playercontrols **playercontrols, int numplayers) {
-	int p, k;
-	for(p = 0; p < numplayers; p++) {
-		s_playercontrols *pc = playercontrols[p];
-		u32 flags = 0;
-		if(!pc)
-			continue;
-		if(p == 0)
-			for(k = 0; k < 32; k++) {
-				int key = pc->settings[k];
-				if(key > 0 && key < GNW_KEY_COUNT && (held_keys & (1u << key)))
-					flags |= 1u << k;
-			}
-		pc->newkeyflags = flags & ~pc->keyflags;
-		pc->keyflags = flags;
-	}
-}
-
-void control_rumble(int port, int msec) { (void) port; (void) msec; }
-int keyboard_getlastkey(void) { return control_scankey(); }
+bool gnw_is_mario(void) { return getenv("OB_MARIO") != NULL; }
 
 /* ---- misc ----------------------------------------------------------------- */
 
@@ -388,8 +338,8 @@ static u32 parse_keys(const char *s) {
 			case 'r': k |= 1u << GNW_KEY_RIGHT; break;
 			case 'a': k |= 1u << GNW_KEY_A; break;
 			case 'b': k |= 1u << GNW_KEY_B; break;
-			case 'x': k |= 1u << GNW_KEY_X; break;
-			case 'y': k |= 1u << GNW_KEY_Y; break;
+			case 'g': k |= 1u << GNW_KEY_GAME; break;
+			case 't': k |= 1u << GNW_KEY_TIME; break;
 			case 's': k |= 1u << GNW_KEY_START; break;
 			case 'e': k |= 1u << GNW_KEY_SELECT; break;
 		}

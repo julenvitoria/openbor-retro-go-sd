@@ -17,7 +17,7 @@ ENGINE  := openbor.c data.c openborscript.c \
   source/preprocessorlib/pp_lexer.c source/preprocessorlib/pp_parser.c \
   source/randlib/rand32.c source/pnglib/pngdec.c source/stringptr.c source/utils.c \
   source/stristr.c
-SRCS    := $(addprefix $(OB)/,$(ENGINE)) port/common/gnw_image.c port/pc/pc_platform.c
+SRCS    := $(addprefix $(OB)/,$(ENGINE)) port/common/gnw_image.c port/common/gnw_control.c port/pc/pc_platform.c
 OBJS    := $(patsubst %.c,$(OUT)/%.o,$(SRCS))
 INCDIRS := port/include port/common $(OB) $(OB)/source $(OB)/source/adpcmlib $(OB)/source/gamelib \
   $(OB)/source/scriptlib $(OB)/source/preprocessorlib $(OB)/source/randlib \
