@@ -218,12 +218,25 @@ TMNT Rescue Palooza (lite) needs 32-bit colour: not possible.
 On the console, at volume 0 and with the released core: Beats of Rage (7
 stages, peak 671 KB), Double Dragon 3 with its music (4 stages, peak 663 KB)
 and Rhythm of Destruction (4 stages, peak 615 KB) at 57–60 frames a second
-while playing, no allocation refused. Loading a character that the select
-screen shows for the first time stops the game for 0.03–0.16 s. The save
-slots were tried through the launcher's own menus with Double Dragon
-Advance: save and quit, resume from the list, reload from the pause menu.
+while playing, no allocation refused; BoR Xtra whole (every entry, the ending
+and another game, peak 686 KB, 58–60 frames a second). Loading a character
+that the select screen shows for the first time stops the game for 0.03–0.38 s
+(the longest, in BoR Xtra). The save slots were tried through the launcher's
+own menus with Double Dragon Advance on the console and Rage of the Streets
+in gwemu: save and quit, resume from the list, reload from the pause menu.
 
-Losing the last life and going on with another character (`bor_console
---continua`, gwemu): in Beats of Rage and through the nine of BoR Xtra, never
-more than two characters loaded, heap peak +46 and +100 KB (708 KB), and the
-game goes on.
+### Going on with another character (v0.1.5's limit in BoR Xtra)
+
+`bor_console --elige 8 --play 7 --continua 7`: look at every character, play,
+lose the last life, use a credit and look at others in Select Hero. Beats of
+Rage and, in most tries, BoR Xtra: never more than two characters loaded, heap
+peak up to 708 KB, and the game goes on. But BoR Xtra closed on the console,
+and in one of three tries in gwemu, when Rock came up: 35,643 bytes refused
+with 641 KB in use, that is, no free block of 36 KB in some 300 KB free.
+
+That block is `load_cached_model`'s script buffer, twice the text of the model
+plus one byte, asked for every model and used only by those with `@script` or
+`@cmd` in their text: none in the packs above. Rock's text is the longest of
+all of them (17.8 KB; the others' longest, 6 to 13 KB). The fix, on the branch
+`model-script-buffer`, asks for it at the first script: the largest block that
+loading a character needs is then its text.

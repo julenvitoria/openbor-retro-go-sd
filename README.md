@@ -97,7 +97,7 @@ None is included, here or in the releases: look for the `.pak` yourself.
 | Teenage Mutant Ninja Turtles | whole | whole |
 | Xenozoic Tales (Cadillacs and Dinosaurs) | whole | not yet |
 | Night Slashers X | whole | not yet |
-| BoR Xtra | whole | not yet |
+| BoR Xtra | whole | whole; see its limit below |
 | Battletoads | whole | not yet |
 | Knights & Dragons (Tower of Doom, Shadow over Karameikos) | whole | not yet |
 | Strider | whole | not yet |
@@ -116,7 +116,11 @@ cut down for OpenBOR on the PS2.
 - Mods for 320×240, 8-bit colour, made for OpenBOR builds up to about
   3.0 build 3400 have the best chance.
 - Enemies are loaded when they appear and playable characters when they are
-  chosen, so mods with many of them fit (BoR Xtra has nine to choose from).
+  chosen, so mods with many of them fit (BoR Xtra has nine, two of them
+  secret).
+- BoR Xtra with v0.1.5: when you lose every life and look through other
+  characters to go on, the game can close for lack of memory. Save to a slot
+  now and then; the fix is ready for the next release.
 - 16/32-bit colour mods (`colourdepth` in `data/video.txt`) and
   high-resolution mods do not fit.
 - Encrypted `.spk` packs cannot be read.

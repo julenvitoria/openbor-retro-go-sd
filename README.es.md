@@ -101,7 +101,7 @@ pones tú.
 | Teenage Mutant Ninja Turtles (Tortugas Ninja) | entero | entero |
 | Xenozoic Tales (Cadillacs and Dinosaurs) | entero | todavía no |
 | Night Slashers X | entero | todavía no |
-| BoR Xtra | entero | todavía no |
+| BoR Xtra | entero | entero; mira su límite más abajo |
 | Battletoads | entero | todavía no |
 | Knights & Dragons (Tower of Doom, Shadow over Karameikos) | entero | todavía no |
 | Strider | entero | todavía no |
@@ -120,7 +120,12 @@ Forever son las versiones recortadas para el OpenBOR de la PS2.
 - Los módulos de 320×240 y color de 8 bits hechos para OpenBOR hasta más o
   menos la 3.0 build 3400 son los que más opciones tienen.
 - Los enemigos se cargan cuando aparecen y los personajes jugables cuando se
-  eligen, así que caben módulos con muchos (BoR Xtra tiene nueve para elegir).
+  eligen, así que caben módulos con muchos (BoR Xtra tiene nueve, dos de
+  ellos secretos).
+- BoR Xtra con la v0.1.5: si pierdes todas las vidas y pasas por otros
+  personajes para continuar, el juego puede cerrarse por falta de memoria.
+  Guarda en una ranura de vez en cuando; el arreglo está listo para la
+  próxima versión.
 - Los módulos de color de 16/32 bits (`colourdepth` en `data/video.txt`) y
   los de alta resolución no caben.
 - Los paquetes cifrados `.spk` no se pueden leer.
