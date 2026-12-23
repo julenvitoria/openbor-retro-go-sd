@@ -100,14 +100,16 @@ None is included, here or in the releases: look for the `.pak` yourself.
 | BoR Xtra | whole | not yet |
 | Battletoads | whole | not yet |
 | Knights & Dragons (Tower of Doom, Shadow over Karameikos) | whole | not yet |
+| Strider | whole | not yet |
+| Megaman Forever (2022) | whole | not yet |
 | Golden Axe: The Curse of Death Adder 3.0, He-Man (2020), TMNT Rescue Palooza | no: 32-bit colour | no |
 | Ghosts'n Demons | no: 480×272 screen | no |
 
 "Whole" is every stage entered and walked for a while, up to the ending, by
 the test tools: nobody has played them all from start to finish. Rage of the
 Streets, Teenage Mutant Ninja Turtles, Xenozoic Tales, Night Slashers X,
-Battletoads and Knights & Dragons are the versions cut down for OpenBOR on
-the PS2.
+Battletoads, Knights & Dragons, Strider and Megaman Forever are the versions
+cut down for OpenBOR on the PS2.
 
 ## What works and what does not
 

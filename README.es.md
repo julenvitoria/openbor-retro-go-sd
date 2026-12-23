@@ -104,14 +104,16 @@ pones tú.
 | BoR Xtra | entero | todavía no |
 | Battletoads | entero | todavía no |
 | Knights & Dragons (Tower of Doom, Shadow over Karameikos) | entero | todavía no |
+| Strider | entero | todavía no |
+| Megaman Forever (2022) | entero | todavía no |
 | Golden Axe: The Curse of Death Adder 3.0, He-Man (2020), TMNT Rescue Palooza | no: color de 32 bits | no |
 | Ghosts'n Demons | no: pantalla de 480×272 | no |
 
 «Entero» es que las herramientas de prueba han entrado en todas las fases y
 han andado un rato por cada una, hasta el final: nadie los ha jugado todos de
 principio a fin. Rage of the Streets, Teenage Mutant Ninja Turtles, Xenozoic
-Tales, Night Slashers X, Battletoads y Knights & Dragons son las versiones
-recortadas para el OpenBOR de la PS2.
+Tales, Night Slashers X, Battletoads, Knights & Dragons, Strider y Megaman
+Forever son las versiones recortadas para el OpenBOR de la PS2.
 
 ## Qué funciona y qué no
 

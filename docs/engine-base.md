@@ -196,10 +196,11 @@ level order on the PC (`openbor_pc_heapprof`; the console's is about
 | Rhythm of Destruction | 21 | 988 | 823 |
 | BoR Xtra | 16 | 1099 in the first level: refused on the console | 830 |
 
-Six more mods, from archive.org (`ps2bor-games-revisados-para-openbor`:
+Eight more mods, from archive.org (`ps2bor-games-revisados-para-openbor`:
 mods cut down for OpenBOR's PS2 port), prepared with `prepare.py --slim`.
 All are 320×240 in 8-bit colour with the engine's own music. On the PC every
-entry of every game mode was walked with the address sanitizer: no error.
+entry of every game mode (the first mode only in Strider and Megaman Forever)
+was walked with the address sanitizer: no error.
 
 | Mod | Pack | Image | Entries | Heap on the PC, KiB | gwemu | Console |
 | --- | --- | --- | --- | --- | --- | --- |
@@ -209,6 +210,8 @@ entry of every game mode was walked with the address sanitizer: no error.
 | Night Slashers X | 21.6 MB | 15.0 MB | 50 | 799 | whole, peak 632 KB | not yet |
 | Battletoads | 25.3 MB | 17.2 MB | 63, four modes | 749 | first mode whole, peak 630 KB | not yet |
 | Knights & Dragons (Tower of Doom, Shadow over Karameikos) | 31.3 MB | 14.7 MB | 68, and arenas | 760 | first mode whole, peak 614 KB | not yet |
+| Strider | 26.1 MB | 12.6 MB | 24, five modes | 895 | first mode whole, peak 718 KB | not yet |
+| Megaman Forever (2022) | 21.1 MB | 10.1 MB | 22, three modes | 782 | first mode whole, peak 628 KB | not yet |
 
 TMNT Rescue Palooza (lite) needs 32-bit colour: not possible.
 
@@ -219,3 +222,7 @@ while playing, no allocation refused. Loading a character that the select
 screen shows for the first time stops the game for 0.03–0.16 s. The save
 slots were tried through the launcher's own menus with Double Dragon
 Advance: save and quit, resume from the list, reload from the pause menu.
+
+Losing the last life and going on with another character (`bor_console
+--continua`, gwemu, Beats of Rage): seven changes at Select Hero, never more
+than two characters loaded, heap peak +46 KB, and the game goes on.
