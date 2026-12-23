@@ -53,6 +53,9 @@ A.add_argument('--por-tramo', type=float, default=20, help='seconds walked in ea
 A.add_argument('--elige', type=int, default=0,
                help='in the select screen, press RIGHT this many times before taking the character on it: '
                     'the longest frame of each change and the playable characters loaded after it')
+A.add_argument('--continua', type=int, default=0,
+               help='after the play: the player loses the last life (time over), GAME uses a credit, RIGHT this many times at '
+                    'Select Hero, A joins: the longest frame of each change, the characters loaded and five seconds of play')
 A.add_argument('--carpeta', default='', help="after the play, make this folder on the card (gnwmanager writes files but makes no folders): the core's own odroid_sdcard_mkdir, called by hand")
 A.add_argument('--menus', type=float, default=90, help='seconds of GAME presses to reach the level')
 A.add_argument('--play', type=float, default=40, help='seconds played in the level')
@@ -554,6 +557,42 @@ try:
     if a.carpeta and 'incidente' not in R:
         R['carpeta'] = carpeta(b, a.carpeta); f0 = b.read_uint32(SYM['ob_frames']); time.sleep(4)
         say('tras la carpeta:', b.read_uint32(SYM['ob_frames']) - f0, 'imágenes en 4 s')
+    if a.continua and 'incidente' not in R:
+        P = SYM['player']       # s_player as the core lays it out: name, lives 46, credits 47, ent 48, joining 76; 80 bytes
+        def jugador():
+            d = bytes(b.read_memory(P, 80))
+            return {'personaje': d[:41].split(b'\0')[0].decode('latin1'), 'vidas': d[46], 'creditos': b.read_uint32(SYM['credits']), 'elige': d[76], 'ent': int.from_bytes(d[48:52], 'little')}
+        def hasta(ok, secs):
+            t = time.monotonic()
+            while time.monotonic() - t < secs:
+                j = jugador()
+                if ok(j): return j
+                time.sleep(.3)
+            return jugador()
+        def toca(x): press(b, 1 << BITS[x]); time.sleep(.3); press(b, 0)
+        press(b, 0); C = R['continua'] = {'antes': jugador(), 'cambios': []}; pico0 = counters(b)['ob_heap_peak']
+        for n in ('livescheat', 'healthcheat'): b.write_uint32(SYM[n], 0)
+        b.write_memory(P + 46, b'\1'); b.write_uint32(SYM['timeleft'], 1)
+        C['muere'] = hasta(lambda j: not j['vidas'] and not j['ent'], 20); time.sleep(1); shot(b, 'continua-00')
+        for _ in range(4):
+            toca('game'); j = hasta(lambda j: j['elige'], 1.5)
+            if j['elige']: break
+        C['entra'] = j; shot(b, 'continua-01')
+        for k in range(a.continua):
+            time.sleep(1.0); f0 = b.read_uint32(SYM['ob_frames']); t = tl = time.monotonic(); peor = 0; press(b, 1 << BITS['right'])
+            while time.monotonic() - t < 1.8:
+                f = b.read_uint32(SYM['ob_frames']); now = time.monotonic()
+                if f != f0: peor = max(peor, now - tl); f0, tl = f, now
+                if now - t > 0.2: press(b, 0)
+            C['cambios'].append({'parada_s': round(peor, 2), 'personaje': jugador()['personaje'], 'cargados': jugables(b), 'heap_kb': counters(b)['ob_heap_used'] // 1024})
+            say('continúa', k + 1, C['cambios'][-1])
+        shot(b, 'continua-02'); toca('a'); C['vuelve'] = hasta(lambda j: j['vidas'] and j['ent'], 6)
+        f0 = b.read_uint32(SYM['ob_frames']); t = time.monotonic()
+        while time.monotonic() - t < 5: press(b, (1 << BITS['right']) | ((1 << BITS['a']) if int((time.monotonic() - t) * 4) % 4 == 0 else 0)); time.sleep(.1)
+        press(b, 0); C['imagenes_5s'] = b.read_uint32(SYM['ob_frames']) - f0; shot(b, 'continua-03'); c = counters(b)
+        C.update(pico_kb=[pico0 // 1024, c['ob_heap_peak'] // 1024], fallos=c['ob_heap_fails'], cargados=jugables(b))
+        C['ok'] = bool(not C['muere']['vidas'] and C['entra']['elige'] and C['vuelve']['vidas'] and C['vuelve']['ent'] and C['imagenes_5s'] > 100 and not c['ob_heap_fails'])
+        say('CONTINUAR', 'BIEN' if C['ok'] else 'MAL', C)
     if a.ranura and 'incidente' not in R:
         def ss(what, slot):
             k = {1: 'ob_ss_saves', 2: 'ob_ss_loads', 3: 'ob_ss_loads'}[what]
