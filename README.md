@@ -32,7 +32,20 @@ start sooner.
 The tools are in the release's `openbor-tools-linux-x86_64.zip` (or build
 `openbor_mkimage` and `openbor_pakmusic` with
 `make -f port/pc/Makefile mkimage pakmusic`; they need libpng, libvorbisfile
-and zlib).
+and zlib). One command does it all:
+
+    python3 prepare.py BOR.PAK --name "Beats of Rage"
+
+It leaves in the folder `card` the game, its image and its cover, in the
+folders where they go on the card: copy what is inside to the root of the SD
+card. `--name` is what the launcher's list shows. `--slim` also leaves out
+what the game carries and never uses (step 2 below). A game that does not fit
+in the console (high resolution, 16/32-bit colour) is refused with the reason.
+The cover needs Python's Pillow; without it, everything else is made.
+
+### Step by step
+
+What `prepare.py` does, one tool at a time:
 
 1. Normalise the pack's names (old packs store `DATA\SPRITES\X.GIF`; the
    engine looks for `data/sprites/x.gif`):
