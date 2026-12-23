@@ -824,10 +824,15 @@ static bool ss_load(const char *path)
     return true;
 }
 
-static void ss_reloc(uint32_t from, uint32_t size, uint32_t to, uint32_t *w, uint32_t n)
+/* Words that pointed into the sprite image or openbor.ro, to where those are
+   now. Both in ONE pass: the new place of one may lie over the old place of
+   the other, and a word already moved must not be moved again. */
+static void ss_reloc(const ss_hdr_t *h, uint32_t img_now, uint32_t ro_now, uint32_t *w, uint32_t n)
 {
-    for (uint32_t i = 0; i < n / 4; i++)
-        if (w[i] - from < size) w[i] += to - from;
+    for (uint32_t i = 0; i < n / 4; i++) {
+        if (w[i] - h->img_base < h->img_size) w[i] += img_now - h->img_base;
+        else if (w[i] - h->ro_base < h->ro_size) w[i] += ro_now - h->ro_base;
+    }
 }
 
 /* copy the saved stack in and jump into the saved frame: registers only,
@@ -866,6 +871,7 @@ static void ss_do_load(void)
     uint32_t c_saves = ob_ss_saves, c_loads = ob_ss_loads, c_ref = ob_ss_refused, c_err = ob_ss_errors;
     int keys[GNW_ACTIONS];              /* the buttons as they are set now, not when the slot was made */
     memcpy(keys, gnw_keys(), sizeof keys);
+    struct _reent *reent = _impure_ptr; /* the firmware's own, wherever this firmware keeps it */
     audio_release();
 
     /* PAST THIS POINT A SHORT READ LEAVES A HALF-LOADED GAME. */
@@ -876,13 +882,12 @@ static void ss_do_load(void)
     fclose(f);
     if (!ok) fail("save state", "the card could not be read");
 
-    for (int k = 0; k < 2; k++) {
-        uint32_t from = k ? h.ro_base : h.img_base, to = k ? ro_now : img_now, size = k ? h.ro_size : h.img_size;
-        if (from == to) continue;
+    if (img_now != h.img_base || ro_now != h.ro_base) {
         for (uint32_t i = 0; i < h.nreg; i++)
-            ss_reloc(from, size, to, (uint32_t *)(uintptr_t)h.reg[i].addr, h.reg[i].len);
-        ss_reloc(from, size, to, (uint32_t *)tmp, h.n);
+            ss_reloc(&h, img_now, ro_now, (uint32_t *)(uintptr_t)h.reg[i].addr, h.reg[i].len);
+        ss_reloc(&h, img_now, ro_now, (uint32_t *)tmp, h.n);
     }
+    _impure_ptr = reent;
     if (!ob_fds_reopen(live)) fail("save state", "a game file is missing");
     ss_tick_off = HAL_GetTick() - h.tick;
     ob_ss_saves = c_saves; ob_ss_loads = c_loads; ob_ss_refused = c_ref; ob_ss_errors = c_err;
