@@ -4613,12 +4613,14 @@ s_model *load_cached_model(char *name, char *owner, char unload) {
 	if(buffer_pakfile(filename, &buf, &size) != 1)
 		shutdown(1, "Unable to open file '%s'\n\n", filename);
 
+#ifndef GNW /* GNW: twice the text of the model in one block, and most models have no script: asked for at the first one */
 	scriptbuf = (char *) malloc(size * 2 + 1);
 
 	if(scriptbuf == NULL) {
 		shutdown(1, "Unable to create script buffer for file '%s' (%i bytes)", filename, size * 2);
 	}
 	scriptbuf[0] = 0;
+#endif
 
 	//_peek_model_name(cacheindex);
 	newchar = init_model(cacheindex, unload);
@@ -6076,6 +6078,12 @@ s_model *load_cached_model(char *name, char *owner, char unload) {
 						shutdownmessage = "command '@script' must follow an animation!";
 						goto lCleanup;
 					}
+#ifdef GNW
+					if(!scriptbuf && !(scriptbuf = calloc(1, size * 2 + 1))) {
+						shutdownmessage = "no memory for the script";
+						goto lCleanup;
+					}
+#endif
 					if(!scriptbuf[0]) {	// if empty, paste the main function text here
 						strcat(scriptbuf, pre_text);
 					}
@@ -6106,6 +6114,12 @@ s_model *load_cached_model(char *name, char *owner, char unload) {
 						shutdownmessage = "command '@cmd' must follow an animation!";
 						goto lCleanup;
 					}
+#ifdef GNW
+					if(!scriptbuf && !(scriptbuf = calloc(1, size * 2 + 1))) {
+						shutdownmessage = "no memory for the script";
+						goto lCleanup;
+					}
+#endif
 					if(!scriptbuf[0]) {	// if empty, paste the main function text here
 						strcat(scriptbuf, pre_text);
 					}
@@ -6151,7 +6165,7 @@ s_model *load_cached_model(char *name, char *owner, char unload) {
 
 
 	tempInt = 1;
-	if(scriptbuf[0]) {
+	if(scriptbuf && scriptbuf[0]) {
 		//printf("\n%s\n", scriptbuf);
 		if(!Script_IsInitialized(newchar->scripts.animation_script))
 			Script_Init(newchar->scripts.animation_script, newchar->name, 0);
