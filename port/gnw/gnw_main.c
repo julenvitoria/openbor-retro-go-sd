@@ -80,7 +80,7 @@ void packfile_mode(int mode);
 extern uint32_t __CORE_BSS_END__;
 
 /* Read by a probe: how far start-up got, frames, heap */
-enum { ST_ENTRY = 1, ST_HEAP, ST_CODE, ST_IMAGE, ST_ENGINE, ST_RUNNING };
+enum { ST_ENTRY = 1, ST_HEAP, ST_IMAGE, ST_CODE, ST_ENGINE, ST_RUNNING };
 volatile uint32_t ob_stage, ob_frames;
 volatile uint32_t ob_heap_size, ob_heap_used, ob_heap_peak;
 volatile uint32_t ob_image_size, ob_ro_size;
@@ -956,14 +956,19 @@ static __attribute__((noreturn, noinline, used)) void core_run(uint32_t load, in
     heap_setup();
     ob_stage = ST_HEAP;
 
-    if (!ob_load_flash_cold()) fail("missing", OB_FLASH_RO_PATH);
-    ob_ro_size = ob_flash_ro_size();
-    ob_stage = ST_CODE;
-
+    /* The game's image before openbor.ro, so nothing here may be in the .ro.
+       The firmware never writes over a file it has handed out this boot: with
+       the .ro somewhere in the middle of the flash there was no room in one
+       piece for a 57 MB image (the console has 61 MB free of its own games),
+       and it was refused. The .ro is small and fits on either side. */
     if (!ACTIVE_FILE || !ACTIVE_FILE->path[0]) fail("no game selected", NULL);
     snprintf(packfile, sizeof packfile, "%s", ACTIVE_FILE->path);
     load_image(packfile);
     ob_stage = ST_IMAGE;
+
+    if (!ob_load_flash_cold()) fail("missing", OB_FLASH_RO_PATH);
+    ob_ro_size = ob_flash_ro_size();
+    ob_stage = ST_CODE;
 
     odroid_sdcard_mkdir("/data");
     odroid_sdcard_mkdir(savesDir);
