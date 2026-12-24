@@ -38,15 +38,17 @@ boot. So the image is cached first and `openbor.ro` after it. With
 big enough for the 56.9 MB image of A Tale of Vengeance, which was then
 refused with "bad sprite image" (console, 2026-12-24).
 
-A game just copied to the flash can be read wrong at first. It happened twice
-on 2026-12-24, in some thirty copies on the console. Night Slashers X was
+A game just copied to the flash can be read wrong at first. It happened three
+times on 2026-12-24, in some fifty copies on the console. Night Slashers X was
 refused although the flash, read back with the probe, held a right copy, and
 the next start took it. The first read of Mortal Kombat Unlimited gave the
-header of A Tale of Vengeance, the game that was at that address before; once
-the CPU's caches had been emptied, the same read was right. What leaves the old
-data there is not known yet: in gwemu no instruction reads that place before
-the copy ends. The core empties both caches after every file the firmware hands
-out, and looks at the image's header again before it refuses it.
+header of A Tale of Vengeance, and that of Splatterhouse 3 the header of
+Battletoads: each time, the game that was at that address before. Once the
+CPU's caches had been emptied, the same reads were right, and both games went
+on. What leaves the old data there is not known yet: in gwemu no instruction
+reads that place before the copy ends. The core empties both caches after every
+file the firmware hands out, and looks at the image's header again before it
+refuses it.
 
 ## On the console (2026-12-19, measured)
 
