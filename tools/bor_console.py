@@ -342,8 +342,8 @@ def lanzador(b, t0, solo=''):
         f0 = rd('ob_frames'); time.sleep(6); return rd('ob_frames') - f0
     time.sleep(max(0, (25 if a.emu else 12) - (time.monotonic() - t0)))
     # CONFIG's cursor is not always taken: walk to the game. The launcher repeats a key held for 30 turns of its loop: 0.25 s was sometimes two games (24-12-2026)
-    n = int(a.lanzador.split(':')[1])
-    for k in range(abs(n)): press(b, 1 << BITS['down' if n > 0 else 'up']); time.sleep(.45 if a.emu else .13); press(b, 0); time.sleep(1.5 if a.emu else .6)
+    cursor = int(a.lanzador.split(':')[1])
+    for k in range(abs(cursor)): press(b, 1 << BITS['down' if cursor > 0 else 'up']); time.sleep(.45 if a.emu else .13); press(b, 0); time.sleep(1.5 if a.emu else .6)
     if solo == 'solo':                                                   # a slot made by a run that booted straight into the game
         abre(); tap('a', 0); motor(); L['reanudar'] = cargada(); L['reanudar_nivel'] = rd('current_level'); L['reanudar_img'] = sigue(); foto('reanudado')
         L['ok'] = L['reanudar']['loads'] == 1 and L['reanudar']['refused'] == 0 and L['reanudar_img'] > 60
