@@ -513,6 +513,8 @@ LZ = {'selected_tab': int(a.lanzador.split(':')[0]), 'cursor': 0, 'browse_subpat
 if a.fps: LZ['reserved_app'] = own[380:381] + b'\1' + own[382:412]     # persistent_config_t.show_fps
 if a.emu:
     from common.target import GwemuTarget, Image, linked_bank
+    if os.environ.get('GWEMU_RUN'):   # the folder for the emulator's own copies of the card and the flash (335 MB a run), on another disk
+        import common.target; common.target.RUN_ROOT = os.environ['GWEMU_RUN']
     G = os.environ.get('GWEMU_DIR', REPO + '/build/run/gwemu'); fw = G + '/fw'; card = G + '/sd_bor_cached.img'
     blob = patch(own, startup_file='' if a.menu or a.lanzador else a.pak, volume=a.volume, backlight=0, **LZ); assert blob
     open(OUT + '/CONFIG.emu', 'wb').write(blob)
@@ -574,6 +576,9 @@ try:
         sys.exit(3)
     if not tgt: b.write_uint32(0x58024530, 1 << 16)   # RCC_RSR.RMVF: from here on, the reset flags are this run's
     ro = b.read_uint32(SYM['ob_ro_flash']); say('código frío en', hex(ro))
+    if 'ob_image_looks' in SYM:   # the looks the image's header took to be one: 2, the CPU's caches held something else there; more, the flash was not ready
+        v = b.read_uint32(SYM['ob_image_looks']); w = ' '.join('%08x' % b.read_uint32(SYM['ob_image_first'] + 4 * i) for i in range(4)); R['cabecera'] = [v, w]
+        say('cabecera de la imagen:', 'bien a la primera' if v == 1 else 'MAL A LA PRIMERA, bien a la %d; al principio había %s' % (v, w))
     if a.emu:      # the firmware's log of a good boot, to compare with that of a bad one
         try: open(OUT + '/logbuf.txt', 'wb').write(bytes(b.read_memory(0x30000008, 0x1000)).replace(b'\0', b''))
         except Exception as e: say('log', repr(e))
