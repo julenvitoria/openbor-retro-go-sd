@@ -644,6 +644,23 @@ static void heap_setup(void)
            (unsigned)(an >> 10), (unsigned)itc_n, (unsigned)(lcd_n >> 10));
 }
 
+/* A file just copied to the flash can be read as what was there before. Seen
+   on the console, 2026-12-24: Mortal Kombat Unlimited read with the header of
+   the game that was there, and right once the caches were emptied; Night
+   Slashers X refused, with a right copy in the flash, and taken at the next
+   start. What leaves the old line in the cache is not known. So the caches are
+   emptied after every file the firmware hands out. */
+static void forget_caches(void)
+{
+    SCB_CleanInvalidateDCache();
+    SCB_InvalidateICache();
+}
+
+/* for a probe: the looks the image's header took to be one (1, at once; 2,
+   once the caches were emptied; more, the flash was not ready), and what was
+   there at the first */
+volatile uint32_t ob_image_looks, ob_image_first[4];
+
 /* <pack>.gnw next to the pack: the sprites, encoded on the PC */
 static void load_image(const char *pak)
 {
@@ -661,7 +678,16 @@ static void load_image(const char *pak)
     fclose(f);
     uint32_t size = 0;
     const uint8_t *img = odroid_overlay_cache_file_in_flash(path, &size, false);
-    if (!img || !gnw_image_attach(img, size)) fail("bad sprite image", path);
+    for (int i = 0; img && i < 4; i++) ob_image_first[i] = ((const uint32_t *)img)[i];
+    for (ob_image_looks = 1; !img || !gnw_image_attach(img, size); ob_image_looks++) {
+        if (!img || ob_image_looks > 6) fail("bad sprite image", path);
+        if (ob_image_looks > 1) HAL_Delay(20);
+        forget_caches();
+    }
+    forget_caches();
+    if (ob_image_looks > 1)
+        printf("openbor: the image's header took %lu looks, at first %08lx %08lx %08lx %08lx\n", (unsigned long)ob_image_looks,
+               (unsigned long)ob_image_first[0], (unsigned long)ob_image_first[1], (unsigned long)ob_image_first[2], (unsigned long)ob_image_first[3]);
     /* its pack directory holds offsets into one pack: refuse another */
     f = fopen(pak, "rb");
     long pak_size = -1;
@@ -967,6 +993,7 @@ static __attribute__((noreturn, noinline, used)) void core_run(uint32_t load, in
     ob_stage = ST_IMAGE;
 
     if (!ob_load_flash_cold()) fail("missing", OB_FLASH_RO_PATH);
+    forget_caches();
     ob_ro_size = ob_flash_ro_size();
     ob_stage = ST_CODE;
 
