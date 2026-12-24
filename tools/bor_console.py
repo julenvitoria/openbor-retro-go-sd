@@ -543,7 +543,13 @@ try:
   if a.menu:
     menu_shot(b, t0)
   elif a.lanzador:
-    lanzador(b, t0, (a.lanzador.split(':') + [''])[2])
+    try: lanzador(b, t0, (a.lanzador.split(':') + [''])[2])
+    except SystemExit as e:   # where it stood: in the firmware before any core (gwemu now and then hangs at power-on), or in the core
+        try:
+            shot(b, 'no-sigue'); b.halt(); x = {n: hex(b.read_register(n)) for n in ('pc', 'lr', 'sp')}; b.resume()
+            say('LANZADOR PARADO:', e, '| paso del núcleo', b.read_uint32(SYM['ob_stage']), '| imágenes', b.read_uint32(SYM['ob_frames']), '|', x)
+        except Exception as f: say('LANZADOR PARADO:', e, '| sin leer la CPU:', repr(f))
+        raise
   else:
     last = None; rows = []
     while time.monotonic() - t0 < a.load:
