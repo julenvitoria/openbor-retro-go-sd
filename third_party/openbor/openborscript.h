@@ -56,6 +56,7 @@ int Script_IsInitialized(Script * pscript);
 void Script_Clear(Script * pscript, int localclear);
 int Script_AppendText(Script * pscript, char *text, char *path);
 int Script_Compile(Script * pscript);
+void Script_MapConstants(Interpreter * pinterpreter);
 int Script_Execute(Script * pscript);
 
 void Script_LoadSystemFunctions();

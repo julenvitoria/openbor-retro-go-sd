@@ -1379,7 +1379,7 @@ void saveScriptFile(void) {
 	// indexed list
 	if(max_indexed_vars <= 0)
 		goto CLOSEF;
-	disCcWarns = fwrite(indexed_var_list + i, sizeof(ScriptVariant), max_indexed_vars, handle);
+	disCcWarns = fwrite(indexed_var_list, sizeof(ScriptVariant), max_indexed_vars, handle);	// GNW: from its start, not from + i
 	CLOSEF:
 	fclose(handle);
 }
@@ -1475,11 +1475,19 @@ void loadHighScoreFile(void) {
 
 
 
+/* GNW: what a file may bring back: numbers. A text is a place in this run's
+   StrCache and a pointer is no longer one */
+static void keep_number(ScriptVariant * var) {
+	if(var->vt != VT_INTEGER && var->vt != VT_DECIMAL)
+		memset(var, 0, sizeof(*var));
+}
+
 void loadScriptFile(void) {
 	int disCcWarns;
 
 	size_t size;
-	ptrdiff_t l, c;
+	ptrdiff_t l;
+	int c, i;
 
 	FILE *handle = NULL;
 	char path[256] = { "" };
@@ -1503,11 +1511,12 @@ void loadScriptFile(void) {
 		return;
 	}
 	disCcWarns = fread(&c, sizeof(c), 1, handle);
-	max_global_var_index = c;
+	max_global_var_index = c - 1;	// GNW: c is how many there are, as saved
 	if(max_global_var_index >= max_global_vars)
 		max_global_var_index = max_global_vars - 1;
-	for(size = 0; size <= max_global_var_index; size++) {
-		disCcWarns = fread(global_var_list[size], sizeof(s_variantnode), 1, handle);
+	for(i = 0; i <= max_global_var_index; i++) {
+		disCcWarns = fread(global_var_list[i], sizeof(s_variantnode), 1, handle);
+		keep_number(&global_var_list[i]->value);
 	}
 	//indexed list
 	if(max_indexed_vars <= 0) {
@@ -1518,6 +1527,8 @@ void loadScriptFile(void) {
 	if(size > sizeof(ScriptVariant) * max_indexed_vars)
 		size = sizeof(ScriptVariant) * max_indexed_vars;
 	disCcWarns = fread(indexed_var_list, size, 1, handle);
+	for(i = 0; i < max_indexed_vars; i++)
+		keep_number(&indexed_var_list[i]);
 	fclose(handle);
 }
 
@@ -1960,6 +1971,16 @@ int load_palette(unsigned char *palette, char *filename) {
 	return 1;
 }
 
+#ifdef GNW /* GNW: a table may be in the image, in flash */
+static void free_blending_table(unsigned char **table) {
+	if(*table && !gnw_image_contains(*table))
+		free(*table);
+	*table = NULL;
+}
+#else
+#define free_blending_table(x) freeAndNull((void**) (x))
+#endif
+
 // create blending tables for the palette
 int create_blending_tables(unsigned char *palette, unsigned char *tables[], int usemap[]) {
 	int i;
@@ -1976,6 +1997,10 @@ int create_blending_tables(unsigned char *palette, unsigned char *tables[], int 
 		memset(tables, 0, MAX_BLENDINGS * sizeof(unsigned char *));
 		for(i = 0; i < MAX_BLENDINGS; i++) {
 			if(!usemap || usemap[i]) {
+				if((tables[i] = (unsigned char *) gnw_image_find_table(palette, i)))
+					continue;
+				if(old[i] && gnw_image_contains(old[i]))
+					old[i] = NULL;
 				palette_lut_reuse = old[i];
 				old[i] = NULL;
 				tables[i] = (blending_table_functions[i]) (palette);
@@ -1985,7 +2010,7 @@ int create_blending_tables(unsigned char *palette, unsigned char *tables[], int 
 			}
 		}
 		for(i = 0; i < MAX_BLENDINGS; i++)
-			free(old[i]);
+			free_blending_table(&old[i]);
 		return 1;
 	}
 #endif
@@ -2050,7 +2075,7 @@ void unload_background() {
 		clearscreen(background);
 #ifndef GNW /* GNW: kept for create_blending_tables to rebuild in place */
 	for(i = 0; i < MAX_BLENDINGS; i++) {
-		freeAndNull((void**) &blendings[i]);
+		free_blending_table(&blendings[i]);
 	}
 #else
 	(void) i;
@@ -4546,6 +4571,25 @@ int lcmHandleCommandAnim(ArgList * arglist, s_model *newchar, s_anim **newanim, 
 	return 0;
 }
 
+#ifdef GNW
+/* the text a model's script is made in grows with it: the engine asked for
+   twice the model's text, 34 KB in one block for a script of 1 or 2 */
+static int script_text_room(char **text, size_t *room, size_t more) {
+	size_t used = *text ? strlen(*text) : 0;
+	char *grown;
+	if(used + more <= *room)
+		return 1;
+	grown = realloc(*text, used + more + 1024);
+	if(!grown)
+		return 0;
+	if(!*text)
+		grown[0] = 0;
+	*text = grown;
+	*room = used + more + 1024;
+	return 1;
+}
+#endif
+
 s_model *load_cached_model(char *name, char *owner, char unload) {
 	s_model *newchar = NULL, *tempmodel = NULL;
 
@@ -4553,6 +4597,9 @@ s_model *load_cached_model(char *name, char *owner, char unload) {
 
 	char *filename = NULL,
 	    *buf = NULL, *scriptbuf = NULL, *command = NULL, *value = NULL, *value2 = NULL, *value3 = NULL;
+#ifdef GNW
+	size_t scriptroom = 0;
+#endif
 
 	char namebuf[256] = { "" }, argbuf[MAX_ARG_LEN + 1] = "";
 
@@ -4649,7 +4696,7 @@ s_model *load_cached_model(char *name, char *owner, char unload) {
 	if(buffer_pakfile(filename, &buf, &size) != 1)
 		shutdown(1, "Unable to open file '%s'\n\n", filename);
 
-#ifndef GNW /* GNW: twice the text of the model in one block, and most models have no script: asked for at the first one */
+#ifndef GNW /* GNW: twice the text of the model in one block, and most models have no script: see script_text_room() */
 	scriptbuf = (char *) malloc(size * 2 + 1);
 
 	if(scriptbuf == NULL) {
@@ -6115,7 +6162,8 @@ s_model *load_cached_model(char *name, char *owner, char unload) {
 						goto lCleanup;
 					}
 #ifdef GNW
-					if(!scriptbuf && !(scriptbuf = calloc(1, size * 2 + 1))) {
+					value = strstr(buf + pos, "@end_script");
+					if(!script_text_room(&scriptbuf, &scriptroom, (value ? value - (buf + pos) : 0) + 512)) {
 						shutdownmessage = "no memory for the script";
 						goto lCleanup;
 					}
@@ -6151,7 +6199,7 @@ s_model *load_cached_model(char *name, char *owner, char unload) {
 						goto lCleanup;
 					}
 #ifdef GNW
-					if(!scriptbuf && !(scriptbuf = calloc(1, size * 2 + 1))) {
+					if(!script_text_room(&scriptbuf, &scriptroom, 1024 + sizeof(argbuf))) {
 						shutdownmessage = "no memory for the script";
 						goto lCleanup;
 					}
@@ -6205,6 +6253,14 @@ s_model *load_cached_model(char *name, char *owner, char unload) {
 		//printf("\n%s\n", scriptbuf);
 		if(!Script_IsInitialized(newchar->scripts.animation_script))
 			Script_Init(newchar->scripts.animation_script, newchar->name, 0);
+#ifdef GNW
+		// the model's text has been read: make room for its script, and cut what
+		// the script's text did not use
+		freeAndNull((void**) &buf);
+		value = realloc(scriptbuf, strlen(scriptbuf) + 1);
+		if(value)
+			scriptbuf = value;
+#endif
 		tempInt = Script_AppendText(newchar->scripts.animation_script, scriptbuf, filename);
 		//Interpreter_OutputPCode(newchar->scripts.animation_script.pinterpreter, "code");
 		writeToScriptLog("\n####animationscript function main#####\n# ");
@@ -6212,6 +6268,10 @@ s_model *load_cached_model(char *name, char *owner, char unload) {
 		writeToScriptLog("\n########################################\n");
 		writeToScriptLog(scriptbuf);
 	}
+#ifdef GNW
+	freeAndNull((void**) &buf);
+	freeAndNull((void**) &scriptbuf);
+#endif
 	if(!newchar->isSubclassed)
 		Script_Compile(newchar->scripts.animation_script);
 
@@ -7743,7 +7803,7 @@ void free_level(s_level * lv) {
 	//offload blending tables
 	for(i = 0; i < LEVEL_MAX_PALETTES; i++)
 		for(j = 0; j < MAX_BLENDINGS; j++)
-			freeAndNull((void**) &lv->blendings[i][j]);
+			free_blending_table(&lv->blendings[i][j]);
 	//offload bglayers
 	for(i = 1; i < lv->numbglayers; i++)
 		freeAndNull((void**) &lv->bglayers[i].handle);
@@ -7766,10 +7826,10 @@ void free_level(s_level * lv) {
 	Script_Clear(&(lv->level_script), 2);
 	Script_Clear(&(lv->endlevel_script), 2);
 
-	for(i = 0; i < LEVEL_MAX_SPAWNS; i++) {
-		if(lv->spawnpoints[i].spawn_script_list_head) {
-			templistnode = lv->spawnpoints[i].spawn_script_list_head;
-			lv->spawnpoints[i].spawn_script_list_head = NULL;
+	for(i = 0; i < lv->numspawns; i++) {
+		if(lv->spawnpoints[i]->spawn_script_list_head) {
+			templistnode = lv->spawnpoints[i]->spawn_script_list_head;
+			lv->spawnpoints[i]->spawn_script_list_head = NULL;
 			while(templistnode) {
 				templistnode2 = templistnode->next;
 				templistnode->next = NULL;
@@ -7778,7 +7838,9 @@ void free_level(s_level * lv) {
 				templistnode = templistnode2;
 			}
 		}
+		freeAndNull((void**) &lv->spawnpoints[i]);
 	}
+	lv->numspawns = 0;
 
 	tempnode = lv->spawn_script_cache_head;
 	lv->spawn_script_cache_head = NULL;
@@ -7798,7 +7860,7 @@ void free_level(s_level * lv) {
 }
 
 #ifdef GNW /* GNW */
-/* s_level is one 88 KB block: taken by the first level of a game and
+/* s_level is one 20 KB block (88 KB when it held the spawn entries): taken by the first level of a game and
    kept for the next ones, which then need not find 88 KB in one piece
    again. release_level_memory() gives it back when the game ends. */
 static s_level *block;
@@ -7819,7 +7881,7 @@ static s_level *level_block(void) {
 static void release_blend_tables(void) {
 	int i;
 	for(i = 0; i < MAX_BLENDINGS; i++)
-		freeAndNull((void**) &blendings[i]);
+		free_blending_table(&blendings[i]);
 	set_blendtables(blendings);	/* no copy left pointing at them */
 }
 
@@ -7834,7 +7896,7 @@ static void release_level_memory(void) {
 	free(block);
 	block = NULL;
 	for(i = 0; i < MAX_BLENDINGS; i++)
-		freeAndNull((void**) &blendings[i]);
+		free_blending_table(&blendings[i]);
 	set_blendtables(blendings);	/* no copy left pointing at them */
 }
 #endif
@@ -8834,7 +8896,10 @@ void load_level(char *filename) {
 					goto lCleanup;
 				}
 
-				memcpy(&level->spawnpoints[level->numspawns], &next, sizeof(s_spawn_entry));
+				level->spawnpoints[level->numspawns] = malloc(sizeof(s_spawn_entry));
+				if(!level->spawnpoints[level->numspawns])
+					goto eoom;
+				memcpy(level->spawnpoints[level->numspawns], &next, sizeof(s_spawn_entry));
 				level->numspawns++;
 
 				// And clear...
@@ -18200,7 +18265,7 @@ entity *smartspawn(s_spawn_entry * props) {	// 7-1-2005 Entire section replaced 
 	e->itemplayer_count = props->itemplayer_count;
 	
 	setDestIfSource_int(&e->itemhealth, props->itemhealth);
-	setDestIfSource_int(&e->health, props->health[playercount - 1]);
+	setDestIfSource_int(&e->health, props->health[playercount > 0 ? playercount - 1 : 0]);
 	setDestIfSource_int(&e->mp, props->mp);
 	setDestIfSource_int((int*) &e->modeldata.score, props->score);
 	setDestIfSource_int(&e->modeldata.multiple, props->multiple);
@@ -18423,56 +18488,56 @@ void update_scroller() {
 		}
 	} else if(count_ents(TYPE_ENEMY) < groupmin) {
 		while(count_ents(TYPE_ENEMY) < groupmax &&
-		      current_spawn < level->numspawns && level->pos >= level->spawnpoints[current_spawn].at) {
-			if(level->spawnpoints[current_spawn].musicfade) {
-				musicfade[0] = (float) level->spawnpoints[current_spawn].musicfade;
+		      current_spawn < level->numspawns && level->pos >= level->spawnpoints[current_spawn]->at) {
+			if(level->spawnpoints[current_spawn]->musicfade) {
+				musicfade[0] = (float) level->spawnpoints[current_spawn]->musicfade;
 				musicfade[1] = (float) savedata.musicvol;
 			}
-			if(level->spawnpoints[current_spawn].music[0]) {
-				strncpy(musicname, level->spawnpoints[current_spawn].music, 128);
-				musicoffset = level->spawnpoints[current_spawn].musicoffset;
+			if(level->spawnpoints[current_spawn]->music[0]) {
+				strncpy(musicname, level->spawnpoints[current_spawn]->music, 128);
+				musicoffset = level->spawnpoints[current_spawn]->musicoffset;
 				musicloop = 1;
 			}
-			if(level->spawnpoints[current_spawn].wait) {
+			if(level->spawnpoints[current_spawn]->wait) {
 				level->waiting = 1;
 				go_time = 0;
-			} else if(level->spawnpoints[current_spawn].groupmin
-				  || level->spawnpoints[current_spawn].groupmax) {
-				groupmin = level->spawnpoints[current_spawn].groupmin;
-				groupmax = level->spawnpoints[current_spawn].groupmax;
-			} else if(level->spawnpoints[current_spawn].nojoin != 0) {
-				nojoin = (level->spawnpoints[current_spawn].nojoin == 1);
-			} else if(level->spawnpoints[current_spawn].scrollminz ||
-				  level->spawnpoints[current_spawn].scrollmaxz) {
-				scrollminz = (float) level->spawnpoints[current_spawn].scrollminz;
-				scrollmaxz = (float) level->spawnpoints[current_spawn].scrollmaxz;
+			} else if(level->spawnpoints[current_spawn]->groupmin
+				  || level->spawnpoints[current_spawn]->groupmax) {
+				groupmin = level->spawnpoints[current_spawn]->groupmin;
+				groupmax = level->spawnpoints[current_spawn]->groupmax;
+			} else if(level->spawnpoints[current_spawn]->nojoin != 0) {
+				nojoin = (level->spawnpoints[current_spawn]->nojoin == 1);
+			} else if(level->spawnpoints[current_spawn]->scrollminz ||
+				  level->spawnpoints[current_spawn]->scrollmaxz) {
+				scrollminz = (float) level->spawnpoints[current_spawn]->scrollminz;
+				scrollmaxz = (float) level->spawnpoints[current_spawn]->scrollmaxz;
 				if(!borTime)
 					advancey = scrollminz;	// reset y if spawn at very beginning
-			} else if(level->spawnpoints[current_spawn].blockade) {
+			} else if(level->spawnpoints[current_spawn]->blockade) {
 				// assume level spawn entry will not roll back, so just change it to 0 here
-				if(level->spawnpoints[current_spawn].blockade < 0)
-					level->spawnpoints[current_spawn].blockade = 0;
-				blockade = (float) level->spawnpoints[current_spawn].blockade;
-			} else if(level->spawnpoints[current_spawn].palette != 0) {
+				if(level->spawnpoints[current_spawn]->blockade < 0)
+					level->spawnpoints[current_spawn]->blockade = 0;
+				blockade = (float) level->spawnpoints[current_spawn]->blockade;
+			} else if(level->spawnpoints[current_spawn]->palette != 0) {
 				// assume level spawn entry will not roll back, so just change it to 0 here
-				if(level->spawnpoints[current_spawn].palette < 0)
-					level->spawnpoints[current_spawn].palette = 0;
-				change_system_palette(level->spawnpoints[current_spawn].palette);
-			} else if(level->spawnpoints[current_spawn].light[1]) {	// change light direction for gfxshadow
-				light[0] = level->spawnpoints[current_spawn].light[0];
-				light[1] = level->spawnpoints[current_spawn].light[1];
-			} else if(level->spawnpoints[current_spawn].shadowcolor) {	// change color for gfxshadow
-				colors.shadow = level->spawnpoints[current_spawn].shadowcolor;
+				if(level->spawnpoints[current_spawn]->palette < 0)
+					level->spawnpoints[current_spawn]->palette = 0;
+				change_system_palette(level->spawnpoints[current_spawn]->palette);
+			} else if(level->spawnpoints[current_spawn]->light[1]) {	// change light direction for gfxshadow
+				light[0] = level->spawnpoints[current_spawn]->light[0];
+				light[1] = level->spawnpoints[current_spawn]->light[1];
+			} else if(level->spawnpoints[current_spawn]->shadowcolor) {	// change color for gfxshadow
+				colors.shadow = level->spawnpoints[current_spawn]->shadowcolor;
 				if(colors.shadow == -1)
 					colors.shadow = 0;
 				else if(colors.shadow == -2)
 					colors.shadow = -1;
-			} else if(level->spawnpoints[current_spawn].shadowalpha) {	// change color for gfxshadow
-				shadowalpha = level->spawnpoints[current_spawn].shadowalpha;
+			} else if(level->spawnpoints[current_spawn]->shadowalpha) {	// change color for gfxshadow
+				shadowalpha = level->spawnpoints[current_spawn]->shadowalpha;
 				if(shadowalpha == -1)
 					shadowalpha = 0;
 			} else
-				smartspawn(&level->spawnpoints[current_spawn]);
+				smartspawn(level->spawnpoints[current_spawn]);
 			++current_spawn;
 		}
 	}
@@ -19239,7 +19304,7 @@ void update(int ingame, int usevwait) {
 		drawstatus();
 		execute_updatedscripts();
 		draw_textobjs();
-	} else {
+	} else if(background != vscreen) {	// GNW: see playgif()
 		clearscreen(vscreen);
 		if(background)
 			putscreen(vscreen, background, 0, 0, NULL);
@@ -19520,6 +19585,8 @@ void borShutdown(const char *caller, int status, char *msg, ...) {
 
 	PLOG("Release graphics data");
 	PLOG("..");
+	if(background == vscreen)	// GNW: in a scene, see playgif()
+		background = NULL;
 	if(startup_done)
 		freescreen(&vscreen);	// allocated by init_videomodes
 	PLOG("..");
@@ -19691,6 +19758,11 @@ int playgif(char *filename, int x, int y, int noskip) {
 	int synctosound = 0;
 
 	s_screen *tempbg = background;
+#ifdef GNW /* GNW: a scene is drawn right on the screen: between two levels there may be no other 75 KB in one piece */
+	if(pixelformat == screenformat)
+		background = vscreen;
+	else
+#endif
 	background = allocscreen(videomodes.hRes, videomodes.vRes, pixelformat);
 	if(background == NULL)
 		shutdown(1, (char*) E_OUT_OF_MEMORY);
@@ -19698,7 +19770,8 @@ int playgif(char *filename, int x, int y, int noskip) {
 	standard_palette(1);
 
 	if(!anigif_open(filename, packfile, background->palette ? background->palette : gifpal)) {
-		freescreen(&background);
+		if(background != vscreen)
+			freescreen(&background);
 		background = tempbg;
 		return 0;
 	}
@@ -19757,7 +19830,8 @@ int playgif(char *filename, int x, int y, int noskip) {
 	borTime = temptime;
 	newtime = tempnewtime;
 
-	freescreen(&background);
+	if(background != vscreen)
+		freescreen(&background);
 	background = tempbg;
 	if(bothnewkeys & (FLAG_ESC | FLAG_ANYBUTTON))
 		return -1;

@@ -27,6 +27,10 @@
  * A model's remap (two images, the second a recolour of the first) is
  * there as its colour map: an entry named "%" + image1 + "|" + image2 as
  * the model gives them, whose blob is load_colourmap()'s 256 bytes.
+ *
+ * With openbor_mkimage -t, the palettes of the levels also have their blend
+ * tables there (create_blending_tables(): 64 KB each, in RAM otherwise): an
+ * entry named "^" + two hashes of the palette + the number of the table.
  */
 #ifndef GNW_IMAGE_H
 #define GNW_IMAGE_H
@@ -84,5 +88,8 @@ uint32_t gnw_image_pack_size(void);
    NULL. And whether a pointer is into the image (not to be freed). */
 const uint8_t *gnw_image_pack_data(const char *name, uint32_t *size);
 int gnw_image_contains(const void *p);
+/* The blend table n of a palette (768 bytes), or NULL; and its entry's name. */
+const uint8_t *gnw_image_find_table(const uint8_t *pal, int n);
+void gnw_image_table_name(char name[24], const uint8_t *pal, int n);
 
 #endif

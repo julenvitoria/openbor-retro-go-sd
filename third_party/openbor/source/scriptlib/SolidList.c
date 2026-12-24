@@ -21,6 +21,7 @@ SolidList *SolidListFromList(List * list) {
 		return NULL;
 	result->solidlist = (void **) malloc(sldsize);
 	result->size = list->size;
+	result->index = 0;
 	List_GotoFirst(list);
 	while(list->current) {
 		result->solidlist[i++] = list->current->value;
@@ -33,7 +34,7 @@ SolidList *SolidListFromList(List * list) {
 void freeSolidList(SolidList * s) {
 	if(!s)
 		return;
-	if(s->solidlist)
+	if(s->solidlist && s->solidlist != (void **) (s + 1))
 		free(s->solidlist);
 	free(s);
 }

@@ -76,8 +76,12 @@ and zlib). One command does it all:
 It leaves in the folder `card` the game, its image and its cover, in the
 folders where they go on the card: copy what is inside to the root of the SD
 card. `--name` is what the launcher's list shows. `--slim` also leaves out
-what the game carries and never uses (step 2 below). A game that does not fit
-in the console (high resolution, 16/32-bit colour) is refused with the reason.
+what the game carries and never uses (step 2 below). `--lazy` is for a game
+that closes with "out of memory": many read all their characters at the start,
+and with it each one is read when it first appears. If it still closes, add
+`--tables`: the tables for shadows and transparencies go in the image, not in
+RAM. A game that does not fit in the console (high resolution, 16/32-bit
+colour) is refused with the reason.
 The cover needs Python's Pillow; without it, everything else is made.
 
 ### Step by step

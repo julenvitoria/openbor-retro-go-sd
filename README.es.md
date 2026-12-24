@@ -79,9 +79,12 @@ libvorbisfile y zlib). Una sola orden lo hace todo:
 Deja en la carpeta `card` el juego, su imagen y su portada, dentro de las
 carpetas que les tocan en la tarjeta: copia lo que hay dentro a la raíz de la
 SD. `--name` es el nombre que saldrá en la lista del menú. Con `--slim` quita
-además lo que el juego lleva dentro y no usa (paso 2 de abajo). Si un juego
-no cabe en la consola (alta resolución, color de 16/32 bits), lo dice y no lo
-prepara. La portada necesita Pillow, de Python; sin él se hace todo lo demás.
+además lo que el juego lleva dentro y no usa (paso 2 de abajo). `--lazy` es
+para un juego que se cierra con «out of memory»: muchos leen todos sus
+personajes al empezar, y así cada uno se lee cuando aparece. Si aun así se
+cierra, añade `--tables`: las tablas de sombras y transparencias van en la
+imagen y no en la RAM. Si un juego no cabe en la consola (alta resolución,
+color de 16/32 bits), lo dice y no lo prepara. La portada necesita Pillow, de Python; sin él se hace todo lo demás.
 
 ### Paso a paso
 

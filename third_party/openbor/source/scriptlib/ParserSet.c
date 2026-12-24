@@ -19,8 +19,9 @@ void ParserSet_Buildup(ParserSet * pset) {
 	do {
 		ptr++;
 		if((*ptr) == END_OF_TOKENS) {
-			i++;
-			pset->FirstSet[i] = ++ptr;
+			ptr++;
+			if(++i < NUMPRODUCTIONS)
+				pset->FirstSet[i] = ptr;
 		}
 	} while(i < NUMPRODUCTIONS);
 	i = 0;
@@ -29,8 +30,9 @@ void ParserSet_Buildup(ParserSet * pset) {
 	do {
 		ptr++;
 		if((*ptr) == END_OF_TOKENS) {
-			i++;
-			pset->FollowSet[i] = ++ptr;
+			ptr++;
+			if(++i < NUMPRODUCTIONS)
+				pset->FollowSet[i] = ptr;
 		}
 	} while(i < NUMPRODUCTIONS);
 }

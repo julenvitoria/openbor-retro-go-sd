@@ -22,33 +22,47 @@ typedef enum OpCode { CONSTSTR, CONSTDBL, CONSTINT, LOAD, SAVE, INC, DEC, FIELD,
 	IMMEDIATE, DEFERRED, RET, CHECKARG, CLEAN, JUMPR
 } OpCode;
 
+/* GNW: the texts of a script's instructions, each kept once: the same names
+   come back hundreds of times. They live until the script is compiled. */
+typedef struct TextPool {
+	struct PoolText *buckets[64];
+} TextPool;
+
+Token *TextPool_Token(TextPool * pool, const Token * pToken);
+char *TextPool_String(TextPool * pool, const char *text);
+void TextPool_Clear(TextPool * pool);
+
+/* GNW: a script has thousands of these. What is only needed to compile it
+   shares its place with what is only there once compiled. */
 typedef struct Instruction {
-	OpCode OpCode;
-	Token *theToken;
-	char *Label;		//[MAX_STR_LEN+1];
-	ScriptVariant *theVal;
-	ScriptVariant *theVal2;
-	ScriptVariant *theRef;
-	ScriptVariant *theRef2;
-	List *theRefList;
-	SolidList *theSolidListOfRefList;
-	 s32(*functionRef) (ScriptVariant **, ScriptVariant **, int);
+	OpCode OpCode:8;
+	unsigned compiled:1;	/* which side of the unions holds */
 	union {
+		Token *theToken;	/* until compiled, a TextPool's */
+		ScriptVariant *theVal2;	/* CONSTSTR, CONSTDBL, CONSTINT */
+		s32(*functionRef) (ScriptVariant **, ScriptVariant **, int);	/* CALL */
+	};
+	union {
+		char *Label;	/* until compiled, a TextPool's or NULL */
+		SolidList *theSolidListOfRefList;	/* CALL */
+	};
+	ScriptVariant *theVal;
+	ScriptVariant *theRef;
+	union {
+		ScriptVariant *theRef2;	/* binary operators, SAVE */
 		int theJumpTargetIndex;
-		struct Instruction **ptheJumpTarget;
-		//struct Instruction* theJumpTarget;
+		struct Instruction **ptheJumpTarget;	/* CALL and the jumps */
 	};
 } Instruction;
 
 
 void Instruction_InitViaToken(Instruction * pins, OpCode code, Token * pToken);
-void Instruction_InitViaLabel(Instruction * pins, OpCode code, const char* label);
-void Instruction_Init(Instruction * pins);
+void Instruction_InitViaLabel(Instruction * pins, OpCode code, char* label);
 void Instruction_Clear(Instruction * pins);
 
 void Instruction_NewData(Instruction * pins);
 void Instruction_NewData2(Instruction * pins);
-void Instruction_ConvertConstant(Instruction * pins);
+void Instruction_ConvertConstant(Instruction * pins, const Token * theToken, const char *Label);
 
 void Instruction_ToString(Instruction * pins, char* strRep);
 #endif

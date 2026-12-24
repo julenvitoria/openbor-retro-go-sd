@@ -42,9 +42,9 @@ typedef enum MY_TOKEN_TYPE {
 ******************************************************************************/
 typedef struct Token {
 	MY_TOKEN_TYPE theType;
-	char theSource[MAX_TOKEN_LENGTH + 1];
 	TEXTPOS theTextPosition;
 	u32 charOffset;
+	char theSource[MAX_TOKEN_LENGTH + 1];	/* last: an instruction keeps only as much as its text needs */
 } Token;
 
 /******************************************************************************

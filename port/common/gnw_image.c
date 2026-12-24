@@ -1,5 +1,6 @@
 #include <string.h>
 #include <ctype.h>
+#include <stdio.h>
 #include "gnw_image.h"
 
 static const uint8_t *img;
@@ -115,6 +116,26 @@ const gnw_image_entry *gnw_image_find(const char *name) {
 		if(name_eq((const char *) img + entries[lo].name_off, name))
 			return &entries[lo];
 	return NULL;
+}
+
+void gnw_image_table_name(char name[24], const uint8_t *pal, int n) {
+	uint32_t a = 2166136261u, b = 5381;
+	int i;
+	for(i = 0; i < 768; i++) {
+		a = (a ^ pal[i]) * 16777619u;
+		b = b * 33 + pal[i];
+	}
+	snprintf(name, 24, "^%08lx%08lx%d", (unsigned long) a, (unsigned long) b, n);
+}
+
+const uint8_t *gnw_image_find_table(const uint8_t *pal, int n) {
+	const gnw_image_entry *e;
+	char name[24];
+	if(!img)
+		return NULL;
+	gnw_image_table_name(name, pal, n);
+	e = gnw_image_find(name);
+	return e && e->blob_size == 65536 ? img + e->blob_off : NULL;
 }
 
 /* As loadimg.c's openimage(): a name with a 3-letter extension is taken as

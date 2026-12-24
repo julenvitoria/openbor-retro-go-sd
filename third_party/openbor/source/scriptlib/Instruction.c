@@ -7,35 +7,75 @@
  */
 
 #include "Instruction.h"
+#include <stddef.h>
 #include <stdlib.h>
 #include <string.h>
+
+typedef struct PoolText {
+	struct PoolText *next;
+	Token token;		/* cut after the end of its text: never copy it as a struct */
+} PoolText;
+
+static Token no_token = {.theType = END_OF_TOKENS };	/* shared by every instruction without one */
+
+static Token *pool_get(TextPool * pool, MY_TOKEN_TYPE type, const char *text) {
+	PoolText *t;
+	const char *c;
+	unsigned h = type;
+	for(c = text; *c; c++)
+		h = h * 31 + (unsigned char) *c;
+	h %= 64;
+	for(t = pool->buckets[h]; t; t = t->next)
+		if(t->token.theType == type && !strcmp(t->token.theSource, text))
+			return &t->token;
+	t = calloc(1, offsetof(PoolText, token) + offsetof(Token, theSource) + (c - text) + 1);
+	t->token.theType = type;
+	memcpy((char *) t + offsetof(PoolText, token) + offsetof(Token, theSource), text, c - text);
+	t->next = pool->buckets[h];
+	pool->buckets[h] = t;
+	return &t->token;
+}
+
+/* the position is that of the first token with this text */
+Token *TextPool_Token(TextPool * pool, const Token * pToken) {
+	Token *token;
+	if(!pToken || pToken == &no_token)
+		return &no_token;
+	token = pool_get(pool, pToken->theType, pToken->theSource);
+	if(!token->theTextPosition.row) {
+		token->theTextPosition = pToken->theTextPosition;
+		token->charOffset = pToken->charOffset;
+	}
+	return token;
+}
+
+char *TextPool_String(TextPool * pool, const char *text) {
+	return text ? pool_get(pool, END_OF_TOKENS, text)->theSource : NULL;
+}
+
+void TextPool_Clear(TextPool * pool) {
+	PoolText *t, *next;
+	int i;
+	for(i = 0; i < 64; i++) {
+		for(t = pool->buckets[i]; t; t = next) {
+			next = t->next;
+			free(t);
+		}
+		pool->buckets[i] = NULL;
+	}
+}
 
 void Instruction_InitViaToken(Instruction * pins, OpCode code, Token * pToken) {
 	memset(pins, 0, sizeof(Instruction));
 	pins->OpCode = code;
-	pins->theToken = malloc(sizeof(Token));
-	memset(pins->theToken, 0, sizeof(Token));
-	if(pToken)
-		*(pins->theToken) = *pToken;
-	else
-		pins->theToken->theType = END_OF_TOKENS;
+	pins->theToken = pToken ? pToken : &no_token;
 }
 
-void Instruction_InitViaLabel(Instruction * pins, OpCode code, const char* label) {
+void Instruction_InitViaLabel(Instruction * pins, OpCode code, char* label) {
 	memset(pins, 0, sizeof(Instruction));
 	pins->OpCode = code;
-	pins->theToken = malloc(sizeof(Token));
-	memset(pins->theToken, 0, sizeof(Token));
-	pins->theToken->theType = END_OF_TOKENS;
-	pins->Label = malloc(sizeof(char) * (MAX_STR_LEN + 1));
-	strcpy(pins->Label, label);
-}
-
-void Instruction_Init(Instruction * pins) {
-	memset(pins, 0, sizeof(Instruction));
-	pins->theToken = malloc(sizeof(Token));
-	memset(pins->theToken, 0, sizeof(Token));
-	pins->theToken->theType = END_OF_TOKENS;
+	pins->theToken = &no_token;
+	pins->Label = label;
 }
 
 void Instruction_Clear(Instruction * pins) {
@@ -43,20 +83,14 @@ void Instruction_Clear(Instruction * pins) {
 		ScriptVariant_Clear(pins->theVal);
 		free((void *) pins->theVal);
 	}
-	if(pins->theVal2) {
-		ScriptVariant_Clear(pins->theVal2);
-		free((void *) pins->theVal2);
+	if(pins->compiled) {
+		if((pins->OpCode == CONSTSTR || pins->OpCode == CONSTDBL || pins->OpCode == CONSTINT) && pins->theVal2) {
+			ScriptVariant_Clear(pins->theVal2);
+			free((void *) pins->theVal2);
+		}
+		if(pins->OpCode == CALL)
+			freeSolidList(pins->theSolidListOfRefList);
 	}
-	if(pins->theRefList) {
-		List_Clear(pins->theRefList);
-		free(pins->theRefList);
-	}
-	if(pins->Label)
-		free(pins->Label);
-	if(pins->theToken)
-		free(pins->theToken);
-	if(pins->theSolidListOfRefList)
-		freeSolidList(pins->theSolidListOfRefList);
 	memset(pins, 0, sizeof(Instruction));
 }
 
@@ -105,7 +139,7 @@ void Instruction_NewData2(Instruction * pins) {
 
 
 //'compile' constant to improve speed
-void Instruction_ConvertConstant(Instruction * pins) {
+void Instruction_ConvertConstant(Instruction * pins, const Token * theToken, const char *Label) {
 	ScriptVariant *pvar;
 	if(pins->theVal)
 		return;		//already have the constant as a variant
@@ -113,30 +147,30 @@ void Instruction_ConvertConstant(Instruction * pins) {
 		pvar = (ScriptVariant *) malloc(sizeof(ScriptVariant));
 		ScriptVariant_Init(pvar);
 		ScriptVariant_ChangeType(pvar, VT_DECIMAL);
-		if(pins->theToken->theType != END_OF_TOKENS)
-			pvar->dblVal = (double) atof(pins->theToken->theSource);
+		if(theToken->theType != END_OF_TOKENS)
+			pvar->dblVal = (double) atof(theToken->theSource);
 		else
-			pvar->dblVal = (double) atof(pins->Label);
+			pvar->dblVal = (double) atof(Label);
 	} else if(pins->OpCode == CONSTINT || pins->OpCode == CHECKARG) {
 		pvar = (ScriptVariant *) malloc(sizeof(ScriptVariant));
 		ScriptVariant_Init(pvar);
 		ScriptVariant_ChangeType(pvar, VT_INTEGER);
-		if(pins->theToken->theType != END_OF_TOKENS) {
-			if(pins->theToken->theType == TOKEN_HEXCONSTANT)
-				pvar->lVal = (s32) htoi(pins->theToken->theSource);
+		if(theToken->theType != END_OF_TOKENS) {
+			if(theToken->theType == TOKEN_HEXCONSTANT)
+				pvar->lVal = (s32) htoi(theToken->theSource);
 			else
-				pvar->lVal = (s32) atoi(pins->theToken->theSource);
+				pvar->lVal = (s32) atoi(theToken->theSource);
 		} else {
-			if(pins->Label[1] == 'x' || pins->Label[1] == 'X')
-				pvar->lVal = (s32) htoi(pins->Label);
+			if(Label[1] == 'x' || Label[1] == 'X')
+				pvar->lVal = (s32) htoi(Label);
 			else
-				pvar->lVal = (s32) atoi(pins->Label);
+				pvar->lVal = (s32) atoi(Label);
 		}
 	} else if(pins->OpCode == CONSTSTR) {
 		pvar = (ScriptVariant *) malloc(sizeof(ScriptVariant));
 		ScriptVariant_Init(pvar);
 		ScriptVariant_ChangeType(pvar, VT_STR);
-		strcpy(StrCache_Get(pvar->strVal), pins->theToken->theSource);
+		strcpy(StrCache_Get(pvar->strVal), theToken->theSource);
 	} else
 		return;
 	pins->theVal = pvar;

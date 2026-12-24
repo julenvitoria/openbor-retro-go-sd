@@ -20,6 +20,7 @@ void Parser_Init(Parser * pparser) {
 }
 
 void Parser_Clear(Parser * pparser) {
+	int i;
 	Label label;
 	Lexer_Clear(&(pparser->theLexer));
 	ParserSet_Clear(&(pparser->theParserSet));
@@ -29,6 +30,48 @@ void Parser_Clear(Parser * pparser) {
 		Stack_Pop(&(pparser->LabelStack));
 	}
 	List_Clear(&(pparser->LabelStack));
+	// what was parsed and never compiled
+	for(i = 0; i < pparser->code.size; i++) {
+		Instruction_Clear(pparser->code.code[i]);
+		free(pparser->code.code[i]);
+	}
+	free(pparser->code.code);
+	free(pparser->code.labels);
+	memset(&(pparser->code), 0, sizeof(pparser->code));
+	TextPool_Clear(&(pparser->texts));
+}
+
+/* moves the instructions of the list to the array */
+static void Parser_StoreCode(Parser * pparser) {
+	ParsedCode *c = &(pparser->code);
+	List *list = pparser->pIList;
+	Node *node, *next;
+	int names = 0;
+
+	if(!list->size)
+		return;
+	for(node = list->first; node; node = node->next)
+		if(node->name)
+			names++;
+	if(c->size + (int) list->size > c->room) {
+		c->room = c->size + list->size + 256;
+		c->code = realloc(c->code, sizeof(Instruction *) * c->room);
+	}
+	if(c->labelcount + names > c->labelroom) {
+		c->labelroom = c->labelcount + names + 32;
+		c->labels = realloc(c->labels, sizeof(ParsedLabel) * c->labelroom);
+	}
+	for(node = list->first; node; node = next) {
+		next = node->next;
+		if(node->name) {
+			c->labels[c->labelcount].name = node->name;
+			c->labels[c->labelcount++].target = c->size;
+		}
+		c->code[c->size++] = node->value;
+		free(node);
+	}
+	list->first = list->current = list->last = NULL;
+	list->size = 0;
 }
 
 /******************************************************************************
@@ -70,6 +113,7 @@ void Parser_ParseText(Parser * pparser, pp_context * pcontext, List * pIList, ch
 	//an error occurs.
 	while(pparser->theNextToken.theType != TOKEN_EOF) {
 		Parser_External_decl(pparser);
+		Parser_StoreCode(pparser);
 	}
 }
 
@@ -133,8 +177,8 @@ void Parser_ParseExpression(Parser * pparser, List * pIList, char* scriptText, u
 void Parser_AddInstructionViaToken(Parser * pparser, OpCode pCode, Token * pToken, Label label) {
 	Instruction *pInstruction = NULL;
 	pInstruction = (Instruction *) malloc(sizeof(Instruction));
-	Instruction_InitViaToken(pInstruction, pCode, pToken);
-	List_InsertAfter(pparser->pIList, pInstruction, (char *) label);
+	Instruction_InitViaToken(pInstruction, pCode, TextPool_Token(&(pparser->texts), pToken));
+	List_InsertAfter(pparser->pIList, pInstruction, TextPool_String(&(pparser->texts), label));
 }
 
 /******************************************************************************
@@ -148,8 +192,8 @@ void Parser_AddInstructionViaToken(Parser * pparser, OpCode pCode, Token * pToke
 void Parser_AddInstructionViaLabel(Parser * pparser, OpCode pCode, Label instrLabel, Label listLabel) {
 	Instruction *pInstruction = NULL;
 	pInstruction = (Instruction *) malloc(sizeof(Instruction));
-	Instruction_InitViaLabel(pInstruction, pCode, instrLabel);
-	List_InsertAfter(pparser->pIList, pInstruction, (char *) listLabel);
+	Instruction_InitViaLabel(pInstruction, pCode, TextPool_String(&(pparser->texts), instrLabel));
+	List_InsertAfter(pparser->pIList, pInstruction, TextPool_String(&(pparser->texts), listLabel));
 }
 
 /******************************************************************************
@@ -445,7 +489,7 @@ void Parser_Param_list2(Parser * pparser) {
 
 		sprintf(buf, "%d", pparser->paramCount);
 		pinstruction = (Instruction *) malloc(sizeof(Instruction));
-		Instruction_InitViaLabel(pinstruction, CHECKARG, buf);
+		Instruction_InitViaLabel(pinstruction, CHECKARG, TextPool_String(&(pparser->texts), buf));
 
 		List_InsertBefore(pparser->pIList, (void *) pinstruction, NULL);
 
@@ -1077,7 +1121,6 @@ void Parser_Postfix_expr(Parser * pparser) {
 
 void Parser_Postfix_expr2(Parser * pparser) {
 	Instruction *pInstruction, *plast;
-	Label label;
 	if(Parser_Check(pparser, TOKEN_LPAREN)) {
 		//Remove the top instruction so we can get the arguments in first.
 		pInstruction = (Instruction *) List_Retrieve(pparser->pIList);
@@ -1091,19 +1134,21 @@ void Parser_Postfix_expr2(Parser * pparser) {
 		Parser_Check(pparser, TOKEN_RPAREN);
 		Parser_Match(pparser);
 
-		//Change the type of the instruction we removed from LOAD to CALL, create
-		//a label for it, and add it back to the instruction list.
-		label = Parser_CreateLabel(pparser);
+		//Change the type of the instruction we removed from LOAD to CALL, and
+		//add it back to the instruction list. (GNW: with no label, the compiler
+		//does not need one to come back to it.)
 		pInstruction->OpCode = CALL;
-		List_InsertAfter(pparser->pIList, (void *) pInstruction, (char *) label);
-		//dont forget to free the label
-		free((void *) label);
+		List_InsertAfter(pparser->pIList, (void *) pInstruction, NULL);
 
 		Parser_Postfix_expr2(pparser);
 	} else if(Parser_Check(pparser, TOKEN_FIELD)) {
 		//cache the token of the field source for assignment expressions.
 		pInstruction = (Instruction *) List_Retrieve(pparser->pIList);
-		pparser->theFieldToken = *(pInstruction->theToken);
+		//(an instruction's token is only as long as its text: not a struct copy)
+		pparser->theFieldToken.theType = pInstruction->theToken->theType;
+		pparser->theFieldToken.theTextPosition = pInstruction->theToken->theTextPosition;
+		pparser->theFieldToken.charOffset = pInstruction->theToken->charOffset;
+		strcpy(pparser->theFieldToken.theSource, pInstruction->theToken->theSource);
 
 		Parser_AddInstructionViaToken(pparser, FIELD, &(pparser->theNextToken), NULL);
 		Parser_Match(pparser);

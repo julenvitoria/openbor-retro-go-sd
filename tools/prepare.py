@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Prepare an OpenBOR game for the console in one go.
 
-usage: prepare.py <game.pak> [--name NAME] [--out DIR] [--slim] [--drop PREFIX]... [--force]
+usage: prepare.py <game.pak> [--name NAME] [--out DIR] [--slim] [--lazy]
+                  [--tables] [--drop PREFIX]... [--force]
 
 Leaves in DIR (default: card), ready to be copied to the root of the SD card:
 
@@ -11,12 +12,16 @@ Leaves in DIR (default: card), ready to be copied to the root of the SD card:
 
 NAME is what the launcher's list shows; the pack's own name unless given.
 --slim leaves out what nothing in the game names, --drop what you choose
-(both as in pakslim.py). A game the console cannot run (16/32-bit colour, a
-screen bigger than 320x240) is refused unless --force. The original pack is
-not changed.
+(both as in pakslim.py). --lazy is for a game that runs out of memory: its
+data/models.txt has the engine read most characters at the start ("load"), and
+with it each one but the playable ones is read when it first appears ("know").
+--tables is for one still short of memory: the tables for shadows and
+transparencies (64 KB each) go in the image instead of being made in RAM.
+A game the console cannot run (16/32-bit colour, a screen bigger than 320x240)
+is refused unless --force. The original pack is not changed.
 
 Runs the other tools, from this folder or from a build of the repository."""
-import os, shutil, struct, subprocess, sys, tempfile
+import os, re, shutil, struct, subprocess, sys, tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 MODES = ('320x240', '480x272', '640x480', '720x480', '800x480', '800x600', '960x540')
@@ -74,8 +79,49 @@ def unfit(pak, files):
     return None
 
 
+def lazy(pak):
+    """In place: data/models.txt, "load" -> "know" but for the playable characters;
+    the levels, without their "load" lines (the engine loads what appears)"""
+    files = entries(pak)
+    if 'data/models.txt' not in files:
+        return 'no data/models.txt'
+    with open(pak, 'r+b') as f:
+        def read(name):
+            if name not in files:
+                return b''
+            f.seek(files[name][0])
+            return f.read(files[name][1])
+
+        late = set()
+
+        def change(m):
+            path = m.group(4).decode('latin-1').lower().replace('\\', '/')
+            if re.search(rb'(?im)^[ \t]*type[ \t]+player\b', read(path)):
+                return m.group(0)
+            late.add(m.group(3).split()[0].lower())
+            return m.group(1) + (b'know' if m.group(2).lower() == b'load' else m.group(2)) + m.group(3) + m.group(4)
+        text = read('data/models.txt')
+        new = re.sub(rb'(?im)^([ \t]*)(load|know)([ \t]+\S+[ \t]+)(\S+)', change, text)
+        assert len(new) == len(text)
+        f.seek(files['data/models.txt'][0])
+        f.write(new)
+        levels = 0
+        for m in re.finditer(rb'(?im)^[ \t]*file[ \t]+(\S+)', read('data/levels.txt')):
+            path = m.group(1).decode('latin-1').lower().replace('\\', '/')
+            old = read(path)
+            cut = re.sub(rb'(?im)^([ \t]*)load([ \t]+)(\S+)',
+                         lambda m: m.group(1) + b'#oad' + m.group(2) + m.group(3)
+                         if m.group(3).lower() in late else m.group(0), old)
+            if cut != old:
+                assert len(cut) == len(old)
+                f.seek(files[path][0])
+                f.write(cut)
+                levels += 1
+    return f'{sum(a != b for a, b in zip(text.splitlines(), new.splitlines()))} characters read when they appear, {levels} levels without loads'
+
+
 def main(argv):
-    src, name, out, slim, force, i = None, None, 'card', [], False, 0
+    src, name, out, slim, force, late, tables, i = None, None, 'card', [], False, False, [], 0
     while i < len(argv):
         a = argv[i]
         if a in ('--name', '--out', '--drop'):
@@ -87,6 +133,8 @@ def main(argv):
             i += 1
         elif a == '--slim': slim.append('--unused')
         elif a == '--force': force = True
+        elif a == '--lazy': late = True
+        elif a == '--tables': tables = ['-t']
         elif a.startswith('-') or src: raise SystemExit(__doc__)
         else: src = a
         i += 1
@@ -112,10 +160,12 @@ def main(argv):
         if slim:
             print('  ' + run('Leaving out what is not needed', sys.executable, tool('pakslim.py'), now, new, *slim).split(' -> ')[0])
             os.replace(new, now)
+        if late:
+            print('  ' + lazy(now))
         if any(n.endswith('.ogg') for n in entries(now)):
             print('  ' + run('Converting the Ogg music (it may take a minute)', tool('openbor_pakmusic'), now, new).rsplit(' -> ', 1)[0])
             os.replace(new, now)
-        print('  ' + run('Making the image', tool('openbor_mkimage'), now, os.path.join(tmp, 'a.gnw')))
+        print('  ' + run('Making the image', tool('openbor_mkimage'), now, os.path.join(tmp, 'a.gnw'), *tables))
         shutil.move(now, pak)
         shutil.move(os.path.join(tmp, 'a.gnw'), gnw)
     made = [pak, gnw]

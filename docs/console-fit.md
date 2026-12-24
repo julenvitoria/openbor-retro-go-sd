@@ -203,7 +203,7 @@ adds about 60 KB to the total.
 | 6 | `MAX_ENTS` 150 → 48 | **~250 KB** | About 2.5 KB each with their arrays and script slots. BOR rarely has 30 at once. |
 | 7 | Panels and front panels into the flash image | **~250 KB** (PC profile) | `loadsprite2` and `loadfrontpanel` take them from the image, like `loadsprite`. |
 | 8 | Blend tables rebuilt in place | fragmentation | The tables are no longer freed and asked for again at each level. Each is still 64 KB of RAM. |
-| 9 | `s_level` kept for the next level | fragmentation | It is one 88 KB block. |
+| 9 | `s_level` kept for the next level | fragmentation | It is one 88 KB block (20 KB without the spawn entries, see engine-base.md). |
 | 10 | Two heaps, big and small blocks apart | fragmentation | See above. |
 
 Two more changes were needed to reach the level:

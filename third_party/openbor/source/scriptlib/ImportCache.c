@@ -65,6 +65,7 @@ s32 ImportNode_Init(ImportNode * node, const char *path) {
 		goto error;
 	if(FAILED(Interpreter_CompileInstructions(&node->interpreter)))
 		goto error;
+	Script_MapConstants(&node->interpreter);
 	free(scriptText);
 	return S_OK;
 
