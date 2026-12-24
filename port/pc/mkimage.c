@@ -123,12 +123,12 @@ static void add_screen(const char *name, char **lnames, int n) {
 	}
 }
 
-/* images a level also loads as sprites (panel, frontpanel): kept as a
-   sprite even when they are a background too (Double Dragon 3 gives the
-   same GIF to both) */
-#define MK_MAX_PANELS 512
-static char *panels[MK_MAX_PANELS];
-static int npanels;
+/* images also loaded as sprites (a level's panel and frontpanel, a
+   character's frame): kept as a sprite even when they are a background too
+   (Double Dragon 3 gives the same GIF to both, A Tale of Vengeance has a
+   character that is the background) */
+static char **panels;
+static int npanels, panels_cap;
 
 static void add_panel(const char *name) {
 	char buf[160];
@@ -137,11 +137,12 @@ static void add_panel(const char *name) {
 		return;
 	snprintf(buf, sizeof(buf), "%s", name);
 	norm(buf);
-	for(i = 0; i < npanels; i++)
+	for(i = npanels - 1; i >= 0; i--)
 		if(!strcmp(panels[i], buf))
 			return;
-	if(npanels < MK_MAX_PANELS)
-		panels[npanels++] = strdup(buf);
+	if(npanels == panels_cap)
+		panels = realloc(panels, (panels_cap = panels_cap ? panels_cap * 2 : 512) * sizeof(*panels));
+	panels[npanels++] = strdup(buf);
 }
 
 static int is_panel(const char *name) {
@@ -183,6 +184,8 @@ static void scan_text(const uint8_t *t, uint32_t size, char **lnames, int n) {
 			for(k = 1; k < nt; k++)
 				add_panel(tok[k]);
 		}
+		if(!strcasecmp(tok[0], "frame"))
+			add_panel(tok[1]);
 		if(!strcasecmp(tok[0], "remap") && nt >= 3 && nremaps < MAX_REMAPS) {
 			char key[264];
 			int k;
