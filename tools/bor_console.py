@@ -600,8 +600,10 @@ try:
                 continue
         if a.modo and lv0 is None and 'modo' not in R and b.read_uint32(SYM['ob_menu']) & 15 == 1:
             # Choose Mode, on New Game: the list of modes opens over it (ob_menu stays as it is), its first line lit
-            for x in ['game'] + ['down'] * a.modo: press(b, 0); time.sleep(0.7); press(b, 1 << BITS[x]); time.sleep(0.3)
-            press(b, 0); time.sleep(0.7); shot(b, 'modo-elegido'); press(b, 1 << BITS['game']); time.sleep(0.3); press(b, 0); time.sleep(1.5)
+            # (taps counted in frames: at gwemu's worst one frame lasts longer than a timed press, and the press was lost)
+            press(b, 0); imagenes(b, 14)
+            for x in ['game'] + ['down'] * a.modo: toque(b, x)
+            shot(b, 'modo-elegido'); toque(b, 'game')
             R['modo'] = {'pedido': a.modo}; say('modo pedido', a.modo); continue
         if a.elige and lv0 is None and 'elige' not in R and b.read_uint32(SYM['selectScreen']):
             press(b, 0); time.sleep(3); shot(b, 'elige-00'); R['elige'] = []
