@@ -46,6 +46,7 @@ A.add_argument('--tramos', type=int, default=0, help='after the play, this many 
 A.add_argument('--desde', type=int, default=0, help='with --tramos: the first skip goes to this entry of the level order (current_level is set to one less first)')
 A.add_argument('--menu', action='store_true', help="boot to the launcher (no game), find the OpenBOR tab by its header logo and save its screenshot as menu-openbor.png")
 A.add_argument('--cargar', action='store_true', help="at the game's Choose Mode menu take Load Game, then Start Game: the run plays from the level the game saved (R['cargar'] = that level)")
+A.add_argument('--modo', type=int, default=0, help="at Choose Mode take New Game, then go down this many lines in the game's list of modes; the mode the level belongs to is read back (current_set)")
 A.add_argument('--ranura', default='', help="save states through the core's test hook (ob_ss_test), after the play: 'guarda:S' saves in slot S, jumps to the next level and loads S back (the level must come back and the game go on); 'carga:S:N' jumps a level, loads S and expects level index N; 'arranque:S:N' the same through the launch path (the next frame, the firmware's slot name); 'rechaza:S' expects S refused and the game going on")
 A.add_argument('--lanzador', default='', help="TAB:CURSOR: the save slots as a user does them, all through the real menus: from the launcher's list New game, next level, Save & Quit; Resume game from the list; Quit; New game, Reload from the pause menu. The game must have no slot file yet. TAB:CURSOR:solo only resumes the game's one slot, made by another run (--ranura guarda:0 boots straight into the game: another heap and stack)")
 A.add_argument('--parada-tramo', type=int, default=15, help='with --tramos: seconds without a frame that end the walk as a stall (gwemu loads slower)')
@@ -559,7 +560,8 @@ try:
                 if ptr: fx[n + '_hdr'] = [hex(b.read_uint32(ptr + 4 * i)) for i in range(5)]
             try:   # the stack: the exception frame (r0-r3, r12, lr, pc, xpsr) is in it
                 b.halt(); sp = b.read_register('sp')
-                fx['sp'] = hex(sp); fx['pila'] = [hex(b.read_uint32(sp + 4 * i)) for i in range(48)]
+                k = min(48, (0x20020000 - sp) // 4) if 0x20000000 <= sp < 0x20020000 else 48   # not past the end of the DTCM
+                fx['sp'] = hex(sp); fx['pc'] = hex(b.read_register('pc')); fx['pila'] = [hex(b.read_uint32(sp + 4 * i)) for i in range(k)]
                 b.resume()
             except Exception as e: fx['pila'] = repr(e)
             try: open(OUT + '/logbuf-fallo.txt', 'wb').write(bytes(b.read_memory(0x30000008, 0x1000)).replace(b'\0', b''))
@@ -570,6 +572,9 @@ try:
         sys.exit(3)
     if not tgt: b.write_uint32(0x58024530, 1 << 16)   # RCC_RSR.RMVF: from here on, the reset flags are this run's
     ro = b.read_uint32(SYM['ob_ro_flash']); say('código frío en', hex(ro))
+    if a.emu:      # the firmware's log of a good boot, to compare with that of a bad one
+        try: open(OUT + '/logbuf.txt', 'wb').write(bytes(b.read_memory(0x30000008, 0x1000)).replace(b'\0', b''))
+        except Exception as e: say('log', repr(e))
     if a.teclas:
         teclas(b, a.teclas)
         if not a.play: say('fin de las teclas'); sys.exit(0)
@@ -593,6 +598,11 @@ try:
                     say('menú', {1: 'Choose Mode -> Load Game', 2: 'Load Game -> Start Game'}[m & 15])
                     if m & 15 == 2: R['cargar'] = 'pedida'
                 continue
+        if a.modo and lv0 is None and 'modo' not in R and b.read_uint32(SYM['ob_menu']) & 15 == 1:
+            # Choose Mode, on New Game: the list of modes opens over it (ob_menu stays as it is), its first line lit
+            for x in ['game'] + ['down'] * a.modo: press(b, 0); time.sleep(0.7); press(b, 1 << BITS[x]); time.sleep(0.3)
+            press(b, 0); time.sleep(0.7); shot(b, 'modo-elegido'); press(b, 1 << BITS['game']); time.sleep(0.3); press(b, 0); time.sleep(1.5)
+            R['modo'] = {'pedido': a.modo}; say('modo pedido', a.modo); continue
         if a.elige and lv0 is None and 'elige' not in R and b.read_uint32(SYM['selectScreen']):
             press(b, 0); time.sleep(3); shot(b, 'elige-00'); R['elige'] = []
             for k in range(a.elige):
@@ -618,6 +628,9 @@ try:
     if not c['level']:
         say('no llega al nivel en', a.menus, 's'); shot(b, 'sin-nivel'); sys.exit(4)
     R['nivel_a_los_s'] = round(time.monotonic() - t0, 1); say('nivel cargado a los', R['nivel_a_los_s'], 's')
+    if a.modo:
+        R.setdefault('modo', {'pedido': a.modo})['visto'] = b.read_uint32(SYM['current_set']); say('modo de la fase:', R['modo']['visto'], '(pedido %d)' % a.modo)
+        if R['modo']['visto'] != a.modo: say('PARADA: no es el modo pedido'); R['incidente'] = {'tipo': 'modo', 's': 0}
     R['nivel_inicial'] = b.read_uint32(SYM['current_level']); say('nivel inicial (índice)', R['nivel_inicial'], '| cargar:', R.get('cargar', 'no'))
     time.sleep(3)
     for k in range(3):   # the last press of the menus may land as the level starts, and pause it
