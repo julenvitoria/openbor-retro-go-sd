@@ -15,14 +15,23 @@
 void Interpreter_Init(Interpreter * pinterpreter, const char* name, List * pflist) {
 	memset(pinterpreter, 0, sizeof(Interpreter));
 	StackedSymbolTable_Init(&(pinterpreter->theSymbolTable), name);
-	Parser_Init(&(pinterpreter->theParser));
 	pinterpreter->ptheFunctionList = pflist;
 	List_Init(&(pinterpreter->theImportList));
 	List_Init(&(pinterpreter->theInstructionList));
+	pinterpreter->theInstructionList.no_hash = 1;	// the parser keeps the labels
+	pinterpreter->theInstructionList.no_strdup = 1;	// and their text
 	List_Init(&(pinterpreter->paramList));
 	Stack_Init(&(pinterpreter->theDataStack));
 	Stack_Init(&(pinterpreter->theLabelStack));
 	pp_context_init(&(pinterpreter->theContext));
+}
+
+static void free_parser(Interpreter * pinterpreter) {
+	if(!pinterpreter->theParser)
+		return;
+	Parser_Clear(pinterpreter->theParser);
+	free(pinterpreter->theParser);
+	pinterpreter->theParser = NULL;
 }
 
 void Interpreter_Clear(Interpreter * pinterpreter) {
@@ -33,7 +42,6 @@ void Interpreter_Clear(Interpreter * pinterpreter) {
 	pp_context_destroy(&(pinterpreter->theContext));
 
 	StackedSymbolTable_Clear(&(pinterpreter->theSymbolTable));
-	Parser_Clear(&(pinterpreter->theParser));
 	Interpreter_ClearImports(pinterpreter);
 	if(pinterpreter->theSolidListOfInstructionList) {
 		size = pinterpreter->theSolidListOfInstructionList->size;
@@ -57,6 +65,10 @@ void Interpreter_Clear(Interpreter * pinterpreter) {
 	List_Clear(&(pinterpreter->theInstructionList));
 	List_Clear(&(pinterpreter->paramList));
 	freeSolidList(pinterpreter->theSolidListOfInstructionList);
+	for(i = 0; i < pinterpreter->constantCount; i++)
+		ScriptVariant_Clear(&pinterpreter->theConstants[i]);
+	free(pinterpreter->theConstants);
+	free_parser(pinterpreter);
 	memset(pinterpreter, 0, sizeof(Interpreter));
 }
 
@@ -74,10 +86,14 @@ void Interpreter_Clear(Interpreter * pinterpreter) {
 s32 Interpreter_ParseText(Interpreter * pinterpreter, char* scriptText, u32 startingLineNumber, const char* path) {
 
 	//Parse the script
-	Parser_ParseText(&(pinterpreter->theParser), &(pinterpreter->theContext),
+	if(!pinterpreter->theParser) {
+		pinterpreter->theParser = malloc(sizeof(Parser));
+		Parser_Init(pinterpreter->theParser);
+	}
+	Parser_ParseText(pinterpreter->theParser, &(pinterpreter->theContext),
 			 &(pinterpreter->theInstructionList), scriptText, startingLineNumber, path);
 
-	if(pinterpreter->theParser.errorFound)
+	if(pinterpreter->theParser->errorFound)
 		return E_FAIL;
 	else
 		return S_OK;
@@ -297,7 +313,7 @@ s32 Interpreter_EvaluateCall(Interpreter * pinterpreter) {
 //only 'compile', dont realy use the operator.
 #define COMPILEUNARYOP \
 	if (pinterpreter->theDataStack.size >= 1){ \
-		pSVar1 = Stack_Top(&(pinterpreter->theDataStack)); \
+		pSVar1 = own_value(Stack_Top(&(pinterpreter->theDataStack))); \
 		pInstruction->theRef = pSVar1;\
 	} else hr = E_FAIL;
 
@@ -316,13 +332,13 @@ s32 Interpreter_EvaluateCall(Interpreter * pinterpreter) {
 //only 'compile', dont realy use the operator
 #define COMPILEBINARYOP \
 	if (pinterpreter->theDataStack.size >= 2){ \
-		pSVar2 = Stack_Top(&(pinterpreter->theDataStack)); \
+		pSVar2 = value_of(Stack_Top(&(pinterpreter->theDataStack))); \
 		Stack_Pop(&(pinterpreter->theDataStack)); \
-		pSVar1 = Stack_Top(&(pinterpreter->theDataStack)); \
+		pSVar1 = value_of(Stack_Top(&(pinterpreter->theDataStack))); \
 		Stack_Pop(&(pinterpreter->theDataStack)); \
 		pRetVal = (ScriptVariant*)malloc(sizeof(ScriptVariant));\
 		ScriptVariant_Init(pRetVal);\
-		Stack_Push(&(pinterpreter->theDataStack),(void*)pRetVal); \
+		Stack_Push(&(pinterpreter->theDataStack),(void*)pInstruction); \
 		pInstruction->theVal = pRetVal;\
 		pInstruction->theRef = pSVar1;\
 		pInstruction->theRef2 = pSVar2;\
@@ -334,7 +350,239 @@ s32 Interpreter_EvaluateCall(Interpreter * pinterpreter) {
 #define BINARYOP(x)  \
 	ScriptVariant_Copy(pInstruction->theVal, x(pInstruction->theRef, pInstruction->theRef2));
 
+#define ISCONST(x) ((x)->OpCode == CONSTSTR || (x)->OpCode == CONSTDBL || (x)->OpCode == CONSTINT)
+
+/* GNW: while compiling, the data stack holds the instruction each value comes
+   from. A constant is copied before each use only for who may change it (a
+   unary operator, and see Script_MapConstants()); the others read the
+   constant. */
+
+static ScriptVariant *value_of(Instruction * from) {
+	if(!from)
+		return NULL;
+	return ISCONST(from) && from->theVal2 ? from->theVal2 : from->theVal;
+}
+
+static ScriptVariant *own_value(Instruction * from) {
+	if(from && ISCONST(from) && !from->theVal2) {
+		Instruction_NewData2(from);
+		ScriptVariant_Copy(from->theVal2, from->theVal);
+	}
+	return value_of(from);
+}
+
+/* the labels by name */
+#define LABEL_BUCKETS 64
+typedef struct {
+	ParsedLabel *labels;
+	int buckets[LABEL_BUCKETS];
+} labeltable_t;
+
+static unsigned label_hash(const char *name) {
+	unsigned h = 0;
+	while(*name)
+		h = h * 31 + (unsigned char) *name++;
+	return h % LABEL_BUCKETS;
+}
+
+static void hash_labels(labeltable_t * table, ParsedCode * code) {
+	unsigned h;
+	int i;
+	for(i = 0; i < LABEL_BUCKETS; i++)
+		table->buckets[i] = -1;
+	table->labels = code->labels;
+	// backwards, so the first of two equal labels is the one found
+	for(i = code->labelcount - 1; i >= 0; i--) {
+		h = label_hash(code->labels[i].name);
+		code->labels[i].next = table->buckets[h];
+		table->buckets[h] = i;
+	}
+}
+
+static Instruction **find_label(labeltable_t * table, SolidList * solid, const char *name) {
+	int i;
+	if(!name)
+		return NULL;
+	for(i = table->buckets[label_hash(name)]; i >= 0; i = table->labels[i].next)
+		if(!strcmp(table->labels[i].name, name))
+			return (Instruction **) &(solid->solidlist[table->labels[i].target]);
+	return NULL;
+}
+
+/* GNW: does it do nothing once compiled? A constant does when nobody keeps a
+   copy of it to change: the others read it where share_constants() left it. */
+#define ISEMPTY(x) ((x)->OpCode == NOOP || (x)->OpCode == PUSH || (x)->OpCode == POP || (x)->OpCode == CLEAN \
+		    || (ISCONST(x) && !(x)->theVal2))
+
+/* a constant that moved: ptrVal says where */
+#define VT_MOVED ((VARTYPE) 0x56)
+
+static ScriptVariant *moved(ScriptVariant * var) {
+	while(var && var->vt == VT_MOVED)
+		var = (ScriptVariant *) var->ptrVal;
+	return var;
+}
+
+static int same_constant(ScriptVariant * a, ScriptVariant * b) {
+	if(a->vt != b->vt)
+		return 0;
+	if(a->vt == VT_INTEGER)
+		return a->lVal == b->lVal;
+	if(a->vt == VT_DECIMAL)
+		return !memcmp(&a->dblVal, &b->dblVal, sizeof(a->dblVal));
+	return a->vt == VT_STR && !strcmp(StrCache_Get(a->strVal), StrCache_Get(b->strVal));
+}
+
+static unsigned constant_hash(ScriptVariant * var) {
+	const char *c;
+	unsigned h = var->vt;
+	double d;
+	if(var->vt == VT_INTEGER)
+		h += (unsigned) var->lVal;
+	else if(var->vt == VT_DECIMAL) {
+		d = var->dblVal * 16;
+		h += (unsigned) (d > -1e9 && d < 1e9 ? (int) d : 0);
+	} else if(var->vt == VT_STR)
+		for(c = StrCache_Get(var->strVal); *c; c++)
+			h = h * 31 + (unsigned char) *c;
+	return h % 64;
+}
+
+/* puts the constants nobody changes in one array, each once */
+static void share_constants(Interpreter * pinterpreter) {
+	SolidList *solid = pinterpreter->theSolidListOfInstructionList, *params;
+	Instruction *pins;
+	ScriptVariant *var, *all;
+	struct bucket {
+		struct bucket *next;
+		ScriptVariant *var;
+	} *buckets[64], *b;
+	int i, j, count = 0;
+	unsigned h;
+
+	if(pinterpreter->theConstants)
+		return;
+	memset(buckets, 0, sizeof(buckets));
+	for(i = 0; i < solid->size; i++) {
+		pins = (Instruction *) solid->solidlist[i];
+		if(!ISCONST(pins) || pins->theVal2)
+			continue;
+		var = pins->theVal;
+		h = constant_hash(var);
+		for(b = buckets[h]; b && !same_constant(b->var, var); b = b->next) ;
+		if(b) {
+			ScriptVariant_Clear(var);
+			var->vt = VT_MOVED;
+			var->ptrVal = b->var;
+			continue;
+		}
+		b = malloc(sizeof(*b));
+		b->var = var;
+		b->next = buckets[h];
+		buckets[h] = b;
+		count++;
+	}
+	if(!count)
+		return;
+	all = pinterpreter->theConstants = malloc(sizeof(ScriptVariant) * count);
+	pinterpreter->constantCount = count;
+	count = 0;
+	for(h = 0; h < 64; h++)
+		while((b = buckets[h])) {
+			buckets[h] = b->next;
+			all[count] = *b->var;	// a string goes with it
+			b->var->vt = VT_MOVED;
+			b->var->ptrVal = &all[count++];
+			free(b);
+		}
+	for(i = 0; i < solid->size; i++) {
+		pins = (Instruction *) solid->solidlist[i];
+		if(ISCONST(pins))
+			continue;
+		pins->theRef = moved(pins->theRef);
+		switch (pins->OpCode) {
+			case CALL:
+				if((params = pins->theSolidListOfRefList))
+					for(j = 0; j < params->size; j++)
+						params->solidlist[j] = moved((ScriptVariant *) params->solidlist[j]);
+				break;
+			case JUMP:
+			case JUMPR:
+			case Branch_FALSE:
+			case Branch_TRUE:
+				break;
+			default:
+				pins->theRef2 = moved(pins->theRef2);
+				break;
+		}
+	}
+	for(i = 0; i < solid->size; i++) {
+		pins = (Instruction *) solid->solidlist[i];
+		if(ISCONST(pins) && pins->theVal && pins->theVal->vt == VT_MOVED) {
+			free(pins->theVal);
+			pins->theVal = NULL;
+		}
+	}
+}
+
+/* leaves out the instructions that do nothing: more than half of a script.
+   Once the engine has translated the names in the constants. */
+void Interpreter_Finish(Interpreter * pinterpreter) {
+	SolidList *old = pinterpreter->theSolidListOfInstructionList, *solid;
+	Instruction *pins, **from;
+	int i, count = 0, *place;	// place[i]: where the first one kept from i on goes
+
+	if(!old)
+		return;
+	share_constants(pinterpreter);
+	from = (Instruction **) old->solidlist;
+	place = malloc(sizeof(int) * (old->size + 1));
+	for(i = 0; i < old->size; i++) {
+		place[i] = count;
+		if(!ISEMPTY(from[i]))
+			count++;
+	}
+	place[i] = count;
+	solid = malloc(sizeof(SolidList) + sizeof(void *) * (count + 1));
+	solid->solidlist = (void **) (solid + 1);
+	solid->size = count;
+	solid->index = 0;
+	for(i = 0; i < old->size; i++) {
+		pins = from[i];
+		if(ISEMPTY(pins)) {
+			Instruction_Clear(pins);
+			free(pins);
+			continue;
+		}
+		solid->solidlist[place[i]] = pins;
+		switch (pins->OpCode) {
+			case CALL:	// goes on at its target, unless it is in an import
+				if(pins->ptheJumpTarget >= from && pins->ptheJumpTarget < from + old->size)
+					pins->ptheJumpTarget =
+					    (Instruction **) solid->solidlist + place[pins->ptheJumpTarget - from];
+				break;
+			case JUMP:
+			case JUMPR:
+			case Branch_FALSE:
+			case Branch_TRUE:	// go on at the one after their target
+				pins->ptheJumpTarget =
+				    (Instruction **) solid->solidlist + place[pins->ptheJumpTarget - from + 1] - 1;
+				break;
+			default:
+				break;
+		}
+	}
+	if(pinterpreter->pMainEntry)
+		pinterpreter->pMainEntry = (Instruction **) solid->solidlist + place[pinterpreter->pMainEntry - from];
+	free(place);
+	freeSolidList(old);
+	pinterpreter->theSolidListOfInstructionList = solid;
+}
+
 s32 Interpreter_CompileInstructions(Interpreter * pinterpreter) {
+	labeltable_t labels;
+	ParsedCode *code;
+	SolidList *solid, *params;
 	int i, j, size;
 	Instruction *pInstruction = NULL;
 	Token *pToken;
@@ -361,19 +609,27 @@ s32 Interpreter_CompileInstructions(Interpreter * pinterpreter) {
 	// We are done appending to the script at this point, so free the preprocessor context
 	pp_context_destroy(&(pinterpreter->theContext));
 
-#ifdef USE_INDEX
-	// it seems the list is used readonly here, so lets create an index for faster lookup
-	List_CreateIndices(&(pinterpreter->theInstructionList));
-#endif
-
-	if(List_FindByName(&(pinterpreter->theInstructionList), "main"))
-		pinterpreter->mainEntryIndex = List_GetIndex(&(pinterpreter->theInstructionList));
-	else
-		pinterpreter->mainEntryIndex = -1;
-	List_Reset(&(pinterpreter->theInstructionList));
-	size = List_GetSize(&(pinterpreter->theInstructionList));
+	// a solid list can be referenced by index
+	pinterpreter->pMainEntry = NULL;
+	if(!pinterpreter->theParser)
+		return hr;	// nothing was parsed
+	code = &(pinterpreter->theParser->code);
+	solid = pinterpreter->theSolidListOfInstructionList = malloc(sizeof(SolidList));
+	solid->solidlist = (void **) code->code;
+	size = solid->size = code->size;
+	solid->index = 0;
+	code->code = NULL;	// now the solid list's
+	code->size = code->room = 0;
+	hash_labels(&labels, code);
+	pinterpreter->pMainEntry = find_label(&labels, solid, "main");
 	for(i = 0; i < size; i++) {
-		pInstruction = (Instruction *) List_Retrieve(&(pinterpreter->theInstructionList));
+		pInstruction = (Instruction *) solid->solidlist[i];
+		// what it was parsed from leaves its place to what it is compiled to
+		pToken = pInstruction->theToken;
+		pLabel = pInstruction->Label;
+		pInstruction->theToken = NULL;
+		pInstruction->Label = NULL;
+		pInstruction->compiled = 1;
 		//The OpCode will tell us what operation to perform.
 		switch (pInstruction->OpCode) {
 				//Push a constant string
@@ -383,27 +639,25 @@ s32 Interpreter_CompileInstructions(Interpreter * pinterpreter) {
 				//Push a constant integer
 			case CONSTINT:
 				//convert to constant first
-				Instruction_ConvertConstant(pInstruction);
-				Instruction_NewData2(pInstruction);
-				ScriptVariant_Copy(pInstruction->theVal2, pInstruction->theVal);
-				Stack_Push(&(pinterpreter->theDataStack), (void *) pInstruction->theVal2);
+				Instruction_ConvertConstant(pInstruction, pToken, pLabel);
+				Stack_Push(&(pinterpreter->theDataStack), (void *) pInstruction);
 				break;
 
 				//Load a value into the data stack
 			case LOAD:
-				hr = Interpreter_GetValueByRef(pinterpreter, pInstruction->theToken->theSource,
+				hr = Interpreter_GetValueByRef(pinterpreter, pToken->theSource,
 							       &(pInstruction->theRef));
 				// cache value
 				Instruction_NewData(pInstruction);
 				//push the value, not ref
-				Stack_Push(&(pinterpreter->theDataStack), (void *) (pInstruction->theVal));
+				Stack_Push(&(pinterpreter->theDataStack), (void *) pInstruction);
 				break;
 
 				//Save a value from the data stack
 			case SAVE:
-				pSVar2 = (ScriptVariant *) Stack_Top(&(pinterpreter->theDataStack));
+				pSVar2 = value_of(Stack_Top(&(pinterpreter->theDataStack)));
 				Stack_Pop(&(pinterpreter->theDataStack));
-				hr = Interpreter_GetValueByRef(pinterpreter, pInstruction->theToken->theSource,
+				hr = Interpreter_GetValueByRef(pinterpreter, pToken->theSource,
 							       &(pInstruction->theRef));
 				pInstruction->theRef2 = pSVar2;
 				break;
@@ -456,7 +710,6 @@ s32 Interpreter_CompileInstructions(Interpreter * pinterpreter) {
 				//Create a new CSymbol and add it to the symbol table
 			case PARAM:
 				Instruction_NewData(pInstruction);	//cache the the new variant
-				pToken = pInstruction->theToken;
 				pSymbol = (Symbol *) malloc(sizeof(Symbol));
 				Symbol_Init(pSymbol, pToken->theSource, 0, NULL, pInstruction);
 				StackedSymbolTable_AddSymbol(&(pinterpreter->theSymbolTable), pSymbol);
@@ -465,75 +718,54 @@ s32 Interpreter_CompileInstructions(Interpreter * pinterpreter) {
 				//Call the specified method, and pass in a ScriptVariant* to receive the
 				//return value.  If it's not NULL, then push it onto the data stack.
 			case CALL:
-				//We need to be able to jump back to this instruction when the call is
-				//over, so copy this instruction's label onto the label stack
-				pLabel = List_GetName(&(pinterpreter->theInstructionList));
-				pToken = pInstruction->theToken;
-
-				pInstruction->theJumpTargetIndex = -1;
-				pInstruction->functionRef = NULL;
 				//cache the jump target
-				if(List_FindByName(&(pinterpreter->theInstructionList), pToken->theSource)) {
-					pInstruction->theJumpTargetIndex =
-					    List_GetIndex(&(pinterpreter->theInstructionList));
-					List_FindByName(&(pinterpreter->theInstructionList), (char *) pLabel);	//hop back
-				} else if(List_FindByName(pinterpreter->ptheFunctionList, pToken->theSource)) {
-					pInstruction->functionRef =
-					    (SCRIPTFUNCTION) List_Retrieve(pinterpreter->ptheFunctionList);
-				} else	// can't find the jump target
-				{
-					hr = E_FAIL;
+				pInstruction->ptheJumpTarget = find_label(&labels, solid, pToken->theSource);
+				if(!pInstruction->ptheJumpTarget) {
+					if(List_FindByName(pinterpreter->ptheFunctionList, pToken->theSource))
+						pInstruction->functionRef =
+						    (SCRIPTFUNCTION) List_Retrieve(pinterpreter->ptheFunctionList);
+					else	// can't find the jump target
+						hr = E_FAIL;
 				}
 				//cache the paramCount
-				pSVar1 = (ScriptVariant *) Stack_Top(&(pinterpreter->theDataStack));
+				pSVar1 = value_of(Stack_Top(&(pinterpreter->theDataStack)));
 				Stack_Pop(&(pinterpreter->theDataStack));
 				pInstruction->theRef = pSVar1;
-				//printf("#%u\n", pInstruction->theRef);
-				// alloc the param ref list;
-				pInstruction->theRefList = (List *) malloc(sizeof(List));
-				List_Init(pInstruction->theRefList);
 				//cache parameter list
-				for(j = 0; j < pSVar1->lVal; j++) {
-					pSVar2 = (ScriptVariant *) Stack_Top(&(pinterpreter->theDataStack));
-					Stack_Pop(&(pinterpreter->theDataStack));
-					List_InsertAfter(pInstruction->theRefList, (void *) pSVar2, NULL);
+				if(pSVar1->lVal > 0) {
+					params = malloc(sizeof(SolidList) + sizeof(void *) * pSVar1->lVal);
+					params->solidlist = (void **) (params + 1);
+					params->size = pSVar1->lVal;
+					params->index = 0;
+					for(j = 0; j < pSVar1->lVal; j++) {
+						params->solidlist[j] = value_of(Stack_Top(&(pinterpreter->theDataStack)));
+						Stack_Pop(&(pinterpreter->theDataStack));
+					}
+					pInstruction->theSolidListOfRefList = params;
 				}
-				pInstruction->theSolidListOfRefList = SolidListFromList(pInstruction->theRefList);
 				//cache the return value
 				Instruction_NewData(pInstruction);
-				List_GotoNext(&(pinterpreter->theInstructionList));
-				if(((Instruction *) List_Retrieve(&(pinterpreter->theInstructionList)))->OpCode !=
-				   CLEAN) {
-					Stack_Push(&(pinterpreter->theDataStack), pInstruction->theVal);
-				}
-				List_GotoPrevious(&(pinterpreter->theInstructionList));
+				if(i + 1 >= size || ((Instruction *) solid->solidlist[i + 1])->OpCode != CLEAN)
+					Stack_Push(&(pinterpreter->theDataStack), (void *) pInstruction);
 				break;
 
 				//Jump to the specified label
 			case JUMP:
-				pLabel = pInstruction->Label;
 				//cache the jump target
-				if(List_FindByName(&(pinterpreter->theInstructionList), (char *) pLabel)) {
-					pInstruction->theJumpTargetIndex =
-					    List_GetIndex(&(pinterpreter->theInstructionList));
-					List_Includes(&(pinterpreter->theInstructionList), pInstruction);	// hop back
-				} else
+				pInstruction->ptheJumpTarget = find_label(&labels, solid, pLabel);
+				if(!pInstruction->ptheJumpTarget)
 					hr = E_FAIL;
 				break;
 
 				//Jump to the end of function, infact it is return
 			case JUMPR:
-				pSVar1 = (ScriptVariant *) Stack_Top(&(pinterpreter->theDataStack));
+				pSVar1 = value_of(Stack_Top(&(pinterpreter->theDataStack)));
 				Stack_Pop(&(pinterpreter->theDataStack));
 				// cache the return value
 				pInstruction->theRef = pSVar1;
-				pLabel = pInstruction->Label;
 				//cache the jump target
-				if(List_FindByName(&(pinterpreter->theInstructionList), (char *) pLabel)) {
-					pInstruction->theJumpTargetIndex =
-					    List_GetIndex(&(pinterpreter->theInstructionList));
-					List_Includes(&(pinterpreter->theInstructionList), pInstruction);	// hop back
-				} else
+				pInstruction->ptheJumpTarget = find_label(&labels, solid, pLabel);
+				if(!pInstruction->ptheJumpTarget)
 					hr = E_FAIL;
 				break;
 
@@ -542,16 +774,12 @@ s32 Interpreter_CompileInstructions(Interpreter * pinterpreter) {
 				//Jump if the top ScriptVariant resolves to true
 			case Branch_TRUE:
 				//cache the reference target
-				pLabel = pInstruction->Label;
-				pSVar1 = Stack_Top(&(pinterpreter->theDataStack));
+				pSVar1 = value_of(Stack_Top(&(pinterpreter->theDataStack)));
 				pInstruction->theRef = pSVar1;
 				Stack_Pop(&(pinterpreter->theDataStack));
 				//cache the jump target
-				if(List_FindByName(&(pinterpreter->theInstructionList), (char *) pLabel)) {
-					pInstruction->theJumpTargetIndex =
-					    List_GetIndex(&(pinterpreter->theInstructionList));
-					List_Includes(&(pinterpreter->theInstructionList), pInstruction);	// hop back
-				} else
+				pInstruction->ptheJumpTarget = find_label(&labels, solid, pLabel);
+				if(!pInstruction->ptheJumpTarget)
 					hr = E_FAIL;
 				break;
 
@@ -564,7 +792,7 @@ s32 Interpreter_CompileInstructions(Interpreter * pinterpreter) {
 				//number of arguments we have
 			case CHECKARG:
 				//cache the argument count
-				Instruction_ConvertConstant(pInstruction);
+				Instruction_ConvertConstant(pInstruction, pToken, pLabel);
 				break;
 
 				//This instructs the interpreter to clean one value off the stack.
@@ -610,70 +838,17 @@ s32 Interpreter_CompileInstructions(Interpreter * pinterpreter) {
 		// if we fail, go back to normal, clear up the compile productions
 		if(FAILED(hr)) {
 			printf("\nScript compile error in '%s': %s line %d, column %d\n",
-			       pinterpreter->theSymbolTable.name,
-			       (pInstruction->theToken) ? pInstruction->theToken->theSource : "",
-			       (pInstruction->theToken) ? pInstruction->theToken->theTextPosition.row : -1,
-			       (pInstruction->theToken) ? pInstruction->theToken->theTextPosition.col : -1);
-			List_Reset(&(pinterpreter->theInstructionList));
-			for(i = 0; i < size; i++) {
-				pInstruction = (Instruction *) List_Retrieve(&(pinterpreter->theInstructionList));
-				if(pInstruction->theVal)
-					free(pInstruction->theVal);
-				if(pInstruction->theRefList) {
-					List_Clear(pInstruction->theRefList);
-					free(pInstruction->theRefList);
-				}
-				pInstruction->theRef = pInstruction->theRef2 = NULL;
-				List_GotoNext(&(pinterpreter->theInstructionList));
-			}
-			List_Clear(&(pinterpreter->theInstructionList));
-			pinterpreter->mainEntryIndex = -1;
+			       pinterpreter->theSymbolTable.name, pToken->theSource,
+			       pToken->theTextPosition.row, pToken->theTextPosition.col);
+			pinterpreter->pMainEntry = NULL;
 			break;
 		}
-		List_GotoNext(&(pinterpreter->theInstructionList));
 	}
 
-	// clear some unused properties
-	List_Reset(&(pinterpreter->theInstructionList));
-	size = List_GetSize(&(pinterpreter->theInstructionList));
-	for(i = 0; i < size; i++) {
-		pInstruction = (Instruction *) List_Retrieve(&(pinterpreter->theInstructionList));
-		// we might not need these 2, free them to cut some memory usage
-		if(pInstruction->theToken) {
-			free(pInstruction->theToken);
-			pInstruction->theToken = NULL;
-		}
-		if(pInstruction->Label) {
-			free(pInstruction->Label);
-			pInstruction->Label = NULL;
-		}
-		List_GotoNext(&(pinterpreter->theInstructionList));
-	}
-
-	// make a solid list that can be referenced by index
-	pinterpreter->theSolidListOfInstructionList = SolidListFromList(&(pinterpreter->theInstructionList));
+	free_parser(pinterpreter);	// with the texts
 	StackedSymbolTable_Clear(&(pinterpreter->theSymbolTable));
 	List_Clear(&(pinterpreter->theDataStack));
 	List_Clear(&(pinterpreter->theLabelStack));
-
-	// convert mainEntryIndex (int) to pMainEntry (Instruction**)
-	if(pinterpreter->mainEntryIndex >= 0)
-		pinterpreter->pMainEntry =
-		    (Instruction
-		     **) (&(pinterpreter->theSolidListOfInstructionList->solidlist[pinterpreter->mainEntryIndex]));
-	else
-		pinterpreter->pMainEntry = NULL;
-
-	// convert theJumpTargetIndex (int) to ptheJumpTarget (Instruction**)
-	for(i = 0; i < size; i++) {
-		pInstruction = (Instruction *) (pinterpreter->theSolidListOfInstructionList->solidlist[i]);
-		if(pInstruction->theJumpTargetIndex >= 0)
-			pInstruction->ptheJumpTarget =
-			    (Instruction **) & (pinterpreter->theSolidListOfInstructionList->
-						solidlist[pInstruction->theJumpTargetIndex]);
-		else
-			pInstruction->ptheJumpTarget = NULL;
-	}
 
 	return hr;
 }
@@ -690,6 +865,7 @@ s32 Interpreter_EvalInstruction(Interpreter * pinterpreter) {
 	Instruction *pInstruction = NULL;
 	Instruction *currentCall;
 	Instruction *returnEntry;
+	SolidList *params;
 
 	//Retrieve the current instruction from the list
 	pInstruction = *((Instruction **) pinterpreter->pCurrentInstruction);
@@ -704,7 +880,8 @@ s32 Interpreter_EvalInstruction(Interpreter * pinterpreter) {
 			case CONSTDBL:
 				//Push a constant integer
 			case CONSTINT:
-				ScriptVariant_Copy(pInstruction->theVal2, pInstruction->theVal);
+				if(pInstruction->theVal2)
+					ScriptVariant_Copy(pInstruction->theVal2, pInstruction->theVal);
 				break;
 
 				//Load a value into the data stack
@@ -818,11 +995,12 @@ s32 Interpreter_EvalInstruction(Interpreter * pinterpreter) {
 				if(pinterpreter->pCurrentCall) {
 					//copy value from the cached parameter
 					currentCall = *(pinterpreter->pCurrentCall);
-					ScriptVariant_Copy(pInstruction->theVal,
-							   (ScriptVariant *) (currentCall->theSolidListOfRefList->
-									      solidlist[currentCall->theRefList->
-											index]));
-					currentCall->theRefList->index++;
+					params = currentCall->theSolidListOfRefList;
+					if(params && params->index < params->size)
+						ScriptVariant_Copy(pInstruction->theVal,
+								   (ScriptVariant *) params->solidlist[params->index++]);
+					else
+						hr = E_FAIL;
 				} else
 					hr = E_FAIL;
 				//else
@@ -833,7 +1011,8 @@ s32 Interpreter_EvalInstruction(Interpreter * pinterpreter) {
 				//Call the specified method, and pass in a ScriptVariant* to receive the
 				//return value.  If it's not NULL, then push it onto the data stack.
 			case CALL:
-				pInstruction->theRefList->index = 0;
+				if(pInstruction->theSolidListOfRefList)
+					pInstruction->theSolidListOfRefList->index = 0;
 				hr = Interpreter_Call(pinterpreter);
 				//Reset the m_bCallCompleted flag back to false
 				pinterpreter->bCallCompleted = FALSE;
@@ -897,8 +1076,8 @@ s32 Interpreter_EvalInstruction(Interpreter * pinterpreter) {
 					currentCall = *(pinterpreter->pCurrentCall);
 					if(pInstruction->theVal->lVal != currentCall->theRef->lVal) {
 						printf
-						    ("Runtime error: argument count(%d) doesn't match, check your function call: %s.\n",
-						     (int) pInstruction->theVal->lVal, currentCall->Label);
+						    ("Runtime error: argument count(%d) doesn't match, check your function calls.\n",
+						     (int) pInstruction->theVal->lVal);
 						hr = E_FAIL;
 					}
 				}

@@ -119,13 +119,50 @@ static tlsf_t owner(void *p)
                    ((uintptr_t)p >= big2_lo && (uintptr_t)p < big2_hi)) ? big : heap;
 }
 
+/* TLSF rounds a request up to its next size class, so it does not see that a
+   free block of the request's own class is large enough: the 75 KB one screen
+   left did not serve the next screen. Look there. */
+static void *take_same_class(tlsf_t t, size_t n)
+{
+    control_t *c = tlsf_cast(control_t *, t);
+    const size_t size = adjust_request_size(n, ALIGN_SIZE);
+    int fl, sl;
+    if (!size) return NULL;
+    mapping_insert(size, &fl, &sl);
+    if (fl >= FL_INDEX_COUNT) return NULL;
+    for (block_header_t *b = c->blocks[fl][sl]; b != &c->block_null; b = b->next_free)
+        if (block_size(b) >= size) {
+            remove_free_block(c, b, fl, sl);
+            return block_prepare_used(c, b, size);
+        }
+    return NULL;
+}
+
+/* the end of a free block, not its start: the small blocks that spill into
+   the big ones' heap stay together, and leave its room in one piece */
+static void *take_end(tlsf_t t, size_t n)
+{
+    control_t *c = tlsf_cast(control_t *, t);
+    const size_t size = adjust_request_size(n, ALIGN_SIZE);
+    block_header_t *b = block_locate_free(c, size);
+    if (b && block_can_split(b, size) && block_size(b) - size >= sizeof(block_header_t))
+        b = block_trim_free_leading(c, b, block_size(b) - size);
+    return block_prepare_used(c, b, size);
+}
+
 /* a block of n bytes from the heap its size calls for, else the other */
 static void *take(size_t n)
 {
-    tlsf_t first = big && n >= BIG_MIN ? big : heap;
-    tlsf_t other = first == big ? heap : big;
-    void *p = tlsf_malloc(first, n);
-    if (!p && other) p = tlsf_malloc(other, n);
+    void *p;
+    if (big && n >= BIG_MIN) {
+        if (!(p = take_same_class(big, n)) && !(p = tlsf_malloc(big, n)) && !(p = tlsf_malloc(heap, n)))
+            p = take_same_class(heap, n);
+        return p;
+    }
+    p = tlsf_malloc(heap, n);
+    if (!p && big) p = take_end(big, n);
+    if (!p) p = take_same_class(heap, n);
+    if (!p && big) p = take_same_class(big, n);
     return p;
 }
 

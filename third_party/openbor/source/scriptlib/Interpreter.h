@@ -25,7 +25,7 @@ typedef struct Interpreter {
 	List paramList;
 	Stack theDataStack;
 	Stack theLabelStack;
-	Parser theParser;
+	Parser *theParser;	// there from the first text parsed until it is compiled
 	pp_context theContext;
 
 	Instruction **pCurrentInstruction;
@@ -36,6 +36,9 @@ typedef struct Interpreter {
 		int mainEntryIndex;
 	};
 	int bHasImmediateCode;
+
+	ScriptVariant *theConstants;	// GNW: see Interpreter_Finish()
+	int constantCount;
 
 	bool bCallCompleted;
 	bool bMainCompleted;
@@ -50,6 +53,7 @@ s32 Interpreter_GetValueByRef(Interpreter * pinterpreter, const char* variable, 
 s32 Interpreter_EvaluateImmediate(Interpreter * pinterpreter);
 s32 Interpreter_EvaluateCall(Interpreter * pinterpreter);
 s32 Interpreter_CompileInstructions(Interpreter * pinterpreter);
+void Interpreter_Finish(Interpreter * pinterpreter);
 s32 Interpreter_Call(Interpreter * pinterpreter);
 s32 Interpreter_EvalInstruction(Interpreter * pinterpreter);
 void Interpreter_Reset(Interpreter * pinterpreter);

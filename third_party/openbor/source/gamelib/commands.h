@@ -874,7 +874,7 @@ List *createModelCommandList(void);
 modelCommands getModelCommand(List * list, char *usercommand);
 
 List *createModelAttackCommandList(void);
-modelAttackCommands getModelAttackCommand(List * list, char *usercommand);
+int getModelAttackCommand(List * list, char *usercommand);
 
 List *createModelstxtCommandList(void);
 modelstxtCommands getModelstxtCommand(List * list, char *usercommand);

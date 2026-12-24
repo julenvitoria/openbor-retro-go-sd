@@ -99,6 +99,7 @@ typedef struct List {
 	int initdone;
 #endif
 	int no_strdup:1;
+	int no_hash:1;		/* never searched by name */
 } List;
 
 void List_Set_UseStrdup(List* list, int use);

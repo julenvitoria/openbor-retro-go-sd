@@ -254,3 +254,88 @@ gwemu; every entry of BoR Xtra, Rage of the Streets and Teenage Mutant Ninja
 Turtles was walked on the PC with the address sanitizer, and a pack with
 scripts written for the test ran them there. The next release waits for the
 whole round on the console.
+
+## Scripts in less memory (branch `script-memory`, 2026-12-24)
+
+Games with long scripts (Masters of the Universe, the Golden Axe remakes) ran
+out of memory while a character's script was being compiled. With some 4,000
+instructions loaded, there were at the same time: the model's text and
+twice that for its script's; for each instruction its token (148 bytes, used or
+not) and, for a jump, a label of 129; the list with its nodes, a hash of names
+and an index; and the compiled script. Now:
+
+- each text of a script is kept once while it is compiled (`TextPool`), and an
+  instruction without one takes nothing;
+- `Instruction` is 24 bytes on the console instead of 44: what is only used to
+  compile it shares its place with what is only there afterwards;
+- the instructions go to an array function by function, so the list only holds
+  the one being parsed; a table of the labels alone finds the jumps;
+- a constant is copied before each use only for who may change it (a unary
+  operator, or a function that translates a name on each call); the others read
+  the constant itself. Once the names are translated, each value is kept once
+  per script, in one array, and its instructions go (`Interpreter_Finish()`);
+- the instructions that do nothing once compiled (scopes, empty ones, values
+  dropped: about a third) are left out, and the jumps moved to match;
+- a call's parameters are one block, not a list and an array;
+- the parser (1 KB per script) goes when its script is compiled;
+- the model's text goes before its script is parsed, and the text its script is
+  made in grows with it (it took twice the model's text, 34 KB in one block,
+  for 1 or 2 KB of script).
+
+A level's spawn entries (348 bytes each) are now asked for one by one: the
+level's block kept room for 200, 68 of its 88 KB, and most levels have 30 or
+40. With that, `LEVEL_MAX_SPAWNS` is 600 again, as in OpenBOR.
+
+Highest heap on the PC (64 bits: the pointers weigh double):
+
+| Game | Before | After |
+| --- | --- | --- |
+| Masters of the Universe, first part | 1,848 KB | 1,122 KB |
+| Golden Axe remake, first level (blend tables in the image) | 2,179 KB | 1,200 KB |
+
+Between two levels the heap has room but not in one piece. Three changes:
+
+- a scene is drawn right on the screen, not on a second one of 75 KB
+  (`playgif()`): the same pictures, checked against the released engine;
+- the small blocks that spill into the big blocks' heap take the end of a free
+  block, so its room stays in one piece (`ob_heap.c`, `take_end()`);
+- TLSF rounds a request up to its next size class and did not see that the 75 KB
+  one screen had left was enough for the next (`take_same_class()`).
+
+## Blend tables in the image (branch `script-memory`)
+
+Each palette's shadows and transparencies need a table of 64 KB for every kind
+of blending used: the Golden Axe remake had three in RAM, two of them for
+palettes its first level may change to. `openbor_mkimage -t` (`prepare.py
+--tables`) makes them on the PC, one per palette (backgrounds and `palette`
+lines) and kind (`blendfx`, or the alphas the texts name), and
+`create_blending_tables()` takes a table from the image when it is there, by
+two hashes of the palette. It also saves the 300 ms each one takes to make.
+Older cores ignore these entries; images made without `-t` do not change.
+
+Address Sanitizer found, on the way, an old fault of the engine: the default
+animations of the attack types (`data.c`) had one entry less than `MAX_ATKS`,
+so 60 bytes were given and 64 read. The missing one, `ATK_ITEM`, is there now.
+
+Masters of the Universe found another: `openborconstant("ANI_FREESPECIAL")`,
+the first special without its number, was not understood (OpenBOR takes it),
+so the script's next call failed and the game closed when Skeletor tried that
+attack. `openbor_transconst()` takes it now.
+
+And a third: `saveScriptFile()` wrote the indexed variables starting after as
+many as there were global ones, reading past their block, and `loadScriptFile()`
+read one global too many and took a text or a pointer of another run as good.
+
+The same pictures as the released engine in twelve games (every 150 frames of
+3,000), with 28 to 82 KB less at the peak on the PC; Address Sanitizer finds
+nothing in Golden Axe from its first level to the castle.
+
+Two faults that only the console shows, found with the Golden Axe remake:
+
+- `defense all`, `defense normalN` and `offense` the same: the command's number
+  was kept in an enum, which is one unsigned byte on ARM, so "not found" (-1)
+  was 255 and passed for good. The console wrote about 1 KB past the
+  character's tables, over whatever was there, and the order had no effect.
+  `-Wtype-limits` names such comparisons; there were no others that matter.
+- Unloading a character called itself once per animation in the game's list, 16
+  bytes of stack each. It is one loop now.

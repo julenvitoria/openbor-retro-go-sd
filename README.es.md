@@ -26,7 +26,9 @@ La consola tiene unos 940 KB de RAM para el motor, así que los dibujos,
 los fondos, las fuentes y los textos del paquete se leen de la flash: la
 imagen `.gnw` los lleva ya descodificados. El primer arranque de un juego
 copia su imagen a la flash de la consola («Almacenando en Memoria Flash...»);
-los siguientes arranques con la misma imagen empiezan antes.
+los siguientes arranques con la misma imagen empiezan antes. La imagen tiene
+que caber entera en la flash que el firmware deja libre: 61 MB en la consola
+donde se ha probado, que tiene 64.
 
 ## Botones
 
@@ -79,9 +81,12 @@ libvorbisfile y zlib). Una sola orden lo hace todo:
 Deja en la carpeta `card` el juego, su imagen y su portada, dentro de las
 carpetas que les tocan en la tarjeta: copia lo que hay dentro a la raíz de la
 SD. `--name` es el nombre que saldrá en la lista del menú. Con `--slim` quita
-además lo que el juego lleva dentro y no usa (paso 2 de abajo). Si un juego
-no cabe en la consola (alta resolución, color de 16/32 bits), lo dice y no lo
-prepara. La portada necesita Pillow, de Python; sin él se hace todo lo demás.
+además lo que el juego lleva dentro y no usa (paso 2 de abajo). `--lazy` es
+para un juego que se cierra con «out of memory»: muchos leen todos sus
+personajes al empezar, y así cada uno se lee cuando aparece. Si aun así se
+cierra, añade `--tables`: las tablas de sombras y transparencias van en la
+imagen y no en la RAM. Si un juego no cabe en la consola (alta resolución,
+color de 16/32 bits), lo dice y no lo prepara. La portada necesita Pillow, de Python; sin él se hace todo lo demás.
 
 ### Paso a paso
 
@@ -145,6 +150,17 @@ pones tú.
 | Knights & Dragons (Tower of Doom, Shadow over Karameikos) | entero | entero |
 | Strider | entero | entero |
 | Megaman Forever (2022) | entero | entero |
+| Golden Axe (remake: nueve versiones de la historia y un duelo) | entero | varias fases |
+| He-Man (Masters of the Universe; es una demo de dos fases) | entero | entero |
+| A Tale of Vengeance | entero | varias fases |
+| Final Fight Apocalypse | entero | varias fases de sus dos modos |
+| Captain Commando and the Avengers | entero | varias fases de sus dos modos |
+| Double Dragon Gaiden | entero | varias fases |
+| Double Dragon Extreme (Double Dragon 1, 2 y X, con tres versiones de cada uno) | entero | varias fases |
+| Hyper Final Fight 2 | entero | varias fases |
+| Mortal Kombat Trilogy | entero | varias fases de dos de sus tres modos |
+| Mortal Kombat Unlimited | entero | varias fases |
+| Splatterhouse 1, 2 y 3 (tres juegos) | enteros | varias fases de cada uno |
 | Golden Axe: The Curse of Death Adder 3.0, He-Man (2020), TMNT Rescue Palooza | no: color de 32 bits | no |
 | Ghosts'n Demons | no: pantalla de 480×272 | no |
 
@@ -153,6 +169,11 @@ han andado un rato por cada una, hasta el final: nadie los ha jugado todos de
 principio a fin. Rage of the Streets, Teenage Mutant Ninja Turtles, Xenozoic
 Tales, Night Slashers X, Battletoads, Knights & Dragons, Strider y Megaman
 Forever son las versiones recortadas para el OpenBOR de la PS2.
+
+Algunos de estos juegos traen más de un modo, hasta diez en Golden Axe y en
+Double Dragon Extreme, y hay modos que salen bloqueados hasta que acabas el
+juego. La tabla habla del primero; los demás se han recorrido enteros en el
+PC, y solo algunos en el emulador.
 
 ## Qué funciona y qué no
 

@@ -587,49 +587,48 @@ void *Script_GetStringMapFunction(void *functionRef) {
 
 /* Replace string constants with enum constants at compile time to speed up
    script execution. */
-int Script_MapStringConstants(Script * pscript) {
-	Interpreter *pinterpreter = pscript->pinterpreter;
+/* GNW: here each constant still has its own place, that only its instruction and
+   the call know, so the names are translated right there. The names left as
+   text (which one it is depends on a value of the game) are translated on each
+   call, so that call gets its own copy. Then the rest can be shared. */
+void Script_MapConstants(Interpreter * pinterpreter) {
 	Instruction *pInstruction, *pInstruction2;
 	ScriptVariant **params;
-	//ScriptVariant* var;
 	void (*pMapstrings) (ScriptVariant **, int);
 	int i, j, k, size, paramCount;
 
+	if(!pinterpreter->theSolidListOfInstructionList)
+		return;		// nothing was parsed
 	size = pinterpreter->theSolidListOfInstructionList->size;
 	for(i = 0; i < size; i++) {
 		pInstruction = (Instruction *) (pinterpreter->theSolidListOfInstructionList->solidlist[i]);
-		if(pInstruction->functionRef) {
-			params =
-			    pInstruction->theSolidListOfRefList ? (ScriptVariant **) pInstruction->
-			    theSolidListOfRefList->solidlist : NULL;
-			paramCount = (int) pInstruction->theRef->lVal;
+		if(pInstruction->OpCode != CALL || pInstruction->ptheJumpTarget || !pInstruction->functionRef
+		   || !pInstruction->theSolidListOfRefList)
+			continue;
+		// Get the pointer to the correct mapstrings function, if one exists.
+		pMapstrings = Script_GetStringMapFunction(pInstruction->functionRef);
+		if(!pMapstrings)
+			continue;
+		params = (ScriptVariant **) pInstruction->theSolidListOfRefList->solidlist;
+		paramCount = (int) pInstruction->theRef->lVal;
+		pMapstrings(params, paramCount);
 
-			// Get the pointer to the correct mapstrings function, if one exists.
-			pMapstrings = Script_GetStringMapFunction(pInstruction->functionRef);
-			if(pMapstrings) {
-				// Call the mapstrings function.
-				pMapstrings(params, paramCount);
-
-				// Find the instruction containing each constant and update its value.
-				for(j = 0; j < paramCount; j++) {
-					for(k = i; k > 0; k--) {
-						pInstruction2 =
-						    (Instruction *) (pinterpreter->theSolidListOfInstructionList->
-								     solidlist[k]);
-						if(pInstruction2->theVal2 == params[j]) {
-							ScriptVariant_Copy(pInstruction2->theVal,
-									   pInstruction2->theVal2);
-							break;
-						}
-					}
-					if(k < 0)
-						return 0;
+		for(j = 0; j < paramCount; j++) {
+			if(params[j]->vt != VT_STR)
+				continue;
+			for(k = i - 1; k >= 0; k--) {
+				pInstruction2 =
+				    (Instruction *) (pinterpreter->theSolidListOfInstructionList->solidlist[k]);
+				if(pInstruction2->OpCode == CONSTSTR && pInstruction2->theVal == params[j]) {
+					Instruction_NewData2(pInstruction2);
+					ScriptVariant_Copy(pInstruction2->theVal2, pInstruction2->theVal);
+					params[j] = pInstruction2->theVal2;
+					break;
 				}
 			}
 		}
 	}
-
-	return 1;
+	Interpreter_Finish(pinterpreter);
 }
 
 // replaces the entire instruction list with a new instruction list after optimization
@@ -799,11 +798,7 @@ int Script_Compile(Script * pscript) {
 		Script_Clear(pscript, 1);
 		shutdown(1, "Can't compile script!\n");
 	}
-	result = Script_MapStringConstants(pscript);
-	if(!result) {
-		Script_Clear(pscript, 1);
-		shutdown(1, "Can't compile script!\n");
-	}
+	Script_MapConstants(pscript->pinterpreter);
 	//result = Script_DetectUnusedFunctions(pscript);
 	//if(!result) {Script_Clear(pscript, 1);shutdown(1, "Script optimization failed!\n");}
 	//Script_LowerConstants(pscript);
@@ -7815,8 +7810,12 @@ s32 openbor_transconst(ScriptVariant ** varlist, ScriptVariant ** pretvar, int p
 	}
 	out_1:
 	
-	if(got_num && got_num == l - 1) {
-		if(isdigit(constname[got_num -1])) got_num--;
+	/* the first special goes without its number too ("ANI_FREESPECIAL"), as
+	   in OpenBOR: left out, the script stopped the game */
+	if(!got_num && !stricmp(constname, "ANI_FREESPECIAL"))
+		got_num = l;
+	if(got_num && got_num >= l - 1) {
+		if(got_num < l && isdigit(constname[got_num -1])) got_num--;
 		const_name_cp[got_num] = 0;
 		cmd = getScriptConstantsCommand(scriptConstantsCommandList, const_name_cp);
 		

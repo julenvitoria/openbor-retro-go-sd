@@ -46,8 +46,9 @@ A.add_argument('--tramos', type=int, default=0, help='after the play, this many 
 A.add_argument('--desde', type=int, default=0, help='with --tramos: the first skip goes to this entry of the level order (current_level is set to one less first)')
 A.add_argument('--menu', action='store_true', help="boot to the launcher (no game), find the OpenBOR tab by its header logo and save its screenshot as menu-openbor.png")
 A.add_argument('--cargar', action='store_true', help="at the game's Choose Mode menu take Load Game, then Start Game: the run plays from the level the game saved (R['cargar'] = that level)")
+A.add_argument('--modo', type=int, default=0, help="at Choose Mode take New Game, then go down this many lines in the game's list of modes; the mode the level belongs to is read back (current_set)")
 A.add_argument('--ranura', default='', help="save states through the core's test hook (ob_ss_test), after the play: 'guarda:S' saves in slot S, jumps to the next level and loads S back (the level must come back and the game go on); 'carga:S:N' jumps a level, loads S and expects level index N; 'arranque:S:N' the same through the launch path (the next frame, the firmware's slot name); 'rechaza:S' expects S refused and the game going on")
-A.add_argument('--lanzador', default='', help="TAB:CURSOR: the save slots as a user does them, all through the real menus: from the launcher's list New game, next level, Save & Quit; Resume game from the list; Quit; New game, Reload from the pause menu. The game must have no slot file yet. TAB:CURSOR:solo only resumes the game's one slot, made by another run (--ranura guarda:0 boots straight into the game: another heap and stack)")
+A.add_argument('--lanzador', default='', help="TAB:CURSOR: the save slots as a user does them, all through the real menus: from the launcher's list (CURSOR games down from its top, or up if negative) New game, next level, Save & Quit; Resume game from the list; Quit; New game, Reload from the pause menu. The game must have no slot file yet. TAB:CURSOR:solo only resumes the game's one slot, made by another run (--ranura guarda:0 boots straight into the game: another heap and stack)")
 A.add_argument('--parada-tramo', type=int, default=15, help='with --tramos: seconds without a frame that end the walk as a stall (gwemu loads slower)')
 A.add_argument('--por-tramo', type=float, default=20, help='seconds walked in each part with --tramos')
 A.add_argument('--elige', type=int, default=0,
@@ -340,7 +341,9 @@ def lanzador(b, t0, solo=''):
     def sigue():
         f0 = rd('ob_frames'); time.sleep(6); return rd('ob_frames') - f0
     time.sleep(max(0, (25 if a.emu else 12) - (time.monotonic() - t0)))
-    for k in range(int(a.lanzador.split(':')[1])): press(b, 1 << BITS['down']); time.sleep(.45 if a.emu else .25); press(b, 0); time.sleep(1.5 if a.emu else .6)       # CONFIG's cursor is not always taken: walk to the game
+    # CONFIG's cursor is not always taken: walk to the game. The launcher repeats a key held for 30 turns of its loop: 0.25 s was sometimes two games (24-12-2026)
+    cursor = int(a.lanzador.split(':')[1])
+    for k in range(abs(cursor)): press(b, 1 << BITS['down' if cursor > 0 else 'up']); time.sleep(.45 if a.emu else .13); press(b, 0); time.sleep(1.5 if a.emu else .6)
     if solo == 'solo':                                                   # a slot made by a run that booted straight into the game
         abre(); tap('a', 0); motor(); L['reanudar'] = cargada(); L['reanudar_nivel'] = rd('current_level'); L['reanudar_img'] = sigue(); foto('reanudado')
         L['ok'] = L['reanudar']['loads'] == 1 and L['reanudar']['refused'] == 0 and L['reanudar_img'] > 60
@@ -510,6 +513,8 @@ LZ = {'selected_tab': int(a.lanzador.split(':')[0]), 'cursor': 0, 'browse_subpat
 if a.fps: LZ['reserved_app'] = own[380:381] + b'\1' + own[382:412]     # persistent_config_t.show_fps
 if a.emu:
     from common.target import GwemuTarget, Image, linked_bank
+    if os.environ.get('GWEMU_RUN'):   # the folder for the emulator's own copies of the card and the flash (335 MB a run), on another disk
+        import common.target; common.target.RUN_ROOT = os.environ['GWEMU_RUN']
     G = os.environ.get('GWEMU_DIR', REPO + '/build/run/gwemu'); fw = G + '/fw'; card = G + '/sd_bor_cached.img'
     blob = patch(own, startup_file='' if a.menu or a.lanzador else a.pak, volume=a.volume, backlight=0, **LZ); assert blob
     open(OUT + '/CONFIG.emu', 'wb').write(blob)
@@ -538,7 +543,13 @@ try:
   if a.menu:
     menu_shot(b, t0)
   elif a.lanzador:
-    lanzador(b, t0, (a.lanzador.split(':') + [''])[2])
+    try: lanzador(b, t0, (a.lanzador.split(':') + [''])[2])
+    except SystemExit as e:   # where it stood: in the firmware before any core (gwemu now and then hangs at power-on), or in the core
+        try:
+            shot(b, 'no-sigue'); b.halt(); x = {n: hex(b.read_register(n)) for n in ('pc', 'lr', 'sp')}; b.resume()
+            say('LANZADOR PARADO:', e, '| paso del núcleo', b.read_uint32(SYM['ob_stage']), '| imágenes', b.read_uint32(SYM['ob_frames']), '|', x)
+        except Exception as f: say('LANZADOR PARADO:', e, '| sin leer la CPU:', repr(f))
+        raise
   else:
     last = None; rows = []
     while time.monotonic() - t0 < a.load:
@@ -559,7 +570,8 @@ try:
                 if ptr: fx[n + '_hdr'] = [hex(b.read_uint32(ptr + 4 * i)) for i in range(5)]
             try:   # the stack: the exception frame (r0-r3, r12, lr, pc, xpsr) is in it
                 b.halt(); sp = b.read_register('sp')
-                fx['sp'] = hex(sp); fx['pila'] = [hex(b.read_uint32(sp + 4 * i)) for i in range(48)]
+                k = min(48, (0x20020000 - sp) // 4) if 0x20000000 <= sp < 0x20020000 else 48   # not past the end of the DTCM
+                fx['sp'] = hex(sp); fx['pc'] = hex(b.read_register('pc')); fx['pila'] = [hex(b.read_uint32(sp + 4 * i)) for i in range(k)]
                 b.resume()
             except Exception as e: fx['pila'] = repr(e)
             try: open(OUT + '/logbuf-fallo.txt', 'wb').write(bytes(b.read_memory(0x30000008, 0x1000)).replace(b'\0', b''))
@@ -570,6 +582,12 @@ try:
         sys.exit(3)
     if not tgt: b.write_uint32(0x58024530, 1 << 16)   # RCC_RSR.RMVF: from here on, the reset flags are this run's
     ro = b.read_uint32(SYM['ob_ro_flash']); say('código frío en', hex(ro))
+    if 'ob_image_looks' in SYM:   # the looks the image's header took to be one: 2, the CPU's caches held something else there; more, the flash was not ready
+        v = b.read_uint32(SYM['ob_image_looks']); w = ' '.join('%08x' % b.read_uint32(SYM['ob_image_first'] + 4 * i) for i in range(4)); R['cabecera'] = [v, w]
+        say('cabecera de la imagen:', 'bien a la primera' if v == 1 else 'MAL A LA PRIMERA, bien a la %d; al principio había %s' % (v, w))
+    if a.emu:      # the firmware's log of a good boot, to compare with that of a bad one
+        try: open(OUT + '/logbuf.txt', 'wb').write(bytes(b.read_memory(0x30000008, 0x1000)).replace(b'\0', b''))
+        except Exception as e: say('log', repr(e))
     if a.teclas:
         teclas(b, a.teclas)
         if not a.play: say('fin de las teclas'); sys.exit(0)
@@ -593,6 +611,13 @@ try:
                     say('menú', {1: 'Choose Mode -> Load Game', 2: 'Load Game -> Start Game'}[m & 15])
                     if m & 15 == 2: R['cargar'] = 'pedida'
                 continue
+        if a.modo and lv0 is None and 'modo' not in R and b.read_uint32(SYM['ob_menu']) & 15 == 1:
+            # Choose Mode, on New Game: the list of modes opens over it (ob_menu stays as it is), its first line lit
+            # (taps counted in frames: at gwemu's worst one frame lasts longer than a timed press, and the press was lost)
+            press(b, 0); imagenes(b, 14)
+            for x in ['game'] + ['down'] * a.modo: toque(b, x)
+            shot(b, 'modo-elegido'); toque(b, 'game')
+            R['modo'] = {'pedido': a.modo}; say('modo pedido', a.modo); continue
         if a.elige and lv0 is None and 'elige' not in R and b.read_uint32(SYM['selectScreen']):
             press(b, 0); time.sleep(3); shot(b, 'elige-00'); R['elige'] = []
             for k in range(a.elige):
@@ -618,6 +643,9 @@ try:
     if not c['level']:
         say('no llega al nivel en', a.menus, 's'); shot(b, 'sin-nivel'); sys.exit(4)
     R['nivel_a_los_s'] = round(time.monotonic() - t0, 1); say('nivel cargado a los', R['nivel_a_los_s'], 's')
+    if a.modo:
+        R.setdefault('modo', {'pedido': a.modo})['visto'] = b.read_uint32(SYM['current_set']); say('modo de la fase:', R['modo']['visto'], '(pedido %d)' % a.modo)
+        if R['modo']['visto'] != a.modo: say('PARADA: no es el modo pedido'); R['incidente'] = {'tipo': 'modo', 's': 0}
     R['nivel_inicial'] = b.read_uint32(SYM['current_level']); say('nivel inicial (índice)', R['nivel_inicial'], '| cargar:', R.get('cargar', 'no'))
     time.sleep(3)
     for k in range(3):   # the last press of the menus may land as the level starts, and pause it

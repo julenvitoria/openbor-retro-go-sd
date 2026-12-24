@@ -14,7 +14,8 @@
 
 typedef struct {
 	size_t size;
-	void **solidlist;
+	void **solidlist;	/* its own block, or right after this struct */
+	size_t index;		/* cursor of a call's parameter list */
 } SolidList;
 
 // makes a solidlist from a list

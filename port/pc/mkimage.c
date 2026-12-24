@@ -4,7 +4,7 @@
  * clipbitmap() and encodesprite(), so the bytes are the ones loadsprite()
  * would have made on the console (the line table is int: 4 bytes on both).
  *
- * usage: openbor_mkimage <pack> <out.gnw> [-x prefix]...
+ * usage: openbor_mkimage <pack> <out.gnw> [-t] [-x prefix]...
  *   -x data/scenes/   leave out names starting with a prefix (repeatable)
  *
  * Only PIXEL_8 sprites (what an 8-bit mod loads); anything else is left to
@@ -123,12 +123,12 @@ static void add_screen(const char *name, char **lnames, int n) {
 	}
 }
 
-/* images a level also loads as sprites (panel, frontpanel): kept as a
-   sprite even when they are a background too (Double Dragon 3 gives the
-   same GIF to both) */
-#define MK_MAX_PANELS 512
-static char *panels[MK_MAX_PANELS];
-static int npanels;
+/* images also loaded as sprites (a level's panel and frontpanel, a
+   character's frame): kept as a sprite even when they are a background too
+   (Double Dragon 3 gives the same GIF to both, A Tale of Vengeance has a
+   character that is the background) */
+static char **panels;
+static int npanels, panels_cap;
 
 static void add_panel(const char *name) {
 	char buf[160];
@@ -137,11 +137,12 @@ static void add_panel(const char *name) {
 		return;
 	snprintf(buf, sizeof(buf), "%s", name);
 	norm(buf);
-	for(i = 0; i < npanels; i++)
+	for(i = npanels - 1; i >= 0; i--)
 		if(!strcmp(panels[i], buf))
 			return;
-	if(npanels < MK_MAX_PANELS)
-		panels[npanels++] = strdup(buf);
+	if(npanels == panels_cap)
+		panels = realloc(panels, (panels_cap = panels_cap ? panels_cap * 2 : 512) * sizeof(*panels));
+	panels[npanels++] = strdup(buf);
 }
 
 static int is_panel(const char *name) {
@@ -183,6 +184,8 @@ static void scan_text(const uint8_t *t, uint32_t size, char **lnames, int n) {
 			for(k = 1; k < nt; k++)
 				add_panel(tok[k]);
 		}
+		if(!strcasecmp(tok[0], "frame"))
+			add_panel(tok[1]);
 		if(!strcasecmp(tok[0], "remap") && nt >= 3 && nremaps < MAX_REMAPS) {
 			char key[264];
 			int k;
@@ -192,6 +195,67 @@ static void scan_text(const uint8_t *t, uint32_t size, char **lnames, int n) {
 			if(k == nremaps)
 				remaps[nremaps++] = strdup(key);
 		}
+	}
+}
+
+/* -t: the blend tables of the levels' palettes, from data/levels.txt's
+   blendfx or, without it, the alphas any text asks for; what is not found
+   here the engine makes in RAM as always */
+#define MAX_PALETTES 1024
+static unsigned char palettes[MAX_PALETTES][768];
+static int npalettes, tables_wanted, blend_used[MAX_BLENDINGS];
+int load_palette(unsigned char *palette, char *filename);
+int create_blending_tables(unsigned char *palette, unsigned char *tables[], int usemap[]);
+
+static void add_palette(const unsigned char *p) {
+	int i;
+	for(i = 0; i < npalettes; i++)
+		if(!memcmp(palettes[i], p, 768))
+			return;
+	if(npalettes < MAX_PALETTES)
+		memcpy(palettes[npalettes++], p, 768);
+}
+
+static void scan_blends(const char *name, const uint8_t *t, uint32_t size) {
+	static int is_set;
+	uint32_t i = 0;
+	while(i < size) {
+		char line[512], *tok[16], *q;
+		int l = 0, nt = 0, n = 0, k;
+		while(i < size && t[i] != '\n') {
+			if(l < (int) sizeof(line) - 1)
+				line[l++] = t[i];
+			i++;
+		}
+		i++;
+		line[l] = 0;
+		if((q = strchr(line, '#')))
+			*q = 0;
+		for(q = strtok(line, " \t\r"); q && nt < 16; q = strtok(NULL, " \t\r"))
+			tok[nt++] = q;
+		if(nt < 2)
+			continue;
+		if(!strcmp(name, "data/levels.txt") && !strcasecmp(tok[0], "blendfx")) {
+			is_set = 1;
+			for(k = 0; k < MAX_BLENDINGS; k++)
+				blend_used[k] = k + 1 < nt && atoi(tok[k + 1]);
+		}
+		if(!strcasecmp(tok[0], "palette") && strchr(tok[1], '.')) {
+			unsigned char pal[768];
+			if(load_palette(pal, tok[1]))
+				add_palette(pal);
+			for(k = 0; k < MAX_BLENDINGS && k + 2 < nt; k++)
+				if(atoi(tok[k + 2]))
+					blend_used[k] = 1;
+		}
+		if(!strcasecmp(tok[0], "alpha") || !strcasecmp(tok[0], "shadowalpha"))
+			n = atoi(tok[1]);
+		else if(!strcasecmp(tok[0], "bglayer") && nt > 11)
+			n = atoi(tok[11]);
+		else if(!strcasecmp(tok[0], "fglayer") && nt > 12)
+			n = atoi(tok[12]);
+		if(!is_set && n > 0 && n <= MAX_BLENDINGS)
+			blend_used[n - 1] = 1;
 	}
 }
 
@@ -213,19 +277,21 @@ int main(int argc, char **argv) {
 	dirent_t *dirs = NULL;
 	int ndirs = 0, dcap = 0;
 	uint64_t whole_total = 0;
-	int nfonts = 0, nscreens_done = 0, nremaps_done = 0;
+	int nfonts = 0, nscreens_done = 0, nremaps_done = 0, ntables = 0;
 
 	if(argc < 3) {
-		fprintf(stderr, "usage: %s <pack> <out.gnw> [-x prefix]...\n", argv[0]);
+		fprintf(stderr, "usage: %s <pack> <out.gnw> [-t] [-x prefix]...\n", argv[0]);
 		return 1;
 	}
-	for(i = 3; i + 1 < argc; i += 2)
-		if(!strcmp(argv[i], "-x")) {
+	for(i = 3; i < argc; i++)
+		if(!strcmp(argv[i], "-t"))
+			tables_wanted = 1;
+		else if(!strcmp(argv[i], "-x") && i + 1 < argc) {
 			if(nexcl == (int) (sizeof(excl) / sizeof(excl[0]))) {
 				fprintf(stderr, "too many -x\n");
 				return 1;
 			}
-			excl[nexcl++] = argv[i + 1];
+			excl[nexcl++] = argv[++i];
 		}
 
 	f = fopen(argv[1], "rb");
@@ -441,14 +507,50 @@ int main(int argc, char **argv) {
 			it->pal = malloc(768);
 			memcpy(it->pal, palbuf, 768);
 			it->pal_size = 768;
+			add_palette(palbuf);
 			screen_total += it->e.blob_size + 768;
 			freescreen(&scr);
 			nscreens_done++;
+		}
+		for(i = 0; tables_wanted && i < 2 * ndirs; i++) {	/* levels.txt first */
+			int d = i % ndirs, first = !strcmp(lnames[d], "data/levels.txt");
+			size_t l = strlen(lnames[d]);
+			if(first == (i < ndirs) && l > 4 && !strcmp(lnames[d] + l - 4, ".txt"))
+				scan_blends(lnames[d], pak + dirs[d].e.start, dirs[d].e.size);
 		}
 		for(i = 0; i < ndirs; i++)
 			free(lnames[i]);
 		free(lnames);
 		blob_total += screen_total;
+	}
+
+	/* blend tables */
+	blend_used[BLEND_MULTIPLY] = 1;	/* the shadows, always */
+	for(i = 0; tables_wanted && i < npalettes; i++) {
+		unsigned char *tables[MAX_BLENDINGS] = { NULL };
+		int j;
+		if(!create_blending_tables(palettes[i], tables, blend_used))
+			return 1;
+		for(j = 0; j < MAX_BLENDINGS; j++) {
+			char gname[24];
+			item_t *it;
+			if(!tables[j])
+				continue;
+			if(nitems == cap) {
+				cap = cap ? cap * 2 : 256;
+				items = realloc(items, cap * sizeof(*items));
+			}
+			it = &items[nitems++];
+			memset(it, 0, sizeof(*it));
+			gnw_image_table_name(gname, palettes[i], j);
+			it->name = strdup(gname);
+			it->hash = gnw_image_hash(gname);
+			it->e.hash = it->hash;
+			it->e.blob_size = 256 * 256;
+			it->blob = tables[j];
+			blob_total += it->e.blob_size;
+			ntables++;
+		}
 	}
 
 	/* remaps: load_colourmap()'s map, made as it makes it */
@@ -588,6 +690,8 @@ int main(int argc, char **argv) {
 		}
 		fwrite(zero, 1, hd.file_size - ftell(f), f);
 		fclose(f);
+		if(ntables)
+			printf("%d blend tables; ", ntables);
 		printf("%d backgrounds; %d remaps; ", nscreens_done, nremaps_done);
 		printf("%d fonts; %d sprites, %llu bytes of sprite data, %d pack files (%llu bytes kept whole), image %u bytes\n",
 		       nfonts, nitems, (unsigned long long) blob_total, ndirs, (unsigned long long) whole_total, hd.file_size);

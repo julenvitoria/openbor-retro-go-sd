@@ -22,7 +22,7 @@ every text file. How it was made is at the end.
 | AHB SRAM | 79 KB free | heap: **67 KB** (12 K left for the firmware's flash-cache table) |
 | ITCM | 64 KB | the sprite blitter and pixel copies, 5.6 KB; the rest is heap: **58 KB** |
 | **Heap, total** | **819,728 B** | two TLSF heaps over the four regions (`ob_heap.c`) |
-| Flash (cache) | – | engine code 333 KB (`openbor.ro`); the image (10.6 MB for all of BOR) |
+| Flash (cache) | 61.2 MB of 64 | engine code 333 KB (`openbor.ro`); the image (10.6 MB for all of BOR) |
 
 The heap is split in two. Blocks of 16 KB or more go in the top 400 KB of
 RAM_EMU: the screens, the level and the blend tables, 64–90 KB each.
@@ -30,6 +30,23 @@ Everything else goes in the rest of RAM_EMU, in DTCM, AHB and ITCM. When
 one side is full, a block goes to the other. With one heap, the models'
 thousands of small blocks cut the free space into pieces. Level 1 then
 failed to get 88 KB in one block while 120 KB was free.
+
+The flash cache is one ring shared by every core. A file takes one piece of
+it, and the firmware never writes over a file it has handed out in the same
+boot. So the image is cached first and `openbor.ro` after it. With
+`openbor.ro` first, it could land in the middle of the ring and leave no piece
+big enough for the 56.9 MB image of A Tale of Vengeance, which was then
+refused with "bad sprite image" (console, 2026-12-24).
+
+A game just copied to the flash can be read wrong at first. It happened twice
+on 2026-12-24, in some thirty copies on the console. Night Slashers X was
+refused although the flash, read back with the probe, held a right copy, and
+the next start took it. The first read of Mortal Kombat Unlimited gave the
+header of A Tale of Vengeance, the game that was at that address before; once
+the CPU's caches had been emptied, the same read was right. What leaves the old
+data there is not known yet: in gwemu no instruction reads that place before
+the copy ends. The core empties both caches after every file the firmware hands
+out, and looks at the image's header again before it refuses it.
 
 ## On the console (2026-12-19, measured)
 
@@ -203,7 +220,7 @@ adds about 60 KB to the total.
 | 6 | `MAX_ENTS` 150 → 48 | **~250 KB** | About 2.5 KB each with their arrays and script slots. BOR rarely has 30 at once. |
 | 7 | Panels and front panels into the flash image | **~250 KB** (PC profile) | `loadsprite2` and `loadfrontpanel` take them from the image, like `loadsprite`. |
 | 8 | Blend tables rebuilt in place | fragmentation | The tables are no longer freed and asked for again at each level. Each is still 64 KB of RAM. |
-| 9 | `s_level` kept for the next level | fragmentation | It is one 88 KB block. |
+| 9 | `s_level` kept for the next level | fragmentation | It is one 88 KB block (20 KB without the spawn entries, see engine-base.md). |
 | 10 | Two heaps, big and small blocks apart | fragmentation | See above. |
 
 Two more changes were needed to reach the level:

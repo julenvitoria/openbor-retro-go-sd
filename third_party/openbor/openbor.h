@@ -69,11 +69,7 @@
 #define		MAX_WEAPONS			10
 #define		MAX_COLOUR_MAPS		30
 #define		MAX_NAME_LEN		40
-#ifdef GNW /* GNW: BOR's largest level has 166 (docs/console-fit.md) */
-#define		LEVEL_MAX_SPAWNS		200
-#else
 #define		LEVEL_MAX_SPAWNS	600
-#endif
 #define		LEVEL_MAX_PANELS	100
 #define		LEVEL_MAX_HOLES		40
 #define		LEVEL_MAX_WALLS		40
@@ -86,7 +82,9 @@
 #else
 #define     LEVEL_MAX_PALETTES  40	// altered palettes
 #endif
+#ifndef MAX_LEVELS
 #define		MAX_LEVELS			100
+#endif
 #define		MAX_DIFFICULTIES	10
 #define		MAX_SPECIALS		8	// Added for customizable freespecials
 #define     MAX_SPECIAL_INPUTS  27	// max freespecial input steps, MAX_SPECIAL_INPUTS-1 is reserved, MAX_SPECIAL_INPUTS-2 is animation index, MAX_SPECIAL_INPUTS-3 is reserved. OX -4 , -5 , -6 , -7 , -8 , -9 , -10 also for cancels
@@ -1492,7 +1490,7 @@ typedef struct {
 typedef struct {
 	char *name;
 	int numspawns;
-	s_spawn_entry spawnpoints[LEVEL_MAX_SPAWNS];
+	s_spawn_entry *spawnpoints[LEVEL_MAX_SPAWNS];	// GNW: only the ones there are, 348 bytes each
 	int numpanels;
 	int order[LEVEL_MAX_PANELS];
 	s_bglayer bglayers[LEVEL_MAX_BGLAYERS];

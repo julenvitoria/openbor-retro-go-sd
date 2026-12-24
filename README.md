@@ -24,7 +24,8 @@ The console has about 940 KB of RAM for the engine, so sprites, backgrounds,
 fonts and the pack's text files are read from flash: the `.gnw` image holds them
 already decoded. The first launch of a game copies its image into the
 console's flash ("Caching game file"); later launches with the same image
-start sooner.
+start sooner. The image must fit whole in the flash the firmware leaves free:
+61 MB on the console used for the tests, which has 64.
 
 ## Buttons
 
@@ -76,8 +77,12 @@ and zlib). One command does it all:
 It leaves in the folder `card` the game, its image and its cover, in the
 folders where they go on the card: copy what is inside to the root of the SD
 card. `--name` is what the launcher's list shows. `--slim` also leaves out
-what the game carries and never uses (step 2 below). A game that does not fit
-in the console (high resolution, 16/32-bit colour) is refused with the reason.
+what the game carries and never uses (step 2 below). `--lazy` is for a game
+that closes with "out of memory": many read all their characters at the start,
+and with it each one is read when it first appears. If it still closes, add
+`--tables`: the tables for shadows and transparencies go in the image, not in
+RAM. A game that does not fit in the console (high resolution, 16/32-bit
+colour) is refused with the reason.
 The cover needs Python's Pillow; without it, everything else is made.
 
 ### Step by step
@@ -140,6 +145,17 @@ None is included, here or in the releases: look for the `.pak` yourself.
 | Knights & Dragons (Tower of Doom, Shadow over Karameikos) | whole | whole |
 | Strider | whole | whole |
 | Megaman Forever (2022) | whole | whole |
+| Golden Axe (remake: nine versions of the story and a duel) | whole | several stages |
+| He-Man (Masters of the Universe; a demo with two stages) | whole | whole |
+| A Tale of Vengeance | whole | several stages |
+| Final Fight Apocalypse | whole | several stages of both its modes |
+| Captain Commando and the Avengers | whole | several stages of both its modes |
+| Double Dragon Gaiden | whole | several stages |
+| Double Dragon Extreme (Double Dragon 1, 2 and X, three versions of each) | whole | several stages |
+| Hyper Final Fight 2 | whole | several stages |
+| Mortal Kombat Trilogy | whole | several stages of two of its three modes |
+| Mortal Kombat Unlimited | whole | several stages |
+| Splatterhouse 1, 2 and 3 (three games) | whole | several stages of each |
 | Golden Axe: The Curse of Death Adder 3.0, He-Man (2020), TMNT Rescue Palooza | no: 32-bit colour | no |
 | Ghosts'n Demons | no: 480×272 screen | no |
 
@@ -148,6 +164,11 @@ the test tools: nobody has played them all from start to finish. Rage of the
 Streets, Teenage Mutant Ninja Turtles, Xenozoic Tales, Night Slashers X,
 Battletoads, Knights & Dragons, Strider and Megaman Forever are the versions
 cut down for OpenBOR on the PS2.
+
+Some of these games have more than one mode, up to ten in Golden Axe and in
+Double Dragon Extreme, and some modes stay locked until you finish the game.
+The table is about the first one; the others were gone through whole on the
+PC, and only some of them in the emulator.
 
 ## What works and what does not
 

@@ -11,6 +11,22 @@
 #include "ParserSet.h"
 #include "Instruction.h"
 #include "Stack.h"
+/* GNW: the instructions as an array, with the labels in them. The list they
+   are parsed into (its nodes weigh as much as they do) only holds the function
+   being parsed. */
+typedef struct ParsedLabel {
+	char *name;		/* in the parser's texts */
+	int target;		/* index of the instruction */
+	int next;		/* for the compiler: next label in the same bucket, or -1 */
+} ParsedLabel;
+
+typedef struct ParsedCode {
+	Instruction **code;
+	int size, room;
+	ParsedLabel *labels;
+	int labelcount, labelroom;
+} ParsedCode;
+
 typedef struct Parser {
 	//Private data members
 	Lexer theLexer;		//A pointer to this parser's lexer
@@ -24,6 +40,8 @@ typedef struct Parser {
 	int paramCount;
 	char currentPath[256];	// current path info of the text
 	bool errorFound;
+	TextPool texts;		// what the instructions made here point to
+	ParsedCode code;	// the instructions of what has been parsed whole
 } Parser;
 
 void Parser_Init(Parser * pparser);

@@ -48,7 +48,7 @@ void List_AddHash(List * list, Node * node) {
 	size_t save;
 
 	assert(node);
-	if(!node->name)
+	if(!node->name || list->no_hash)
 		return;
 
 	if(!list->buckets)
@@ -82,7 +82,7 @@ void List_RemoveHash(List * list, Node * node) {
 #endif
 	unsigned char h;
 	size_t i;
-	if(!node->name)
+	if(!node->name || list->no_hash)
 		return;
 	h = strhash((char *) node->name);
 	assert(list->buckets[h]);
@@ -301,6 +301,7 @@ void List_Init(List * list) {
 	list->initdone = 1;
 #endif
 	list->no_strdup = 0;
+	list->no_hash = 0;
 }
 
 int List_GetNodeIndex(List * list, Node * node) {
