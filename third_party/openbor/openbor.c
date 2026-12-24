@@ -3027,17 +3027,18 @@ void free_frames(s_anim * anim) {
 	}
 }
 
+/* GNW: all the model's in one walk; it called itself once per animation in the
+   list, 16 bytes of stack each, and a game with many ran over the stack's end */
 s_anim_list *anim_list_delete(s_anim_list * list, int index) {
-	if(list == NULL)
-		return NULL;
-	if(list->anim->model_index == index) {
-		s_anim_list *next;
-		next = list->next;
-		free_anim(list->anim);
-		free(list);
-		return next;
+	s_anim_list **at = &list, *gone;
+	while((gone = *at)) {
+		if(gone->anim->model_index == index) {
+			*at = gone->next;
+			free_anim(gone->anim);
+			free(gone);
+		} else
+			at = &gone->next;
 	}
-	list->next = anim_list_delete(list->next, index);
 	return list;
 }
 
@@ -3069,8 +3070,7 @@ int free_model(s_model * model) {
 	printf("Unload '%s'\n", model->name);
 
 	if(hasFreetype(model, MF_ANIMLIST))
-		for(i = 0; i < dyn_anim_custom_maxvalues.max_animations; i++)
-			anim_list = anim_list_delete(anim_list, model->index);
+		anim_list = anim_list_delete(anim_list, model->index);
 
 	if(hasFreetype(model, MF_COLOURMAP))
 		for(i = 0; i < MAX_COLOUR_MAPS; i++)
@@ -4663,7 +4663,7 @@ s_model *load_cached_model(char *name, char *owner, char unload) {
 	    ");\n";
 
 	modelCommands cmd;
-	modelAttackCommands atk_cmd;
+	int atk_cmd;	// GNW: an enum is one unsigned byte on ARM, where -1 was 255: "defense all" wrote 1 KB past its tables
 #ifdef GNW
 	int gnw_owner_saved = -1;
 #endif
@@ -5055,7 +5055,7 @@ s_model *load_cached_model(char *name, char *owner, char unload) {
 					{
 						value = GET_ARG(1);
 						atk_cmd = getModelAttackCommand(modelsattackcmdlist, value);
-						if((int) atk_cmd >= 0) {
+						if(atk_cmd >= 0) {
 							newchar->defense_factors[atk_cmd] = GET_FLOAT_ARG(2);
 							newchar->defense_pain[atk_cmd] = GET_FLOAT_ARG(3);
 							newchar->defense_knockdown[atk_cmd] = GET_FLOAT_ARG(4);
@@ -5066,6 +5066,8 @@ s_model *load_cached_model(char *name, char *owner, char unload) {
 						} else if(strnicmp(value, "normal", 6)==0) {
 							tempInt = atoi(value+6);
 							if(tempInt<11) tempInt = 11;
+							if(tempInt + STA_ATKS - 1 > dyn_anim_custom_maxvalues.max_attack_types)
+								break;	// GNW: more than the game's maxattacks
 							newchar->defense_factors[tempInt+STA_ATKS-1]        = GET_FLOAT_ARG(2);
 							newchar->defense_pain[tempInt+STA_ATKS-1]           = GET_FLOAT_ARG(3);
 							newchar->defense_knockdown[tempInt+STA_ATKS-1]      = GET_FLOAT_ARG(4);
@@ -5096,6 +5098,8 @@ s_model *load_cached_model(char *name, char *owner, char unload) {
 						} else if(strnicmp(value, "normal", 6) == 0) {
 							tempInt = atoi(value+6);
 							if(tempInt<11) tempInt = 11;
+							if(tempInt + STA_ATKS - 1 > dyn_anim_custom_maxvalues.max_attack_types)
+								break;	// GNW: more than the game's maxattacks
 							newchar->offense_factors[tempInt+STA_ATKS-1] = GET_FLOAT_ARG(2);
 						} else if(stricmp(value, "ALL") == 0) {
 							tempFloat = GET_FLOAT_ARG(2);

@@ -22,8 +22,8 @@ modelCommands getModelCommand(List * list, char *usercommand) {
 	return (modelCommands) getCommandlistCommand(list, usercommand);
 }
 
-modelAttackCommands getModelAttackCommand(List * list, char *usercommand) {
-	return (modelAttackCommands) getCommandlistCommand(list, usercommand);
+int getModelAttackCommand(List * list, char *usercommand) {
+	return (int) (size_t) getCommandlistCommand(list, usercommand);
 }
 
 modelstxtCommands getModelstxtCommand(List * list, char *usercommand) {

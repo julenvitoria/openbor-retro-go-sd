@@ -329,3 +329,13 @@ read one global too many and took a text or a pointer of another run as good.
 The same pictures as the released engine in twelve games (every 150 frames of
 3,000), with 28 to 82 KB less at the peak on the PC; Address Sanitizer finds
 nothing in Golden Axe from its first level to the castle.
+
+Two faults that only the console shows, found with the Golden Axe remake:
+
+- `defense all`, `defense normalN` and `offense` the same: the command's number
+  was kept in an enum, which is one unsigned byte on ARM, so "not found" (-1)
+  was 255 and passed for good. The console wrote about 1 KB past the
+  character's tables, over whatever was there, and the order had no effect.
+  `-Wtype-limits` names such comparisons; there were no others that matter.
+- Unloading a character called itself once per animation in the game's list, 16
+  bytes of stack each. It is one loop now.
