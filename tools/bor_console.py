@@ -603,7 +603,9 @@ try:
         if not a.play: say('fin de las teclas'); sys.exit(0)
     if a.tarjeta:
         assert 'ob_sd_stdio' in SYM, 'not a GNW_TIMING core'
-        time.sleep(3); R['tarjeta'] = {'título': {q: rato(b, v) for v, q in ((1, 'antes'), (0, 'ahora'))}}
+        # sd_fwrite sends whole pieces only with the card on SPI1 (RCC APB2ENR, bit 12)
+        spi1 = b.read_uint32(0x58024550) >> 12 & 1; say('tarjeta en SPI1:', 'sí, escritura rápida' if spi1 else 'no: escribe como antes')
+        time.sleep(3); R['tarjeta'] = {'spi1': spi1, 'título': {q: rato(b, v) for v, q in ((1, 'antes'), (0, 'ahora'))}}
         for q, x in R['tarjeta']['título'].items(): say('tarjeta en el título,', q + ':', x)
     # menus: GAME every 2 s until a level is loaded and drawing
     t1 = time.monotonic(); rows = [counters(b)]; lv0 = None; shots = {6: 'menus-06', 20: 'menus-20'}
