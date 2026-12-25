@@ -15,7 +15,7 @@ What belongs together is read from the game's own texts: a level needs its
 file, the models it names, and those that these and their scripts name in turn,
 with all their pictures and sounds. What a script makes up as it runs cannot be
 seen here: the console copies it when it is asked for."""
-import collections, re, struct, sys, zlib
+import collections, os, re, struct, sys, zlib
 
 BLOCK = 64 << 10                # the flash's erase block
 LEAST, MOST = 512 << 10, 1 << 20        # levels share a piece until it has this much; a bigger one is cut
@@ -314,8 +314,14 @@ def main(argv):
     if len(pak) != HEAD.unpack_from(d)[4]:
         raise SystemExit('the image was not made from this pack')
     out, pieces, needs, table, game = cut(pak, d)
-    with open(argv[-1], 'wb') as f:
-        f.write(out)
+    new = argv[-1] + '.new'         # the one there stays until this is whole
+    try:
+        with open(new, 'wb') as f:
+            f.write(out)
+        os.replace(new, argv[-1])
+    finally:
+        if os.path.exists(new):
+            os.remove(new)
     mb = lambda s: sum(table[k][1] for k in s) / 1048576
     if loud:
         for n, s in needs.items():
