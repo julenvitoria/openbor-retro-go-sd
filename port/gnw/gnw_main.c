@@ -694,10 +694,7 @@ volatile uint32_t ob_image_looks, ob_image_first[4];
    the image's id and the piece's number, so what was copied once is there the
    next time, and what the cache overwrites is copied again alone. Its bytes
    are always checked before they are used: a wrong copy cannot be taken out
-   of the cache, so the next one goes under another name.
-
-   This is in RAM (openbor_core.ld): while the firmware writes the flash
-   nothing in it can be read, the engine's code included. */
+   of the cache, so the next one goes under another name. */
 
 /* gw_flash_alloc.c, in no SDK header; its flash_stream_t is nine words, the
    second one the address it writes to */

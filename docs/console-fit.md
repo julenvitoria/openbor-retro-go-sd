@@ -38,6 +38,32 @@ boot. So the image is cached first and `openbor.ro` after it. With
 big enough for the 56.9 MB image of A Tale of Vengeance, which was then
 refused with "bad sprite image" (console, 2026-12-24).
 
+That is for an image in one piece. One cut by `tools/pakchunks.py` (format 5)
+goes to the flash a piece at a time, 0.5 to 1 MB each, with `openbor.ro`
+first; no big room is needed, and what a level lacks is found out before it
+starts:
+
+- `gnw_image_open` brings the first pieces when the game is opened;
+  `gnw_image_want` those of a character (`load_cached_model`) or a level
+  (`load_level`), from the list the image carries. `gnw_image_at`, which every
+  use of the image goes through, brings what none of them foresaw, in the
+  middle of the game if need be.
+- Each piece is a blob of the firmware's cache (`store_data_begin`, `_append`,
+  `_finish`) called `openbor/<image's id>/<piece>/<copy>`. The index does not
+  say whether a copy was cut short by switching the console off, nor whether
+  another one that was cut short went over it: so the CRC-32 of a piece is
+  checked the first time it is used in each session (about 40 ms per MB), and a
+  bad one is copied again under the next name.
+- Pieces take whole 64 KB blocks, and start on one: the chip erases them in one
+  go. What the last file of another core left of a block is passed over.
+- A firmware without those calls gets the file whole, as before; the lookup
+  works the same on it.
+- A save slot carries the pieces it points into and those of its level. A load
+  brings them first; then each word that pointed into a piece is moved to where
+  that piece is now.
+- On the PC each piece goes to a place of its own with nothing readable around
+  it, so a read outside a piece stops the program (`port/pc/pc_platform.c`).
+
 A game just copied to the flash can be read wrong at first. It happened three
 times on 2026-12-24, in some fifty copies on the console. Night Slashers X was
 refused although the flash, read back with the probe, held a right copy, and

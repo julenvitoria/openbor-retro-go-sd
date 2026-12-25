@@ -23,8 +23,9 @@
  * 0xCBxx) did: a word of blit() was rebased and the core faulted on its
  * first frame. The build checks it (tools/check_cafe.py); the length
  * keeps the range within 0xDE0F.
- * Nothing in flash may run while the firmware writes the flash (its cache
- * calls): only app_main, before the engine starts, does that.
+ * Nothing in flash may run while the firmware writes the flash. Its cache
+ * calls map it again before they return, so they may be called from there;
+ * and no interrupt runs code of the core.
  */
 
 INCLUDE gnw_ram_emu.ld

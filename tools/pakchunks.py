@@ -19,7 +19,7 @@ import collections, re, struct, sys, zlib
 
 BLOCK = 64 << 10                # the flash's erase block
 LEAST, MOST = 512 << 10, 1 << 20        # levels share a piece until it has this much; a bigger one is cut
-MAX_PIECES = 256
+MAX_PIECES = 240                # RETRO-GO keeps count of 255 files handed out in one go, and there are others
 MAGIC, OLD, NEW = 0x4E47424F, 4, 5
 HEAD, ENTRY, FILE = struct.Struct('<8I'), struct.Struct('<5I4h2HB3x'), struct.Struct('<5I')
 PIECES, PIECE, NEED = struct.Struct('<8I'), struct.Struct('<3I'), struct.Struct('<9I')
@@ -239,7 +239,7 @@ def cut(pak, d):
     entry_names, file_names = [name(text(e[1])) for e in entries], [name(text(f[1])) for f in files]
     need_names = [name(n) for n in ['', *('@' + m for m in parts[1]), *parts[2]]]
     fixed = HEAD.size + PIECES.size + ENTRY.size * len(entries) + FILE.size * len(files) + NEED.size * needs_n + len(names) + 3 & ~3
-    pieces, needs = layout(items, fixed + PIECE.size * MAX_PIECES, *parts)
+    pieces, needs = layout(items, fixed + PIECE.size * 256, *parts)
     if len(pieces) > MAX_PIECES:
         raise SystemExit(f'{len(pieces)} pieces: too many')
     index = fixed + PIECE.size * len(pieces)
