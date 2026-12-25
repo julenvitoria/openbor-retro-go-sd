@@ -7,8 +7,8 @@ may be two Thumb halfwords (an LDM is 0xC8xx-0xCFxx): rebasing it breaks
 the instruction. This lists the words in range that lie in code (between a
 $t mapping symbol and the next $d), which the loader would corrupt.
 Exit 1 if there is any."""
-import subprocess, sys, struct
-TOOLS = '/home/kdepc/arm-gnu-toolchain-15.2.rel1-x86_64-arm-none-eabi/bin/arm-none-eabi-'
+import os, subprocess, sys, struct
+TOOLS = os.path.join(os.environ.get('GCC_PATH') or os.path.expanduser('~/arm-gnu-toolchain-15.2.rel1-x86_64-arm-none-eabi/bin'), 'arm-none-eabi-')
 elf = sys.argv[1]
 def run(*a): return subprocess.run([TOOLS + a[0]] + list(a[1:]), capture_output=True, text=True, check=True).stdout
 sym = {}

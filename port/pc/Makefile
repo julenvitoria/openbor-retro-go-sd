@@ -24,7 +24,7 @@ INCDIRS := port/include port/common $(OB) $(OB)/source $(OB)/source/adpcmlib $(O
   $(OB)/source/pnglib $(OB)/source/gfxlib
 CFLAGS  ?= -O2 -g
 CFLAGS  += $(EXTRA_DEFS) -std=gnu99 -fcommon -DGNW -DLINUX $(addprefix -I,$(INCDIRS)) \
-  $(shell pkg-config --cflags vorbisfile libpng zlib)
+  $(shell pkg-config --cflags vorbisfile libpng zlib) -ffile-prefix-map=$(CURDIR)=.
 LIBS    := $(shell pkg-config --libs vorbisfile libpng zlib) -lm
 
 ifdef HEAPPROF
