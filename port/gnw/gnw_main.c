@@ -910,11 +910,26 @@ static bool ss_save(const char *path)
 #ifdef GNW_TIMING
     if (ok) ss_verify(path, &h);
 #endif
-    if (ok) ob_ss_saves++; else ob_ss_errors++;
+    if (ok) ob_ss_saves++;
+    else {
+        ob_ss_errors++;
+        remove(path);       /* cut short (no room on the card): RETRO-GO's list would show it as saved */
+    }
     return ok;
 }
 
-/* the header is ours and fits this boot: nothing written yet */
+/* not one byte less than it should have: a load that stops halfway takes the
+   game with it. Leaves the file after the header. */
+#define SS_TAKES(n) (((n) + SS_SECTOR - 1) & ~(SS_SECTOR - 1))
+static bool ss_whole(FILE *f, const ss_hdr_t *h)
+{
+    uint32_t n = SS_TAKES(sizeof *h) + SS_TAKES(h->n);
+    for (uint32_t i = 0; i < h->nreg; i++) n += SS_TAKES(h->reg[i].len);
+    return fseek(f, 0, SEEK_END) == 0 && ftell(f) == (long)n
+        && fseek(f, (long)SS_TAKES(sizeof *h), SEEK_SET) == 0;
+}
+
+/* the header is ours and fits this boot, and the file is whole: nothing written yet */
 static bool ss_check(FILE *f, ss_hdr_t *h)
 {
     ss_hdr_t cur;
@@ -925,7 +940,8 @@ static bool ss_check(FILE *f, ss_hdr_t *h)
         && h->nreg == cur.nreg && !memcmp(h->reg, cur.reg, sizeof cur.reg)
         && h->base == cur.base && h->img_size == cur.img_size && h->img_crc == cur.img_crc
         && h->pak_size == cur.pak_size && h->ro_size == cur.ro_size
-        && h->n && h->n <= SS_STACK_MAX && (h->n & 3u) == 0 && h->sp + h->n == h->base;
+        && h->n && h->n <= SS_STACK_MAX && (h->n & 3u) == 0 && h->sp + h->n == h->base
+        && ss_whole(f, h);
 }
 
 /* The menu asked for a load: check the header now, do it once the menu has
