@@ -22,10 +22,19 @@ for mods made for later builds.
 
 The console has about 940 KB of RAM for the engine, so sprites, backgrounds,
 fonts and the pack's text files are read from flash: the `.gnw` image holds them
-already decoded. The first launch of a game copies its image into the
-console's flash ("Caching game file"); later launches with the same image
-start sooner. The image must fit whole in the flash the firmware leaves free:
-61 MB on the console used for the tests, which has 64.
+already decoded, cut in pieces of up to 1 MB. Each piece is copied to the
+console's flash the first time it is needed, with a bar on the screen: what
+every stage uses when the game is opened, a character when you choose it, and
+what a stage brings before it starts. What was copied stays there, also with
+the console off, and that wait does not come back until other games need the
+room: then the oldest is written over, and only that is copied again. Loading
+one of RETRO-GO's slots copies first what that moment of the game needs.
+
+An image made with the tools of an older version, in one piece, still works:
+all of it is copied at the first launch ("Caching game file"). An older core
+does not know the new images. In pieces or not, keep the image under what the
+firmware leaves free in the flash: 61 MB on the console used for the tests,
+which has 64.
 
 ## Buttons
 
@@ -118,9 +127,14 @@ What `prepare.py` does, one tool at a time:
 
        ./openbor_mkimage bor.pak bor.gnw
 
-5. Copy `bor.pak` and `bor.gnw` to `/roms/openbor/`.
+5. Cut the image in pieces, so that only what each stage needs is copied to
+   the console's flash:
 
-6. Optional: a cover for the launcher, made from the game's title screen
+       python3 pakchunks.py bor.pak bor.gnw
+
+6. Copy `bor.pak` and `bor.gnw` to `/roms/openbor/`.
+
+7. Optional: a cover for the launcher, made from the game's title screen
    (needs Python's Pillow). Copy it to `/covers/openbor/`, with the pack's
    name:
 

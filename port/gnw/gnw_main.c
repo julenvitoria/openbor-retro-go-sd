@@ -778,12 +778,14 @@ const uint8_t *gnw_piece_find(unsigned k, const gnw_image_piece *p, uint32_t id)
     return at;
 }
 
-/* over the game's last frame, as RETRO-GO's menu */
+/* over the game's last frame, as RETRO-GO's menu; not for every bit copied,
+   it takes some ms */
 static void piece_bar(uint32_t done, uint32_t total)
 {
-    uint32_t now = (done >> 10) * 100 / (total >> 10);
-    if (now == ob_pc[PC_BAR] && done) return;
-    ob_pc[PC_BAR] = now;
+    static uint32_t last;
+    if (done && done < total && HAL_GetTick() - last < 200) return;
+    last = HAL_GetTick();
+    uint32_t now = ob_pc[PC_BAR] = (done >> 10) * 100 / (total >> 10);
     if (last_screen && on_top != MENU) repaint();
     lcd_sleep_while_swap_pending();
     odroid_overlay_draw_progress_bar(gnw_text_copying(), (uint8_t)now);
