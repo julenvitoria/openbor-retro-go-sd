@@ -66,15 +66,12 @@ void font_unload(int which) {
    clipr/clipb. 0: the font is not (all) there. */
 static int font_load_image(int which, const char *filename, int monospace) {
 	const gnw_image_entry *e[256];
-	const uint8_t *base = gnw_image_base();
 	char name[192];
 	s_sprite *hd;
 	int i, tw, th;
-	if(!base)
-		return 0;
 	for(i = 0; i < 256; i++) {
 		snprintf(name, sizeof(name), "%s#%d", filename, i);
-		if(!(e[i] = gnw_image_find(name)) || e[i]->pal_off)
+		if(!(e[i] = gnw_image_find(name)) || e[i]->pal_off || !gnw_image_at(e[i]->blob_off))
 			return 0;
 	}
 	if(!(hd = malloc(256 * sizeof(*hd))))
@@ -92,7 +89,7 @@ static int font_load_image(int which, const char *filename, int monospace) {
 		hd[i].pixelformat = e[i]->pixelformat;
 		hd[i].mask = NULL;
 		hd[i].palette = NULL;
-		hd[i].data = (int *) (base + e[i]->blob_off);
+		hd[i].data = (int *) gnw_image_at(e[i]->blob_off);
 		fonts[which].token[i] = &hd[i];
 		fonts[which].token_width[i] = monospace ? tw : (hd[i].width + (tw / 10));
 		if(fonts[which].token_width[i] <= 1)

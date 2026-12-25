@@ -2,6 +2,7 @@
 #include <ctype.h>
 #include <stdio.h>
 #include "gnw_image.h"
+#include "gnw_pieces.h"
 
 static const uint8_t *img;
 static const gnw_image_entry *entries;
@@ -21,24 +22,45 @@ uint32_t gnw_image_hash(const char *name) {
 	return h;
 }
 
-int gnw_image_attach(const uint8_t *image, uint32_t size) {
+/* image: all of the file, or its first piece (have bytes) */
+int gnw_image_index(const uint8_t *image, uint32_t have) {
 	const gnw_image_header *hd = (const gnw_image_header *) image;
+	uint32_t at = sizeof(*hd);
 	img = NULL;
 	entries = NULL;
 	nentries = 0;
 	dir = NULL;
 	ndir = 0;
-	if(!image || size < sizeof(*hd) || hd->magic != GNW_IMAGE_MAGIC || hd->version != GNW_IMAGE_VERSION
-	   || hd->file_size != size || sizeof(*hd) + hd->count * sizeof(gnw_image_entry) > size
-	   || (hd->dir_off & 3) || hd->dir_off > size || hd->dir_count > (size - hd->dir_off) / sizeof(gnw_pack_entry))
+	if(!image || have < sizeof(*hd) || hd->magic != GNW_IMAGE_MAGIC || hd->file_size < have)
+		return 0;
+	if(hd->version == GNW_IMAGE_CUT) {
+		if((hd->table_off & 3) || hd->table_off > have - sizeof(gnw_image_table))
+			return 0;
+		at = ((const gnw_image_table *) (image + hd->table_off))->entries_off;
+	} else if(hd->version != GNW_IMAGE_VERSION)
+		return 0;
+	if((at & 3) || at > have || hd->count > (have - at) / sizeof(gnw_image_entry)
+	   || (hd->dir_off & 3) || hd->dir_off > have || hd->dir_count > (have - hd->dir_off) / sizeof(gnw_pack_entry))
 		return 0;
 	img = image;
-	entries = (const gnw_image_entry *) (image + sizeof(*hd));
+	entries = (const gnw_image_entry *) (image + at);
 	nentries = hd->count;
 	dir = (const gnw_pack_entry *) (image + hd->dir_off);
 	ndir = hd->dir_count;
-	img_size = size;
+	img_size = have;
 	return 1;
+}
+
+int gnw_image_attach(const uint8_t *image, uint32_t size) {
+	gnw_pieces = NULL;
+	if(gnw_image_index(image, size) && ((const gnw_image_header *) image)->file_size == size)
+		return 1;
+	img = NULL;
+	return 0;
+}
+
+const uint8_t *gnw_image_at(uint32_t off) {
+	return gnw_pieces ? gnw_pieces_find(off) : img ? img + off : NULL;
 }
 
 const uint8_t *gnw_image_base(void) { return img; }
@@ -69,11 +91,11 @@ const uint8_t *gnw_image_pack_data(const char *name, uint32_t *size) {
 	if(!img || !(e = pack_entry(name)) || !e->data_off)
 		return NULL;
 	*size = e->size;
-	return img + e->data_off;
+	return gnw_image_at(e->data_off);
 }
 
 int gnw_image_contains(const void *p) {
-	return img && (const uint8_t *) p >= img && (const uint8_t *) p < img + img_size;
+	return gnw_pieces ? gnw_pieces_have(p) : img && (const uint8_t *) p >= img && (const uint8_t *) p < img + img_size;
 }
 
 int gnw_image_pack_find(const char *name, uint32_t *start, uint32_t *size) {
@@ -88,7 +110,7 @@ int gnw_image_pack_find(const char *name, uint32_t *start, uint32_t *size) {
 }
 
 
-static int name_eq(const char *a, const char *b) {
+int gnw_image_same(const char *a, const char *b) {
 	for(; *a && *b; a++, b++) {
 		unsigned char x = (unsigned char) *a, y = (unsigned char) *b;
 		if(x == '\\') x = '/';
@@ -113,7 +135,7 @@ const gnw_image_entry *gnw_image_find(const char *name) {
 			hi = mid;
 	}
 	for(; lo < nentries && entries[lo].hash == h; lo++)
-		if(name_eq((const char *) img + entries[lo].name_off, name))
+		if(gnw_image_same((const char *) img + entries[lo].name_off, name))
 			return &entries[lo];
 	return NULL;
 }
@@ -135,7 +157,7 @@ const uint8_t *gnw_image_find_table(const uint8_t *pal, int n) {
 		return NULL;
 	gnw_image_table_name(name, pal, n);
 	e = gnw_image_find(name);
-	return e && e->blob_size == 65536 ? img + e->blob_off : NULL;
+	return e && e->blob_size == 65536 ? gnw_image_at(e->blob_off) : NULL;
 }
 
 /* As loadimg.c's openimage(): a name with a 3-letter extension is taken as

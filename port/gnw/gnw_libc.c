@@ -15,6 +15,7 @@
 #include <sys/types.h>
 
 #include "odroid_sdcard.h"
+#include "sd_onecmd.h"
 #include "ob_timing.h"
 
 /* ---------------------------------------------------------- POSIX files */
@@ -62,7 +63,7 @@ int read(int fd, void *buf, size_t n)
     ob_io_reads++;
     ob_io_bytes += n;
     OB_T0();
-    int r = (int)fread(buf, 1, n, fds[fd]);
+    int r = (int)SD_FREAD(buf, n, fds[fd]);     /* one card command, not one per KB */
     OB_T1(8);
     return r;
 }
@@ -77,15 +78,30 @@ int write(int fd, const void *buf, size_t n)
     return (int)fwrite(buf, 1, n, fds[fd]);
 }
 
+/* The firmware's fseek() always drops what stdio holds, so a step back of a
+   few bytes read 1 KB off the card again: a music of 22 bytes (the silence in
+   Teenage Mutant Ninja Turtles) steps back 93 times for each 2 KB it plays.
+   To a place stdio still holds, only its pointers move. */
 off_t lseek(int fd, off_t off, int whence)
 {
     if (fd < 0 || fd >= MAX_FD || !fds[fd]) return -1;
     ob_io_seeks++;
+    FILE *f = fds[fd];
+    long at = whence == SEEK_END ? -1 : ftell(f);
+    if (at >= 0 && !SD_AS_BEFORE && (f->_flags & (__SRD | __SWR | __SRW)) == __SRD) {
+        long by = whence == SEEK_SET ? (long)off - at : (long)off;
+        if (by >= f->_bf._base - f->_p && by <= f->_r) {
+            f->_p += by;
+            f->_r -= by;
+            f->_flags &= ~__SEOF;
+            return at + by;
+        }
+    }
     OB_T0();
-    int r = fseek(fds[fd], (long)off, whence);
+    int r = fseek(f, (long)off, whence);
     OB_T1(8);
     if (r) return -1;
-    return (off_t)ftell(fds[fd]);
+    return (off_t)ftell(f);
 }
 
 int mkdir(const char *path, mode_t mode)

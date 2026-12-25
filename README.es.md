@@ -24,11 +24,20 @@ más abajo.
 
 La consola tiene unos 940 KB de RAM para el motor, así que los dibujos,
 los fondos, las fuentes y los textos del paquete se leen de la flash: la
-imagen `.gnw` los lleva ya descodificados. El primer arranque de un juego
-copia su imagen a la flash de la consola («Almacenando en Memoria Flash...»);
-los siguientes arranques con la misma imagen empiezan antes. La imagen tiene
-que caber entera en la flash que el firmware deja libre: 61 MB en la consola
-donde se ha probado, que tiene 64.
+imagen `.gnw` los lleva ya descodificados, partida en trozos de hasta 1 MB.
+Cada trozo se copia a la flash de la consola la primera vez que hace falta,
+con una barra en la pantalla: lo que usan todas las fases al abrir el juego,
+un personaje cuando lo eliges y lo que trae una fase antes de que empiece. Lo
+copiado se queda ahí, también con la consola apagada, y esa espera no vuelve
+hasta que otros juegos necesitan el sitio: entonces se pisa lo más antiguo, y
+solo eso se copia otra vez. Al cargar una ranura de RETRO-GO se copia primero
+lo que necesita ese momento del juego.
+
+Una imagen hecha con las herramientas de una versión anterior, de una pieza,
+sigue funcionando: se copia entera en el primer arranque («Almacenando en
+caché el juego»). Un núcleo anterior no entiende las imágenes nuevas. En
+trozos o no, la imagen no debe pasar de lo que el firmware deja libre en la
+flash: 61 MB en la consola donde se ha probado, que tiene 64.
 
 ## Botones
 
@@ -122,9 +131,14 @@ Lo que hace `prepare.py`, herramienta a herramienta:
 
        ./openbor_mkimage bor.pak bor.gnw
 
-5. Copia `bor.pak` y `bor.gnw` a `/roms/openbor/`.
+5. Parte la imagen en trozos, para que a la flash de la consola solo se copie
+   lo que necesita cada fase:
 
-6. Opcional: una portada para el menú, sacada de la pantalla de título del
+       python3 pakchunks.py bor.pak bor.gnw
+
+6. Copia `bor.pak` y `bor.gnw` a `/roms/openbor/`.
+
+7. Opcional: una portada para el menú, sacada de la pantalla de título del
    juego (necesita Pillow, de Python). Cópiala a `/covers/openbor/` con el
    nombre del paquete:
 
@@ -206,6 +220,8 @@ partes conservan su propia licencia:
 - OpenBOR (`third_party/openbor`): BSD de 3 cláusulas,
   [third_party/openbor/LICENSE](third_party/openbor/LICENSE).
 - TLSF (`third_party/tlsf`): BSD de 3 cláusulas, aviso en `tlsf.h`.
+- sd_onecmd (`port/gnw/sd_onecmd`), lecturas y escrituras enteras en la
+  tarjeta SD: MIT, [port/gnw/sd_onecmd/LICENSE](port/gnw/sd_onecmd/LICENSE).
 
 No se incluye ningún juego: ni los paquetes, ni las imágenes, ni las ROMs
 forman parte de este repositorio ni de sus versiones publicadas.

@@ -1822,9 +1822,10 @@ int load_colourmap(s_model * model, char *image1, char *image2) {
 				   fragmented heap may not have */
 		char key[264];
 		const gnw_image_entry *ge;
+		const uint8_t *made;
 		snprintf(key, sizeof(key), "%%%s|%s", image1, image2);
-		if((ge = gnw_image_find(key)) && ge->blob_size == MAX_PAL_SIZE / 4) {
-			memcpy(map, gnw_image_base() + ge->blob_off, MAX_PAL_SIZE / 4);
+		if((ge = gnw_image_find(key)) && ge->blob_size == MAX_PAL_SIZE / 4 && (made = gnw_image_at(ge->blob_off))) {
+			memcpy(map, made, MAX_PAL_SIZE / 4);
 #ifdef OB_CHECK_REMAP	/* PC check: the map the images give */
 			{
 				s_bitmap *c1 = loadbitmap(image1, packfile, PIXEL_8), *c2 = loadbitmap(image2, packfile, PIXEL_8);
@@ -2360,13 +2361,13 @@ void freepanels() {
    NULL: not in the image. Freed like any sprite: the header is the block. */
 static s_sprite *gnw_image_sprite(const char *filename, int *width, int *height) {
 	const gnw_image_entry *ge = gnw_image_find_image(filename);
-	const uint8_t *base = gnw_image_base();
+	const uint8_t *data;
 	s_sprite *sp;
 #ifdef OB_LOG_MISS
 	if(!ge || ge->pixelformat != pixelformat)
 		fprintf(stderr, "[sprite-miss] %s entry=%p fmt=%d/%d\n", filename, (void *) ge, ge ? ge->pixelformat : -1, pixelformat);
 #endif
-	if(!ge || ge->pixelformat != pixelformat || !(sp = malloc(sizeof(*sp))))
+	if(!ge || ge->pixelformat != pixelformat || !(data = gnw_image_at(ge->blob_off)) || !(sp = malloc(sizeof(*sp))))
 		return NULL;
 	if(width)
 		*width = ge->width + ge->clipl + ge->clipr;
@@ -2378,8 +2379,8 @@ static s_sprite *gnw_image_sprite(const char *filename, int *width, int *height)
 	sp->height = ge->height;
 	sp->pixelformat = ge->pixelformat;
 	sp->mask = NULL;
-	sp->palette = ge->pal_off ? (unsigned char *) base + ge->pal_off : NULL;
-	sp->data = (int *) (base + ge->blob_off);
+	sp->palette = ge->pal_off ? (unsigned char *) gnw_image_at(ge->pal_off) : NULL;
+	sp->data = (int *) data;
 	return sp;
 }
 #endif
@@ -2668,8 +2669,8 @@ int loadsprite(char *filename, int ofsx, int ofsy, int bmpformat) {
 #ifdef GNW /* GNW: pixel data from the flash sprite image, header in RAM */
 	{
 		const gnw_image_entry *ge = gnw_image_find_image(filename);
-		if(ge && ge->pixelformat == bmpformat) {
-			const uint8_t *base = gnw_image_base();
+		const uint8_t *data;
+		if(ge && ge->pixelformat == bmpformat && (data = gnw_image_at(ge->blob_off))) {
 			s_sprite *sp;
 			clipl = ge->clipl; clipr = ge->clipr; clipt = ge->clipt; clipb = ge->clipb;
 			curr = malloc(sizeof(s_sprite_list));
@@ -2682,8 +2683,8 @@ int loadsprite(char *filename, int ofsx, int ofsy, int bmpformat) {
 			sp->height = ge->height;
 			sp->pixelformat = ge->pixelformat;
 			sp->mask = NULL;
-			sp->palette = ge->pal_off ? (unsigned char *) base + ge->pal_off : NULL;
-			sp->data = (int *) (base + ge->blob_off);
+			sp->palette = ge->pal_off ? (unsigned char *) gnw_image_at(ge->pal_off) : NULL;
+			sp->data = (int *) data;
 			curr->sprite = sp;
 			goto gnw_listed;
 		}
@@ -4685,6 +4686,11 @@ s_model *load_cached_model(char *name, char *owner, char unload) {
 #ifdef GNW
 	if(gnw_lazy_depth)
 		unload = GNW_LAZY;
+	{	/* an image in pieces: a character's, all at once */
+		char key[MAX_NAME_LEN + 2];
+		snprintf(key, sizeof(key), "@%s", name);
+		gnw_image_want(key);
+	}
 #endif
 
 	cacheindex = get_cached_model_index(name);
@@ -8131,6 +8137,7 @@ void load_level(char *filename) {
 	/* the last level's enemies too: alive or lying there when it ended,
 	   unload_level kept them */
 	gnw_free_unused_models(0);
+	gnw_image_want(filename);	/* an image in pieces: the level's, before it starts */
 	level = level_block();
 #else
 	level = calloc(1, sizeof(s_level));
