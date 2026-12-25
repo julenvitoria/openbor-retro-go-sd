@@ -284,6 +284,14 @@ __attribute__((noinline)) void *malloc(size_t n)
     return site_take(p, n, LR());
 }
 
+/* as malloc, but there not being room is no failure */
+void *ob_heap_try(size_t n)
+{
+    void *p = heap ? take(n + SITE_HDR) : NULL;
+    count(p, 1);
+    return site_take(p, n, LR());
+}
+
 void free(void *p)
 {
     if (!p || !heap) return;

@@ -40,7 +40,9 @@ gnw_libc.c \
 sd_onecmd/sd_onecmd.c \
 gnw_dirent.c \
 gnw_fastcopy.c \
+gnw_text.c \
 ../common/gnw_image.c \
+../common/gnw_pieces.c \
 ../common/gnw_control.c \
 ../common/gnw_pairs.c \
 $(addprefix $(OB)/,$(ENGINE))

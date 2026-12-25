@@ -7,7 +7,7 @@ usage: prepare.py <game.pak> [--name NAME] [--out DIR] [--slim] [--lazy]
 Leaves in DIR (default: card), ready to be copied to the root of the SD card:
 
     roms/openbor/NAME.pak      the game: names normalised, Ogg music converted
-    roms/openbor/NAME.gnw      its image
+    roms/openbor/NAME.gnw      its image, in the pieces the console copies as they are needed
     covers/openbor/NAME.img    its cover for the launcher (needs Pillow)
 
 NAME is what the launcher's list shows; the pack's own name unless given.
@@ -166,6 +166,7 @@ def main(argv):
             print('  ' + run('Converting the Ogg music (it may take a minute)', tool('openbor_pakmusic'), now, new).rsplit(' -> ', 1)[0])
             os.replace(new, now)
         print('  ' + run('Making the image', tool('openbor_mkimage'), now, os.path.join(tmp, 'a.gnw'), *tables))
+        print('  ' + run('Cutting it in pieces', sys.executable, tool('pakchunks.py'), now, os.path.join(tmp, 'a.gnw')))
         shutil.move(now, pak)
         shutil.move(os.path.join(tmp, 'a.gnw'), gnw)
     made = [pak, gnw]

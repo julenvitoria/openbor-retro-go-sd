@@ -861,7 +861,8 @@ int loadscreen(char *filename, char *packfile, unsigned char *pal, int format, s
 	   there, no RAM for them and no GIF decoding (level 1c's 122 KB
 	   background, on top of the decoder's buffers, did not fit) */
 	const gnw_image_entry *ge;
-	if(format == PIXEL_8 && (ge = gnw_image_find_screen(filename))) {
+	const uint8_t *data;
+	if(format == PIXEL_8 && (ge = gnw_image_find_screen(filename)) && (data = gnw_image_at(ge->blob_off))) {
 		if((*screen))
 			freescreen(screen);
 		if(!((*screen) = malloc(sizeof(s_screen))))
@@ -870,9 +871,9 @@ int loadscreen(char *filename, char *packfile, unsigned char *pal, int format, s
 		(*screen)->height = ge->height;
 		(*screen)->pixelformat = PIXEL_8;
 		(*screen)->palette = NULL;
-		(*screen)->data = (unsigned char *) gnw_image_base() + ge->blob_off;
+		(*screen)->data = (unsigned char *) data;
 		if(pal && ge->pal_off)
-			memcpy(pal, gnw_image_base() + ge->pal_off, 768);
+			memcpy(pal, gnw_image_at(ge->pal_off), 768);
 		return 1;
 	}
 	/* one from the flash is not written into: a new one in RAM */

@@ -17,6 +17,7 @@
 #include <sys/mman.h>
 #include <fcntl.h>
 #include <unistd.h>
+#include <zlib.h>
 #ifdef __GLIBC__
 #include <malloc.h>
 #endif
@@ -453,16 +454,64 @@ static void load_script(const char *path) {
 	fclose(f);
 }
 
+/* An image in pieces: each goes to a place of its own, with nothing readable
+   on either side, so what reads a piece that is not there, or goes past the
+   end of one, crashes here. OB_NO_ROOM=N: there is no room for the piece N. */
+static int image_fd = -1;
+
+uint32_t gnw_crc32(uint32_t crc, const uint8_t *p, uint32_t n) { return crc32(crc, p, n); }
+
+const uint8_t *gnw_piece_find(unsigned k, const gnw_image_piece *p, uint32_t id) {
+	(void) k; (void) p; (void) id;
+	return NULL;
+}
+
+const uint8_t *gnw_piece_copy(unsigned k, const gnw_image_piece *p, uint32_t id, uint32_t done, uint32_t total) {
+	const size_t gap = 1 << 20;
+	const char *no = getenv("OB_NO_ROOM");
+	uint8_t *m;
+	(void) id;
+	printf("[pc] piece %u: %u KB, %u of %u, frame %ld\n", k, p->size >> 10, done >> 10, total >> 10, frame_no);
+	if(no && atol(no) == (long) k)
+		return NULL;
+	m = mmap(NULL, p->size + 2 * gap, PROT_NONE, MAP_PRIVATE | MAP_ANONYMOUS, -1, 0);
+	if(m == MAP_FAILED || mprotect(m += gap, p->size, PROT_READ | PROT_WRITE) || pread(image_fd, m, p->size, p->off) != (ssize_t) p->size) {
+		printf("[pc] piece %u cannot be read\n", k);
+		exit(1);
+	}
+	{
+		uint32_t from = k ? 0 : ((const gnw_image_table *) (m + sizeof(gnw_image_header)))->entries_off;
+		if(gnw_crc32(0, m + from, p->size - from) != p->sum) {
+			printf("[pc] piece %u is not what it should be\n", k);
+			exit(1);
+		}
+	}
+	mprotect(m, p->size, PROT_READ);
+	return m;
+}
+
 /* OPENBOR_IMAGE=<file.gnw>: the flash sprite image, mapped (not malloc'd,
-   so the heap figures are what the console's would be) */
+   so the heap figures are what the console's would be). OB_WHOLE=1: one in
+   pieces is mapped whole too, as an old firmware would have it. */
 static void attach_image(void) {
 	const char *path = getenv("OPENBOR_IMAGE");
+	uint8_t head[GNW_IMAGE_HEAD];
 	struct stat st;
 	void *m;
 	int fd;
 	if(!path)
 		return;
 	fd = open(path, O_RDONLY);
+	if(fd >= 0 && !getenv("OB_WHOLE") && pread(fd, head, sizeof(head), 0) == (ssize_t) sizeof(head)
+	   && ((const gnw_image_header *) head)->version == GNW_IMAGE_CUT) {
+		image_fd = fd;
+		if(!gnw_image_open(head)) {
+			printf("[pc] %s is not a sprite image\n", path);
+			exit(1);
+		}
+		printf("[pc] sprite image %s, %u pieces\n", path, gnw_pieces->count);
+		return;
+	}
 	if(fd < 0 || fstat(fd, &st) || (m = mmap(NULL, st.st_size, PROT_READ, MAP_PRIVATE, fd, 0)) == MAP_FAILED) {
 		printf("[pc] cannot map %s\n", path);
 		exit(1);

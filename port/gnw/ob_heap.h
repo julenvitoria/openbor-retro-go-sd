@@ -7,6 +7,8 @@ bool ob_heap_init(void *mem, size_t size);
 /* more memory for it (DTCM, AHB): false if refused */
 bool ob_heap_add(void *mem, size_t size);
 bool ob_heap_add_big(void *mem, size_t size);
+/* malloc for what can do without it: NULL is not counted as a failure */
+void *ob_heap_try(size_t n);
 /* the pool's size, the bytes in blocks now and at most so far (TLSF block
    sizes, so a little over what was asked) */
 void ob_heap_stats(size_t *size, size_t *used, size_t *peak);
