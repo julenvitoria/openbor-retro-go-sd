@@ -147,9 +147,8 @@ On the console (17:07–17:16, volume 0):
   frame wait, `memcpy` called by `putsprite_8` 3 times and by `blit` once.
   The 30 % in `memcpy` is mostly sprites copied from the flash image, not
   the screen copy.
-- Keeping the sound ring three frames ahead instead of two (branch
-  `audio-3-frames`) gave 2 underruns in 120 s of level, as before: not
-  merged.
+- Keeping the sound ring three frames ahead instead of two gave 2 underruns
+  in 120 s of level, as before: left at two.
 
 ### The other levels (PC, measured)
 
