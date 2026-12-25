@@ -1015,10 +1015,10 @@ static void ss_header(ss_hdr_t *h)
 
 /* One part of a state (the header, a region, the stack), in 8 KB pieces with
    the watchdog fed between them. In the file a part takes whole blocks of
-   4 KB, its end filled up with zeros. The writes go out 4 KB at a time, and
-   the card keeps its data in pages of that size or more: with the header
-   taking 512 bytes every write fell across two of them, and on the console
-   each took 9 ms instead of 3. */
+   4 KB, its end filled up with zeros. That gains little by itself: 1 MB went
+   from 2.4 to 2.2 s on the console. The card is not what holds it: the same
+   file written by a test program, 4 KB at a time too, takes 0.6 s. Why a save
+   takes three times that is not known yet. */
 static bool ss_xfer(FILE *f, void *p, uint32_t n, int wr)
 {
     static const uint8_t zero[64];
