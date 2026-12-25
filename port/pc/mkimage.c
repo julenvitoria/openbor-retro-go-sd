@@ -555,6 +555,12 @@ int main(int argc, char **argv) {
 
 	/* blend tables */
 	blend_used[BLEND_MULTIPLY] = 1;	/* the shadows, always */
+	if(tables_wanted) {		/* as standard_palette(): a level's first 128 colours are pal.act's */
+		unsigned char std[768];
+		if(load_palette(std, "data/pal.act"))
+			for(i = 0; i < npalettes; i++)
+				memcpy(palettes[i], std, 384);
+	}
 	for(i = 0; tables_wanted && i < npalettes; i++) {
 		unsigned char *tables[MAX_BLENDINGS] = { NULL };
 		int j;
