@@ -108,7 +108,7 @@ def counters(b, tries=6):
 
 
 BARRAS = []
-COPIA = 4 if a.emu and 'ob_pc' in SYM else 1     # gwemu writes the flash at 15 s per MB: the waits that may have a copy in them, so many times longer
+COPIA = 1 if 'ob_pc' not in SYM else 4 if a.emu else 2     # the waits that may have a copy in them, so many times longer: the console writes 1 MB of its flash in 5 s, gwemu in 15
 def trozos(v):      # the image's pieces (ob_pc)
     return dict(copiados=v[0], kb=v[1], ms=v[2], estaban=v[3], ms_buscar=v[4], mal_leidos=v[5], sin_sitio=v[6], ultimo='%d en 0x%08x' % (v[7], v[8]))
 
@@ -294,6 +294,25 @@ def lanzador(b, t0, solo=''):
             d = ImageChops.difference(x, y).convert('L').crop((60, 40, 260, 180))
             if sum(v > 24 for v in d.getdata()) > 2500: DIALOGO.append('lz%02d-dialogo' % n[0]); return
         raise SystemExit('el diálogo del juego no se abre')
+    def bandas():   # the top of each marked line on the screen: 14 rows of the menus' colour, some of them cut by its text
+        from PIL import Image
+        shot(b, 'lz-linea'); im = Image.open(OUT + '/lz-linea.png').convert('RGB'); px = im.load()
+        n = [sum(1 for x in range(320) if px[x, y][0] > 180 and 90 < px[x, y][1] < 180 and px[x, y][2] < 90) for y in range(240)]
+        return [y for y in range(30, 225) if n[y] > 90 and n[y + 13] > 90 and n[y - 1] <= 90 and n[y + 14] <= 90 and min(n[y:y + 14]) > 20]
+    def ranura():   # the slot marked, if RETRO-GO's list of slots is on the screen
+        q = bandas(); return next((i for i in range(4) if any(abs(103 + 14 * i - y) < 3 for y in q)), None)
+    def elige(n):   # that slot of the list, if there is one: a single slot is opened without asking
+        for k in range(12):
+            m = ranura()
+            if m is None: return
+            if m == n: tap('a', 0); return
+            tap('down' if m < n else 'up', .7)
+    def nuevo():    # New game: the line chosen in the game's dialog when it has no slots, and the one below with them
+        for k in range(8):
+            q = bandas()
+            if any(abs(110 - y) < 3 for y in q): break
+            tap('down', .7) if any(abs(96 - y) < 3 for y in q) else time.sleep(.5)
+        tap('a')
     def vuelta():   # out of the game: the list is back when the bar at the bottom looks as it did at first (a save may take long)
         from PIL import Image, ImageChops
         time.sleep(25 if a.emu else 14); pie = lambda f: Image.open(f'{OUT}/{f}.png').convert('L').crop((0, 196, 320, 238))
@@ -311,6 +330,7 @@ def lanzador(b, t0, solo=''):
             if time.monotonic() - ta > (2 if van else 6) and cache < 9:
                 foto('cargando'); cache += 1; ta = time.monotonic()
                 if not van and igual(DIALOGO[-1], 'lz%02d-cargando' % n[0]): say('el diálogo sigue ahí: se perdió el toque'); tap('a', 0)
+                elif not van and ranura() is not None: say('la lista de ranuras sigue ahí: se perdió el toque'); elige(0)
                 else:
                     van += 1            # some in a row: with the charger in, the battery goes from its stripes to the bolt and back
                     if van == 5: cache = 9
@@ -363,10 +383,7 @@ def lanzador(b, t0, solo=''):
     # the top of each line of RETRO-GO's menu when it is the one marked: Save & Continue, Save & Quit, Reload, Options, Info, Power off, Quit to menu
     FILAS = (71, 85, 106, 120, 134, 155, 176)
     def marcada():   # the line marked now, or None with no menu on the screen
-        from PIL import Image
-        shot(b, 'lz-linea'); im = Image.open(OUT + '/lz-linea.png').convert('RGB'); px = im.load()
-        y = [y for y in range(30, 225) if sum(1 for x in range(320) if px[x, y][0] > 180 and 90 < px[x, y][1] < 180 and px[x, y][2] < 90) > 90]
-        return next((i for i in range(7) if y and abs(FILAS[i] - y[0]) < 3), None)      # a game's own picture may have a band of that colour
+        q = bandas(); return next((i for i in range(7) if any(abs(FILAS[i] - y) < 3 for y in q)), None)      # a game's own picture may have a band of that colour
     def menu():      # a tap may get lost, or come while a level loads: seen open, or tapped again once the game runs
         for k in range(12):
             f0 = rd('ob_frames'); time.sleep(.7); m = marcada(); van = rd('ob_frames') != f0
@@ -384,10 +401,10 @@ def lanzador(b, t0, solo=''):
     cursor = int(a.lanzador.split(':')[1])
     for k in range(abs(cursor)): press(b, 1 << BITS['down' if cursor > 0 else 'up']); time.sleep(.45 if a.emu else .13); press(b, 0); time.sleep(1.5 if a.emu else .6)
     if solo == 'solo':                                                   # a slot made by a run that booted straight into the game
-        abre(); tap('a', 0); motor(); L['reanudar'] = cargada(); L['reanudar_nivel'] = rd('current_level'); L['reanudar_img'] = sigue(); foto('reanudado')
+        abre(); tap('a', 1.5); elige(0); motor(); L['reanudar'] = cargada(); L['reanudar_nivel'] = rd('current_level'); L['reanudar_img'] = sigue(); foto('reanudado')
         L['ok'] = L['reanudar']['loads'] == 1 and L['reanudar']['refused'] == 0 and L['reanudar_img'] > 60
         say('LANZADOR (ranura de otro arranque)', 'BIEN' if L['ok'] else 'MAL', L); return
-    abre(); tap('a')                 # no slots yet: New game is the line chosen
+    abre(); nuevo()
     if solo == 'fotos':              # two slots, for the launcher to show its list with their pictures behind
         motor(); nivel(); foto('antes'); menu(); foto('pausa'); linea(1); foto('pausa-abajo'); linea(0)
         tap('a', 2); foto('ranuras'); tap('a', 0); guardada(1); time.sleep(2 * slow); L['ss'] = ss(); foto('sigue')       # Save & Continue, slot 0
@@ -398,14 +415,14 @@ def lanzador(b, t0, solo=''):
         L['ok'] = L['ss']['saves'] == 1 and L['reanudar']['loads'] == 1 and L['reanudar']['refused'] == 0 and L['reanudar_img'] > 60
         say('FOTOS', 'BIEN' if L['ok'] else 'MAL', L); return
     motor(); nivel(); salta(0); L['guardado_en'] = rd('current_level'); foto('antes')
-    menu(); foto('pausa'); linea(1); tap('a', 2); foto('ranuras'); tap('a', 0)      # Save & Quit, slot 0
-    vuelta(); abre(); tap('a', 0)          # Resume game (one slot: no list)
+    menu(); foto('pausa'); linea(1); tap('a', 2); foto('ranuras'); elige(0)      # Save & Quit, slot 0
+    vuelta(); abre(); tap('a', 1.5); elige(0)          # Resume game: with more slots than that one, their list
     motor(); L['reanudar'] = cargada(); L['reanudar_nivel'] = rd('current_level'); L['reanudar_img'] = sigue(); foto('reanudado')
     say('desde la lista:', L['reanudar'], 'nivel', L['reanudar_nivel'], 'imágenes', L['reanudar_img'])
     linea(6); foto('salir'); tap('a', 0)         # Quit to menu, the last line
-    vuelta(); abre(); tap('down', .6); tap('a', 0)        # New game
+    vuelta(); abre(); nuevo()
     motor(); nivel(); L['nueva_nivel'] = rd('current_level'); foto('nueva')
-    linea(2); foto('recargar'); tap('a', 0)                # Reload
+    linea(2); foto('recargar'); tap('a', 1.5); elige(0)                # Reload
     L['recargar'] = cargada(); L['recargar_nivel'] = rd('current_level'); L['recargar_img'] = sigue(); foto('recargado')
     say('desde la pausa:', L['recargar'], 'nivel', L['recargar_nivel'], 'imágenes', L['recargar_img'], '| pila libre', pila())
     ok = all(L[k]['refused'] == 0 and L[k]['loads'] == 1 and L[k + '_nivel'] == L['guardado_en'] != 0 and L[k + '_img'] > 60 for k in ('reanudar', 'recargar'))
