@@ -270,7 +270,7 @@ static bool clut_dirty;
 
 /* While RETRO-GO draws over the game the frame goes in other colours
    (gnw_pairs.c): the number in the palette, then, of each of the game's. */
-static enum { NOTHING, OVER, MENU } on_top;     /* OVER: the volume bar, the FPS... and the game goes on */
+static enum { NOTHING, OVER, MENU, BAR } on_top;        /* OVER: the volume bar, the FPS... and the game goes on; BAR: a copy's */
 static uint8_t top_map[256];
 
 static void video_mode_setup(void)
@@ -379,7 +379,9 @@ static void put_palette(const s_screen *src, int top)
         fresh = gnw_over_palette(&work.pairs, top_map, clut, (const uint8_t *)src->data, src->width, w, h, fresh);
     else if (top == MENU && fresh)
         gnw_menu_palette(&work.pairs, top_map, clut, (const uint8_t *)src->data, src->width, w, h);
-    if (fresh) lcd_set_clut(top ? work.pairs.u.palette : clut, 256);
+    if (!fresh) return;
+    if (!top) memcpy(work.pairs.u.palette, clut, sizeof clut);  /* what is on the screen, whatever the game sets next */
+    lcd_set_clut(work.pairs.u.palette, 256);
 }
 
 /* Over the game running the firmware may also show the FPS, if asked to, and
@@ -410,7 +412,7 @@ static void repaint(void)
 /* The picture that goes with a save slot, in the few colours its file has
    room for. The firmware takes them from the palette set here; the right one
    is back with the next frame, before any swap. */
-static void *gnw_screenshot(void)
+static void *photo(const uint32_t pal[256])
 {
     const s_screen *src = last_screen;
     if (!lut8 || !src) {
@@ -422,13 +424,29 @@ static void *gnw_screenshot(void)
     wait_swap();
     uint8_t *fb = lcd_get_active_buffer();
     wdog_refresh();
-    gnw_photo_palette(&work.pairs, top_map, clut, (const uint8_t *)src->data, src->width, w, h);
+    gnw_photo_palette(&work.pairs, top_map, pal, (const uint8_t *)src->data, src->width, w, h);
     memset(fb, 0, LCD_W * LCD_H);
     blit_map(src, fb + (LCD_H - h) / 2 * LCD_W + (LCD_W - w) / 2, top_map, w, h);
     lcd_set_clut(work.pairs.colour, GNW_PHOTO_COLOURS);
     clut_dirty = true;
     wdog_refresh();
     return fb;
+}
+
+static void *gnw_screenshot(void) { return photo(clut); }
+
+/* The last frame behind a copy's bar, in as few colours: the bar, unlike
+   RETRO-GO's menu, does not put its own in the palette, and has them only
+   next to a small one. With the colours the frame was drawn with, that the
+   game may have changed already for the next screen's. */
+static __attribute__((noinline)) void behind_bar(void)
+{
+    uint32_t was[256];
+    if (!last_screen || on_top == BAR) return;
+    for (int i = 0; i < 256; i++)
+        was[i] = on_top == MENU ? clut[i] : work.pairs.u.palette[on_top ? top_map[i] : i];
+    photo(was);
+    on_top = BAR;
 }
 
 #ifdef GNW_TIMING
@@ -775,15 +793,14 @@ const uint8_t *gnw_piece_find(unsigned k, const gnw_image_piece *p, uint32_t id)
     return at;
 }
 
-/* over the game's last frame, as RETRO-GO's menu; not for every bit copied,
-   it takes some ms */
+/* over the game's last frame; not for every bit copied, it takes some ms */
 static void piece_bar(uint32_t done, uint32_t total)
 {
     static uint32_t last;
     if (done && done < total && HAL_GetTick() - last < 200) return;
     last = HAL_GetTick();
     uint32_t now = ob_pc[PC_BAR] = (done >> 10) * 100 / (total >> 10);
-    if (last_screen && on_top != MENU) repaint();
+    behind_bar();
     lcd_sleep_while_swap_pending();
     odroid_overlay_draw_progress_bar(gnw_text_copying(), (uint8_t)now);
     lcd_sync();
