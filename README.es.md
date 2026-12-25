@@ -120,40 +120,57 @@ Hay dos formas, y no son iguales:
 
 ## Juegos probados
 
-| Juego | PC y emulador | Consola |
-| --- | --- | --- |
-| Beats of Rage | entero | entero |
-| Double Dragon Advance | entero | entero |
-| Double Dragon 3 | entero | entero, con su música |
-| Rhythm of Destruction | entero | varias fases con su música; entero sin ella |
-| Rage of the Streets (Streets of Rage) | entero | entero |
-| Teenage Mutant Ninja Turtles (Tortugas Ninja) | entero | entero |
-| Xenozoic Tales (Cadillacs and Dinosaurs) | entero | entero |
-| Night Slashers X | entero | entero |
-| BoR Xtra | entero | entero |
-| Battletoads | entero | entero |
-| Knights & Dragons (Tower of Doom, Shadow over Karameikos) | entero | entero |
-| Strider | entero | entero |
-| Megaman Forever (2022) | entero | entero |
-| Golden Axe (remake: nueve versiones de la historia y un duelo) | entero | varias fases |
-| He-Man (Masters of the Universe; es una demo de dos fases) | entero | entero |
-| A Tale of Vengeance | entero | varias fases |
-| Final Fight Apocalypse | entero | varias fases de sus dos modos |
-| Captain Commando and the Avengers | entero | varias fases de sus dos modos |
-| Double Dragon Gaiden | entero | varias fases |
-| Double Dragon Extreme (Double Dragon 1, 2 y X, con tres versiones de cada uno) | entero | varias fases |
-| Hyper Final Fight 2 | entero | varias fases |
-| Mortal Kombat Trilogy | entero | varias fases de dos de sus tres modos |
-| Mortal Kombat Unlimited | entero | varias fases |
-| Splatterhouse 1, 2 y 3 (tres juegos) | enteros | varias fases de cada uno |
-| Golden Axe: The Curse of Death Adder 3.0, He-Man (2020), TMNT Rescue Palooza | no: color de 32 bits | no |
-| Ghosts'n Demons | no: pantalla de 480×272 | no |
+Todos estos se han recorrido enteros en el PC y en un emulador de la consola; la
+última columna es lo que se ha probado en la propia consola. El tamaño y el
+SHA-1 de cada archivo, para saber si el tuyo es el mismo:
+[docs/games-tried.md](docs/games-tried.md) (en inglés).
+
+| Juego | Autor | Versión | Preparado con | En la consola |
+| --- | --- | --- | --- | --- |
+| Beats of Rage | Senile Team | el original | sin opciones | entero |
+| Double Dragon Advance | Hungryman | 3.0 build 3366 | sin opciones | entero |
+| Double Dragon 3: The Rosetta Stone | M-Impact | noviembre de 2015 | sin opciones | entero, con su música |
+| Rhythm of Destruction | Mr.Q | 3.0 build 3366 | sin opciones | varias fases con su música; entero sin ella |
+| Rage of the Streets (Streets of Rage) | no consta | edición para PS2 de Adriano_Oliveira, 2017/2023 | `--slim` | entero |
+| Teenage Mutant Ninja Turtles (Tortugas Ninja) | no consta | edición para PS2 | `--slim` | entero |
+| Xenozoic Tales (Cadillacs and Dinosaurs) | no consta | edición para PS2 | `--slim` | entero |
+| Night Slashers X | BonusJZ | 2008, edición para PS2 | `--slim` | entero |
+| BoR Xtra | Senile Team, DCEvolution.net | Xtra DC, 3.0 build 3366 | `--slim` | entero |
+| Battletoads | bWWd | edición para PS2 | `--slim` | entero |
+| Knights & Dragons (Tower of Doom, Shadow over Karameikos) | no consta | edición para PS2 de Adriano_Oliveira, 2026 | `--slim` | entero |
+| Strider | no consta | edición para PS2 | `--slim` | entero |
+| Megaman Forever | no consta | V. 2022, edición para PS2 | `--slim` | entero |
+| Golden Axe Remake (nueve versiones de la historia y un duelo) | utunnels | Special Edition 1.0, 3.0 build 3366 | `--slim --lazy --tables` | varias fases |
+| He-Man (Masters of the Universe; es una demo de dos fases) [*](#he-man) | no consta | no consta | convertido a 8 bits | entero |
+| A Tale of Vengeance | AlexDC22 | no consta | `--slim --lazy` | varias fases |
+| Final Fight Apocalypse | Mr.Q | 2nd Edition | `--slim --lazy` | varias fases de sus dos modos |
+| Captain Commando and the Avengers | Gabo-Hanzo | 2008 | `--slim --lazy` | varias fases de sus dos modos |
+| Double Dragon Gaiden | Gabo-Hanzo | 2007-2009, versión US | `--slim --lazy` | varias fases |
+| Double Dragon Extreme (Double Dragon 1, 2 y X, con tres versiones de cada uno) | Mr.Q | no consta | `--slim --lazy` | varias fases |
+| Hyper Final Fight 2 | Mr.Q | no consta | `--slim --lazy` | varias fases |
+| Mortal Kombat Trilogy | bWWd | no consta | `--slim --lazy` | varias fases de dos de sus tres modos |
+| Mortal Kombat Unlimited | Magggas | 2009 | `--slim --lazy` | varias fases |
+| Splatterhouse 1: Deception of the Mask | Krauser | 2007-2008 | `--slim --lazy` | varias fases |
+| Splatterhouse 2: Journey Through Hell | Krauser | 2007-2008 | `--slim --lazy` | varias fases |
+| Splatterhouse 3: Back to Light | Krauser | 2007-2008 | `--slim --lazy` | varias fases |
+
+El autor y la versión son los que enseña el propio juego o, si no los enseña,
+los que constan donde se publicó; «no consta» es que no se han encontrado.
+«3.0 build 3366» es la versión de OpenBOR para la que se publicó el paquete.
+«Edición para PS2» es una versión recortada para el OpenBOR de la PS2.
+
+<a id="he-man"></a>**He-Man no se puede preparar con estas herramientas.** El
+original usa color de 32 bits y `prepare.py` lo rechaza. Lo que se probó es una
+copia convertida a color de 8 bits para estas pruebas; ni la copia ni el
+conversor están publicados.
+
+Estos no funcionan: Golden Axe: The Curse of Death Adder 3.0, He-Man (2020) y
+TMNT Rescue Palooza necesitan color de 32 bits, y Ghosts'n Demons, una pantalla
+de 480×272.
 
 «Entero» es que las herramientas de prueba han entrado en todas las fases y
 han andado un rato por cada una, hasta el final: nadie los ha jugado todos de
-principio a fin. Rage of the Streets, Teenage Mutant Ninja Turtles, Xenozoic
-Tales, Night Slashers X, Battletoads, Knights & Dragons, Strider y Megaman
-Forever son las versiones recortadas para el OpenBOR de la PS2.
+principio a fin.
 
 Algunos de estos juegos traen más de un modo, hasta diez en Golden Axe y en
 Double Dragon Extreme, y hay modos que salen bloqueados hasta que acabas el
