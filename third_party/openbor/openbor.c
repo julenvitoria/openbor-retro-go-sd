@@ -10446,6 +10446,7 @@ void gnw_free_unused_models(int keep) {
 
 static s_model *gnw_lazy_model(int index) {
 	s_model *m;
+	Script *running = pcurrentscript;	/* a script may be spawning this: loading makes others the current one */
 	if(index < 0 || index >= models_cached)
 		return NULL;
 	if(model_cache[index].model)
@@ -10454,6 +10455,7 @@ static s_model *gnw_lazy_model(int index) {
 	gnw_lazy_depth++;
 	m = load_cached_model(model_cache[index].name, "spawn", GNW_LAZY);
 	gnw_lazy_depth--;
+	pcurrentscript = running;
 	return m;
 }
 
