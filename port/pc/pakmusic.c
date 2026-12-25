@@ -31,6 +31,13 @@ static void *need(void *p) { if (!p) die("out of memory", NULL); return p; }
 static uint32_t rd32(const uint8_t *p) { return p[0] | p[1] << 8 | p[2] << 16 | (uint32_t) p[3] << 24; }
 static void wr32(uint8_t *p, uint32_t v) { p[0] = v; p[1] = v >> 8; p[2] = v >> 16; p[3] = v >> 24; }
 
+/* a part of a file: a pack can be bigger than the memory at hand */
+static uint8_t *part(FILE *f, uint32_t at, uint32_t n) {
+    uint8_t *p = need(malloc(n + 1));
+    if (fseek(f, at, SEEK_SET) || fread(p, 1, n, f) != n) die("cannot read the pack", NULL);
+    return p;
+}
+
 /* ---- Ogg in memory ---- */
 typedef struct { const uint8_t *p; int64_t n, at; } mem_t;
 static size_t m_read(void *d, size_t s, size_t n, void *h) {
@@ -136,26 +143,26 @@ int main(int argc, char **argv) {
 
     FILE *f = fopen(src, "rb"); if (!f) die("cannot open", src);
     fseek(f, 0, SEEK_END); long size = ftell(f); rewind(f);
-    uint8_t *d = need(malloc(size));
-    if (size < 12 || fread(d, 1, size, f) != (size_t) size) die("cannot read", src);
-    fclose(f);
-    if (memcmp(d, "PACK", 4)) die("not a PACK file:", src);
-
-    uint32_t tab = rd32(d + size - 4), at = 8;
+    uint8_t head[8], *d;        /* d: its table of names; the files are read one at a time */
+    if (size < 12 || fread(head, 1, 8, f) != 8) die("cannot read", src);
+    if (memcmp(head, "PACK", 4)) die("not a PACK file:", src);
+    d = part(f, size - 4, 4);
+    uint32_t tab = rd32(d), at = 8, end = size - 4 - tab;
     if (tab < 8 || tab > (uint32_t) size - 4) die("damaged table in", src);
+    free(d); d = part(f, tab, end);
     struct stat a, b;
     if (!stat(src, &a) && !stat(dst, &b) && a.st_dev == b.st_dev && a.st_ino == b.st_ino) die("the output is the input:", dst);
     FILE *o = fopen(dst, "wb"); if (!o) die("cannot write", dst);
-    fwrite(d, 1, 8, o);
-    uint8_t *table = need(malloc(size - tab)); size_t tn = 0;
+    fwrite(head, 1, 8, o);
+    uint8_t *table = need(malloc(end + 1)); size_t tn = 0;
     int entries = 0, songs = 0, bad = 0; uint64_t before = 0, after = 0; double seconds = 0;
 
-    for (uint32_t p = tab; p + 12 <= (uint32_t) size - 4;) {
+    for (uint32_t p = 0; p + 12 <= end;) {
         uint32_t ln = rd32(d + p), start = rd32(d + p + 4), n = rd32(d + p + 8);
         if (!ln) break;
-        if (ln < 13 || p + ln > (uint32_t) size - 4 || start > (uint32_t) size || n > (uint32_t) size - start) die("damaged table in", src);
+        if (ln < 13 || p + ln > end || start > (uint32_t) size || n > (uint32_t) size - start) die("damaged table in", src);
         char name[256]; snprintf(name, sizeof name, "%.*s", (int) (ln - 12), (char *) d + p + 12);
-        const uint8_t *body = d + start; uint8_t *made = NULL;
+        uint8_t *file = part(f, start, n), *made = NULL; const uint8_t *body = file;
         if (n > 4 && !memcmp(body, "OggS", 4)) {
             size_t frames, m; long rate; char artist[64] = { 0 }, title[64] = { 0 };
             float *pcm = decode_ogg(body, n, &frames, &rate, artist, title);
@@ -183,7 +190,7 @@ int main(int argc, char **argv) {
         }
         memcpy(table + tn, d + p, ln); wr32(table + tn + 4, at); wr32(table + tn + 8, n); tn += ln;
         if (fwrite(body, 1, n, o) != n) die("cannot write", dst);
-        at += n; entries++; free(made); p += ln;
+        at += n; entries++; free(made); free(file); p += ln;
     }
     uint8_t tail[4]; wr32(tail, at);
     fwrite(table, 1, tn, o); fwrite(tail, 1, 4, o);

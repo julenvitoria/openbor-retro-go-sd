@@ -52,7 +52,7 @@ $(BIN): $(OBJS)
 MKIMAGE := build/run/pc/openbor_mkimage
 MKOBJS  := $(filter-out $(OUT)/port/pc/pc_platform.o,$(OBJS)) $(OUT)/port/pc/pc_platform_nomain.o $(OUT)/port/pc/mkimage.o
 $(MKIMAGE): $(MKOBJS)
-	$(CC) -o $@ $^ $(LIBS)
+	$(CC) -Wl,--wrap=malloc -o $@ $^ $(LIBS)
 $(OUT)/port/pc/pc_platform_nomain.o: port/pc/pc_platform.c
 	@mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) -DGNW_NO_MAIN -c $< -o $@

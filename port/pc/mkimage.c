@@ -264,12 +264,31 @@ static int is_image(const char *n) {
 	return d && (!strcmp(d, ".gif") || !strcmp(d, ".pcx") || !strcmp(d, ".bmp") || !strcmp(d, ".png"));
 }
 
+/* every malloc of this tool comes cleared (linked with --wrap=malloc): a GIF cut
+   short leaves its last pixels as they were, and the same pack must always give
+   the same image */
+void *__wrap_malloc(size_t n) {
+	return calloc(1, n);
+}
+
+/* a part of the pack, to free(): it can be bigger than the memory at hand */
+static FILE *packf;
+static uint8_t *part(uint32_t start, uint32_t size) {
+	uint8_t *p = malloc(size + 1);
+	if(!p || fseek(packf, start, SEEK_SET) || fread(p, 1, size, packf) != size) {
+		fprintf(stderr, "cannot read the pack\n");
+		exit(1);
+	}
+	return p;
+}
+
 int main(int argc, char **argv) {
 	const char *excl[64];
 	int nexcl = 0, i;
 	FILE *f;
 	uint8_t *pak;
 	long paksize;
+	uint32_t tsize;
 	uint32_t p;
 	item_t *items = NULL;
 	int nitems = 0, cap = 0;
@@ -294,19 +313,14 @@ int main(int argc, char **argv) {
 			excl[nexcl++] = argv[++i];
 		}
 
-	f = fopen(argv[1], "rb");
-	if(!f) {
+	packf = fopen(argv[1], "rb");
+	if(!packf) {
 		perror(argv[1]);
 		return 1;
 	}
-	fseek(f, 0, SEEK_END);
-	paksize = ftell(f);
-	fseek(f, 0, SEEK_SET);
-	pak = malloc(paksize);
-	if(!pak || fread(pak, 1, paksize, f) != (size_t) paksize)
-		return 1;
-	fclose(f);
-	if(memcmp(pak, "PACK", 4)) {
+	fseek(packf, 0, SEEK_END);
+	paksize = ftell(packf);
+	if(paksize < 12 || memcmp(part(0, 4), "PACK", 4)) {
 		fprintf(stderr, "not a PACK file\n");
 		return 1;
 	}
@@ -316,7 +330,14 @@ int main(int argc, char **argv) {
 	screenformat = PIXEL_8;
 	pixelformat = PIXEL_8;
 
-	for(p = rd32(pak + paksize - 4); p + 12 <= (uint32_t) paksize - 4;) {
+	p = rd32(part(paksize - 4, 4));
+	if(p > (uint32_t) paksize - 4) {
+		fprintf(stderr, "damaged pack\n");
+		return 1;
+	}
+	tsize = (uint32_t) paksize - 4 - p;
+	pak = part(p, tsize);           /* its table of names */
+	for(p = 0; p + 12 <= tsize;) {
 		uint32_t len = rd32(pak + p);
 		char name[96];
 		s_bitmap *bmp;
@@ -470,7 +491,11 @@ int main(int argc, char **argv) {
 			if(!strncmp(n, "data/bgs/", 9) && !strchr(n + 9, '/') && is_image(n))
 				add_screen(n, lnames, ndirs);
 			if(l > 4 && !strcmp(n + l - 4, ".txt"))
-				scan_text(pak + dirs[i].e.start, dirs[i].e.size, lnames, ndirs);
+			{
+				uint8_t *text = part(dirs[i].e.start, dirs[i].e.size);
+				scan_text(text, dirs[i].e.size, lnames, ndirs);
+				free(text);
+			}
 		}
 		for(i = 0; i < nscreens; i++) {
 			s_screen *scr = NULL;
@@ -516,7 +541,11 @@ int main(int argc, char **argv) {
 			int d = i % ndirs, first = !strcmp(lnames[d], "data/levels.txt");
 			size_t l = strlen(lnames[d]);
 			if(first == (i < ndirs) && l > 4 && !strcmp(lnames[d] + l - 4, ".txt"))
-				scan_blends(lnames[d], pak + dirs[d].e.start, dirs[d].e.size);
+			{
+				uint8_t *text = part(dirs[d].e.start, dirs[d].e.size);
+				scan_blends(lnames[d], text, dirs[d].e.size);
+				free(text);
+			}
 		}
 		for(i = 0; i < ndirs; i++)
 			free(lnames[i]);
@@ -676,7 +705,9 @@ int main(int argc, char **argv) {
 			if(dirs[i].whole) {
 				long pos = ftell(f);
 				fwrite(zero, 1, (dirs[i].e.data_off - pos), f);
-				fwrite(pak + dirs[i].e.start, 1, dirs[i].e.size, f);
+				uint8_t *whole = part(dirs[i].e.start, dirs[i].e.size);
+				fwrite(whole, 1, dirs[i].e.size, f);
+				free(whole);
 			}
 		for(i = 0; i < nitems; i++) {
 			long pos = ftell(f);

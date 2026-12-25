@@ -17,8 +17,8 @@ data/models.txt has the engine read most characters at the start ("load"), and
 with it each one but the playable ones is read when it first appears ("know").
 --tables is for one still short of memory: the tables for shadows and
 transparencies (64 KB each) go in the image instead of being made in RAM.
-A game the console cannot run (16/32-bit colour, a screen bigger than 320x240)
-is refused unless --force. The original pack is not changed.
+A game the console cannot run (16/32-bit colour, a screen bigger than 320x240,
+scripts for a newer OpenBOR) is refused unless --force. The original pack is not changed.
 
 Runs the other tools, from this folder or from a build of the repository."""
 import os, re, shutil, struct, subprocess, sys, tempfile
@@ -27,10 +27,17 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 MODES = ('320x240', '480x272', '640x480', '720x480', '800x480', '800x600', '960x540')
 
 
+# script functions that OpenBOR got after the version the console has (docs/engine-base.md)
+LATER = set("""array get set size getgfxproperty changedrawmethod drawspriteq clearspriteq getlayerproperty
+    changelayerproperty loadscript compilescript executescript allocscript finditem pickup waypoints strwidth options
+    shutdown closefilestream adjustwalkanimation settexture setvertex trianglelist""".split())
+
+
 def tool(name):
     for d in (HERE, os.path.join(HERE, '..', 'build', 'run', 'pc')):
-        if os.path.isfile(os.path.join(d, name)):
-            return os.path.join(d, name)
+        for n in (name, name + '.wasm'):                # (.wasm: in a browser, in Game Prep)
+            if os.path.isfile(os.path.join(d, n)):
+                return os.path.join(d, n)
     raise SystemExit(f'{name} is not here: unzip the whole tools folder, or build it (make -f port/pc/Makefile mkimage pakmusic)')
 
 
@@ -77,6 +84,29 @@ def unfit(pak, files):
         if len(w) > 1 and w[0].lower() == 'video' and w[1] != '0':
             return 'a ' + (MODES[int(w[1])] if w[1].isdigit() and int(w[1]) < len(MODES) else w[1]) + ' screen'
     return None
+
+
+def later(pak, files):
+    """the functions its scripts call that the console's OpenBOR does not have"""
+    if HERE not in sys.path:
+        sys.path.insert(0, HERE)
+    import pakslim
+    called, own = set(), set()
+    with open(pak, 'rb') as f:
+        def read(name):
+            f.seek(files[name][0])
+            return f.read(files[name][1])
+        for n in pakslim.reached({n: lambda n=n: read(n) for n in files}):
+            if n.endswith('.txt'):
+                text = ' '.join(re.findall(r'(?is)@script\b(.*?)@end_script', read(n).decode('latin-1')))
+            elif n.endswith(('.c', '.h')):
+                text = read(n).decode('latin-1')
+            else:
+                continue
+            text = re.sub(r'(?s)/\*.*?\*/|//[^\n]*|"[^"\n]*"', ' ', text)
+            own.update(re.findall(r'\b(?:void|int|float|char)\s+(\w+)\s*\(', text))
+            called.update(re.findall(r'\b([A-Za-z_]\w*)\s*\(', text))
+    return sorted(c for c in called - own if c in LATER or c.startswith('aicheck'))
 
 
 def lazy(pak):
@@ -147,6 +177,11 @@ def main(argv):
     why = unfit(src, files)
     if why:
         print(f'{name} uses {why}: the console only has memory for 320x240 in 8-bit colour.')
+        if not force:
+            raise SystemExit('Not prepared (--force to do it anyway).')
+    new = later(src, files)
+    if new:
+        print(f'{name} needs a newer OpenBOR than the one the console has: its scripts use {", ".join(new)}.')
         if not force:
             raise SystemExit('Not prepared (--force to do it anyway).')
     roms, covers = (os.path.join(out, d, 'openbor') for d in ('roms', 'covers'))
