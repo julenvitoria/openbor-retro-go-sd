@@ -198,6 +198,8 @@ bridge (`port/gnw/sdk`), which is GPL v2. Parts keep their own licences:
 - OpenBOR (`third_party/openbor`): BSD 3-clause,
   [third_party/openbor/LICENSE](third_party/openbor/LICENSE).
 - TLSF (`third_party/tlsf`): BSD 3-clause, notice in `tlsf.h`.
+- sd_onecmd (`port/gnw/sd_onecmd`), whole transfers on the SD card: MIT,
+  [port/gnw/sd_onecmd/LICENSE](port/gnw/sd_onecmd/LICENSE).
 
 No game is included: packs, images and ROMs are not part of this
 repository or its releases.

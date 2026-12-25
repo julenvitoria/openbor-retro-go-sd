@@ -206,6 +206,8 @@ partes conservan su propia licencia:
 - OpenBOR (`third_party/openbor`): BSD de 3 cláusulas,
   [third_party/openbor/LICENSE](third_party/openbor/LICENSE).
 - TLSF (`third_party/tlsf`): BSD de 3 cláusulas, aviso en `tlsf.h`.
+- sd_onecmd (`port/gnw/sd_onecmd`), lecturas y escrituras enteras en la
+  tarjeta SD: MIT, [port/gnw/sd_onecmd/LICENSE](port/gnw/sd_onecmd/LICENSE).
 
 No se incluye ningún juego: ni los paquetes, ni las imágenes, ni las ROMs
 forman parte de este repositorio ni de sus versiones publicadas.

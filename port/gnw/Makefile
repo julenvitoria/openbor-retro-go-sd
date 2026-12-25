@@ -37,6 +37,7 @@ gnw_main.c \
 gnw_flash_ro.c \
 ob_heap.c \
 gnw_libc.c \
+sd_onecmd/sd_onecmd.c \
 gnw_dirent.c \
 gnw_fastcopy.c \
 ../common/gnw_image.c \
@@ -44,7 +45,7 @@ gnw_fastcopy.c \
 ../common/gnw_pairs.c \
 $(addprefix $(OB)/,$(ENGINE))
 
-CORE_C_INCLUDES := -I. -Icompat -I../include -I../common -I$(TL) -I$(OB) -I$(OB)/source \
+CORE_C_INCLUDES := -I. -Isd_onecmd -Icompat -I../include -I../common -I$(TL) -I$(OB) -I$(OB)/source \
   -I$(OB)/source/adpcmlib -I$(OB)/source/gamelib -I$(OB)/source/scriptlib \
   -I$(OB)/source/preprocessorlib -I$(OB)/source/randlib -I$(OB)/source/pnglib \
   -I$(OB)/source/gfxlib

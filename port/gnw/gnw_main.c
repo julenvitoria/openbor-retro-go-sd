@@ -50,6 +50,7 @@ void packfile_mode(int mode);
 #include "gnw_control.h"
 #include "gnw_pairs.h"
 #include "ob_heap.h"
+#include "sd_onecmd.h"
 #include "ob_timing.h"
 #include "gnw_flash_ro.h"
 
@@ -164,6 +165,9 @@ static bool ss_save(const char *path);
 static bool ss_load(const char *path);
 static void ss_add_region(void *p, size_t n);
 extern char __CORE_DATA_START__[];
+#ifdef GNW_TIMING
+static void fl_time(uint32_t n);
+#endif
 
 /* ------------------------------------------------------------------- sound */
 
@@ -486,6 +490,12 @@ int video_copy_screen(s_screen *src)
         __asm volatile ("mov %0, sp" : "=r" (ss_sp));
         ss_in_menu = true;
         common_emu_input_loop(&joy, options, &repaint);
+#ifdef GNW_TIMING
+        if (ob_fl_test) {
+            fl_time(ob_fl_test);
+            ob_fl_test = 0;
+        }
+#endif
         if (ob_ss_test) {
             uint32_t t = ob_ss_test;
             ob_ss_test = 0;
@@ -724,7 +734,8 @@ static void load_image(const char *pak)
 
 extern char __CORE_DATA_START__[];
 #define SS_MAGIC     "OBORSS01"
-#define SS_VERSION   1u
+#define SS_VERSION   2u
+#define SS_SECTOR    512u
 #define SS_MAXREG    8u
 #define SS_STACK_MAX (48u * 1024u)
 
@@ -786,19 +797,90 @@ static void ss_header(ss_hdr_t *h)
     h->base = ss_base;
 }
 
-/* in 8 KB pieces with the watchdog fed between them */
+/* One part of a state (the header, a region, the stack), in 8 KB pieces with
+   the watchdog fed between them. In the file a part takes whole sectors, its
+   end filled up with zeros: a transfer that starts inside a sector costs the
+   card a command more, and every one after a part of any length would. */
 static bool ss_xfer(FILE *f, void *p, uint32_t n, int wr)
 {
+    static const uint8_t zero[64];
     uint8_t *b = p;
+    uint32_t pad = -n & (SS_SECTOR - 1);
     while (n) {
         uint32_t k = n < 8192u ? n : 8192u;
         wdog_refresh();
-        if ((wr ? fwrite(b, 1, k, f) : fread(b, 1, k, f)) != k) return false;
+        if ((wr ? SD_FWRITE(b, k, f) : SD_FREAD(b, k, f)) != k) return false;
         b += k;
         n -= k;
     }
+    if (!wr) return !pad || fseek(f, (long)pad, SEEK_CUR) == 0;
+    while (pad) {
+        uint32_t k = pad < sizeof zero ? pad : sizeof zero;
+        if (fwrite(zero, 1, k, f) != k) return false;
+        pad -= k;
+    }
     return true;
 }
+
+#ifdef GNW_TIMING
+/* the firmware's flash cache (gw_flash_alloc.c), in no SDK header; its
+   flash_stream_t is nine words */
+bool store_data_begin(void *st, const char *key, uint32_t total_size);
+bool store_data_append(void *st, const uint8_t *buf, uint32_t len);
+const uint8_t *store_data_finish(void *st);
+void store_data_abort(void *st);
+
+/* the flash cache timed (ob_timing.h): the core's code, over and over */
+static void fl_time(uint32_t n)
+{
+    extern char __RAM_EMU_START__[];
+    static uint32_t st[16];
+    const uint8_t *from = (const uint8_t *)__RAM_EMU_START__, *p;
+    char key[32];
+    snprintf(key, sizeof key, "openbor-time-%lu", (unsigned long)n);
+    ob_fl_ok = 0;
+    ob_fl_at = 0;
+    if (!store_data_begin(st, key, 64u * 16384u)) return;
+    for (int i = 0; i < 64; i++) {
+        uint32_t t = OB_NOW();
+        bool ok = store_data_append(st, from, 16384);
+        ob_fl_us[i] = (OB_NOW() - t) / 280u;
+        if (!ok) { store_data_abort(st); return; }
+    }
+    p = store_data_finish(st);
+    forget_caches();
+    for (int i = 0; p && i < 64; i++) ob_fl_ok += !memcmp(p + i * 16384, from, 16384);
+    ob_fl_at = (uint32_t)(uintptr_t)p;
+}
+
+/* the state just saved, read back through stdio and compared with the memory:
+   only what changed since it was written may differ (counters, the sound) */
+static void ss_verify(const char *path, const ss_hdr_t *h)
+{
+    static uint8_t got[SS_SECTOR];
+    uint32_t dif = 0, first = 0, last = 0;
+    FILE *f = fopen(path, "rb");
+    if (!f || fread(got, 1, SS_SECTOR, f) != SS_SECTOR || memcmp(got, h, sizeof *h)) dif = 0x1000000;
+    for (uint32_t i = 0; f && i <= h->nreg; i++) {
+        const uint8_t *p = (const uint8_t *)(uintptr_t)(i < h->nreg ? h->reg[i].addr : h->sp);
+        for (uint32_t n = i < h->nreg ? h->reg[i].len : h->n; n; ) {
+            uint32_t k = n < SS_SECTOR ? n : SS_SECTOR;
+            wdog_refresh();
+            if (fread(got, 1, SS_SECTOR, f) != SS_SECTOR) { dif |= 0x2000000; break; }
+            for (uint32_t j = 0; j < k; j++)
+                if (got[j] != p[j] && (uint32_t)(p + j - got) >= SS_SECTOR) {
+                    if (!dif++) first = (uint32_t)(uintptr_t)(p + j);
+                    last = (uint32_t)(uintptr_t)(p + j);
+                }
+            p += k;
+            n -= k;
+        }
+    }
+    if (f && fread(got, 1, 1, f)) dif |= 0x4000000;     /* something after the end */
+    if (f) fclose(f);
+    ob_ss_dif[0] = dif; ob_ss_dif[1] = first; ob_ss_dif[2] = last;
+}
+#endif
 
 /* the engine's Movie Mode keeps its own FILE * open, which another boot
    could not use: no state while a movie is recorded or played */
@@ -816,13 +898,18 @@ static bool ss_save(const char *path)
     h.sp = ss_sp;
     h.n = ss_base - ss_sp;
     h.tick = timer_gettick();
+    OB_MS0();
     FILE *f = fopen(path, "wb");
     if (!f) { ob_ss_errors++; return false; }
-    bool ok = fwrite(&h, 1, sizeof h, f) == sizeof h;
+    bool ok = ss_xfer(f, &h, sizeof h, 1);
     for (uint32_t i = 0; ok && i < h.nreg; i++)
         ok = ss_xfer(f, (void *)(uintptr_t)h.reg[i].addr, h.reg[i].len, 1);
     if (ok) ok = ss_xfer(f, (void *)(uintptr_t)h.sp, h.n, 1);
     if (fclose(f) != 0) ok = false;
+    OB_MS1(0);
+#ifdef GNW_TIMING
+    if (ok) ss_verify(path, &h);
+#endif
     if (ok) ob_ss_saves++; else ob_ss_errors++;
     return ok;
 }
@@ -832,7 +919,7 @@ static bool ss_check(FILE *f, ss_hdr_t *h)
 {
     ss_hdr_t cur;
     ss_header(&cur);
-    return fread(h, 1, sizeof *h, f) == sizeof *h
+    return ss_xfer(f, h, sizeof *h, 0)
         && !memcmp(h->magic, SS_MAGIC, 8) && h->version == SS_VERSION && h->hdr_bytes == sizeof *h
         && !memcmp(h->build, cur.build, sizeof cur.build)
         && h->nreg == cur.nreg && !memcmp(h->reg, cur.reg, sizeof cur.reg)
@@ -928,11 +1015,13 @@ static void ss_do_load(void)
 
     /* PAST THIS POINT A SHORT READ LEAVES A HALF-LOADED GAME. */
     bool ok = true;
+    OB_MS0();
     for (uint32_t i = 0; ok && i < h.nreg; i++)
         ok = ss_xfer(f, (void *)(uintptr_t)h.reg[i].addr, h.reg[i].len, 0);
     if (ok) ok = ss_xfer(f, tmp, h.n, 0);
     fclose(f);
     if (!ok) fail("save state", "the card could not be read");
+    OB_MS1(1);
 
     if (img_now != h.img_base || ro_now != h.ro_base) {
         ss_move_t m = { .h = &h, .img_now = img_now, .ro_now = ro_now };

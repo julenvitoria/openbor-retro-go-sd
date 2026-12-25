@@ -48,6 +48,7 @@ A.add_argument('--menu', action='store_true', help="boot to the launcher (no gam
 A.add_argument('--cargar', action='store_true', help="at the game's Choose Mode menu take Load Game, then Start Game: the run plays from the level the game saved (R['cargar'] = that level)")
 A.add_argument('--modo', type=int, default=0, help="at Choose Mode take New Game, then go down this many lines in the game's list of modes; the mode the level belongs to is read back (current_set)")
 A.add_argument('--ranura', default='', help="save states through the core's test hook (ob_ss_test), after the play: 'guarda:S' saves in slot S, jumps to the next level and loads S back (the level must come back and the game go on); 'carga:S:N' jumps a level, loads S and expects level index N; 'arranque:S:N' the same through the launch path (the next frame, the firmware's slot name); 'rechaza:S' expects S refused and the game going on")
+A.add_argument('--tarjeta', type=int, default=0, help="a GNW_TIMING core: the card worked as before sd_onecmd and as now, in turn: its share of the time at the title and in the level, and this many saves (slot 3, read back against the memory) and loads each way, in ms; and 1 MB into the flash cache, twice: what the erase and the programming take")
 A.add_argument('--lanzador', default='', help="TAB:CURSOR: the save slots as a user does them, all through the real menus: from the launcher's list (CURSOR games down from its top, or up if negative) New game, next level, Save & Quit; Resume game from the list; Quit; New game, Reload from the pause menu. The game must have no slot file yet. TAB:CURSOR:solo only resumes the game's one slot, made by another run (--ranura guarda:0 boots straight into the game: another heap and stack)")
 A.add_argument('--parada-tramo', type=int, default=15, help='with --tramos: seconds without a frame that end the walk as a stall (gwemu loads slower)')
 A.add_argument('--por-tramo', type=float, default=20, help='seconds walked in each part with --tramos')
@@ -167,6 +168,15 @@ def musica(b, donde, antes=None):
             m = {'cancion': CANCIONES.get(n, '? %d B' % n), 'suena': b.read_uint32(SYM['musicchannel']), 'segundo': round(q * 2 / 22050), 'kb_s': round((q - antes[2]) / 1024 / (t - antes[3]), 1)}
         say('música en', donde + ':', m or 'ninguna'); R.setdefault('musica', {})[donde] = m
     except Exception as e: say('música en', donde + ': no se puede leer', repr(e))
+
+
+def rato(b, viejo, s=10):
+    # the card's share of s seconds of the game as it is, worked as before sd_onecmd (viejo=1) or as now
+    N = [SYM[n] for n in ('ob_frames', 'ob_io_reads', 'ob_io_seeks', 'ob_io_bytes')] + [SYM['ob_cyc'] + 32]
+    b.write_uint32(SYM['ob_sd_stdio'], viejo); time.sleep(.5)
+    x = [b.read_uint32(n) for n in N]; t = time.monotonic(); time.sleep(s); y = [b.read_uint32(n) for n in N]; t = time.monotonic() - t
+    d = [(q - p) & 0xFFFFFFFF for p, q in zip(x, y)]; ms = d[4] / 280000
+    return {'img_s': round(d[0] / t, 1), 'lecturas': d[1], 'saltos': d[2], 'kb': round(d[3] / 1024), 'tarjeta_ms_por_s': round(ms / t, 1), 'ms_por_lectura': round(ms / max(d[1], 1), 2)}
 
 
 def jugables(b):
@@ -591,6 +601,10 @@ try:
     if a.teclas:
         teclas(b, a.teclas)
         if not a.play: say('fin de las teclas'); sys.exit(0)
+    if a.tarjeta:
+        assert 'ob_sd_stdio' in SYM, 'not a GNW_TIMING core'
+        time.sleep(3); R['tarjeta'] = {'título': {q: rato(b, v) for v, q in ((1, 'antes'), (0, 'ahora'))}}
+        for q, x in R['tarjeta']['título'].items(): say('tarjeta en el título,', q + ':', x)
     # menus: GAME every 2 s until a level is loaded and drawing
     t1 = time.monotonic(); rows = [counters(b)]; lv0 = None; shots = {6: 'menus-06', 20: 'menus-20'}
     while time.monotonic() - t1 < a.menus:
@@ -736,6 +750,43 @@ try:
         C.update(pico_kb=[pico0 // 1024, c['ob_heap_peak'] // 1024], fallos=c['ob_heap_fails'], cargados=jugables(b))
         C['ok'] = bool(not C['muere']['vidas'] and C['entra']['elige'] and C['vuelve']['vidas'] and C['vuelve']['ent'] and C['imagenes_5s'] > 100 and not c['ob_heap_fails'])
         say('CONTINUAR', 'BIEN' if C['ok'] else 'MAL', C)
+    if a.tarjeta and 'incidente' not in R:
+        T = R['tarjeta']; T['nivel'] = {}; T['ranura'] = {'antes': [], 'ahora': []}; mal = 0
+        for n in ('livescheat', 'healthcheat'): b.write_uint32(SYM[n], 1)
+        press(b, 0); shot(b, 'tarjeta-0')
+        for v, q in ((1, 'antes'), (0, 'ahora')): T['nivel'][q] = rato(b, v, 20); say('tarjeta en el nivel,', q + ':', T['nivel'][q])
+        def cuenta(n): return b.read_uint32(SYM['ob_ss_' + n])
+        for k in range(a.tarjeta):
+            for v, q in ((1, 'antes'), (0, 'ahora')):
+                b.write_uint32(SYM['ob_sd_stdio'], v); r = {}
+                for que, n in ((1, 'saves'), (2, 'loads')):
+                    c = [cuenta(x) for x in (n, 'refused', 'errors')]; b.write_uint32(SYM['ob_ss_test_slot'], 3); b.write_uint32(SYM['ob_ss_test'], que); t = time.monotonic()
+                    while time.monotonic() - t < 60:
+                        time.sleep(.5)
+                        try: d = [cuenta(x) for x in (n, 'refused', 'errors')]
+                        except Exception: continue
+                        if d != c: break
+                    r[n] = d[0] == c[0] + 1 and d[1:] == c[1:]; r[n + '_ms'] = b.read_uint32(SYM['ob_ss_ms'] + (0 if que == 1 else 4))
+                    if que == 1: r['distintos'], r['de'], r['a'] = b.read_uint32(SYM['ob_ss_dif']), hex(b.read_uint32(SYM['ob_ss_dif'] + 4)), hex(b.read_uint32(SYM['ob_ss_dif'] + 8))
+                f = b.read_uint32(SYM['ob_frames']); time.sleep(2); r['img_s'] = round((b.read_uint32(SYM['ob_frames']) - f) / 2)
+                r['ok'] = bool(r['saves'] and r['loads'] and r['distintos'] < 256 and r['img_s'] > 10); mal += not r['ok']
+                T['ranura'][q].append(r); say('ranura', k + 1, q + ':', r)
+        b.write_uint32(SYM['ob_sd_stdio'], 0)
+        if 'ob_fl_test' in SYM:     # the flash cache: 1 MB, 16 KB at a time; the first of each 64 KB is the one that erases
+            for k in range(2):
+                b.write_uint32(SYM['ob_fl_test'], int(time.time()) & 0x7FFFFFFF); t = time.monotonic()
+                while time.monotonic() - t < 90:
+                    time.sleep(1)
+                    try:
+                        if not b.read_uint32(SYM['ob_fl_test']): break
+                    except Exception: continue
+                us = [b.read_uint32(SYM['ob_fl_us'] + 4 * i) for i in range(64)]; at = b.read_uint32(SYM['ob_fl_at']); g = sorted(us)[:48]
+                lento = [i for i in range(64) if us[i] > 2 * g[24]]; r = {'en': hex(at), 'bien': b.read_uint32(SYM['ob_fl_ok']), 'graba_16k_ms': round(sum(g) / 48000, 1), 'borra_64k_ms': round((sum(us) - sum(g) / 48 * 64) / 16000, 1), 's_por_MB': round(sum(us) / 1e6, 2), 'lentos': lento}
+                T.setdefault('flash', []).append(dict(r, us=us)); say('flash', k + 1, r); mal += r['bien'] != 64
+                time.sleep(1)
+        shot(b, 'tarjeta-1')
+        for q, l in T['ranura'].items(): say('ranura,', q + ': guardar', sorted(x['saves_ms'] for x in l), 'ms, cargar', sorted(x['loads_ms'] for x in l), 'ms')
+        say('TARJETA', 'MAL (%d)' % mal if mal else 'BIEN')
     if a.ranura and 'incidente' not in R:
         def ss(what, slot):
             k = {1: 'ob_ss_saves', 2: 'ob_ss_loads', 3: 'ob_ss_loads'}[what]

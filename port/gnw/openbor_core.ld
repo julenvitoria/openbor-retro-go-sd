@@ -64,6 +64,7 @@ SECTIONS
     *gnw_main.o (.text* .rodata*)
     *ob_heap.o (.text* .rodata*)
     *gnw_libc.o (.text* .rodata*)
+    *sd_onecmd.o (.text* .rodata*)
     *gnw_dirent.o (.text* .rodata*)
     *gnw_image.o (.text* .rodata*)
     *libgcc.a:* (.text* .rodata*)
