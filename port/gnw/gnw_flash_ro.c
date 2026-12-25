@@ -1,6 +1,10 @@
 /*
- * Load /cores/openbor.ro into the QSPI flash cache and rebase the sentinel (0xDE00…) words
- * absolute addresses in RAM_EMU (Zelda3-style sidecar).
+ * Load /cores/openbor.ro into the QSPI flash cache and turn the words that
+ * point into it (linked at the sentinel, 0xDE00....) into real addresses.
+ *
+ * Adapted from sylverb's Neo Geo core, src/porting/neo_flash_ro.c in
+ * https://github.com/sylverb/gngeo-retro-go-sd (see THIRD-PARTY-NOTICES.txt).
+ * Changed here: the sentinel, the pass over the ITCM code, the file and names.
  *
  * Kept in its own TU so gnw_main.o is included in the rewrite walk —
  * otherwise veneer literals for flash functions stay at the sentinel.
