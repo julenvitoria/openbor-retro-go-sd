@@ -950,7 +950,7 @@ of_this_pack:
 extern char __CORE_DATA_START__[];
 #define SS_MAGIC     "OBORSS01"
 #define SS_VERSION   3u
-#define SS_SECTOR    512u
+#define SS_SECTOR    4096u     /* what each part of a state is filled up to: see ss_xfer() */
 #define SS_MAXREG    8u
 #define SS_STACK_MAX (48u * 1024u)
 
@@ -1014,9 +1014,11 @@ static void ss_header(ss_hdr_t *h)
 }
 
 /* One part of a state (the header, a region, the stack), in 8 KB pieces with
-   the watchdog fed between them. In the file a part takes whole sectors, its
-   end filled up with zeros: a transfer that starts inside a sector costs the
-   card a command more, and every one after a part of any length would. */
+   the watchdog fed between them. In the file a part takes whole blocks of
+   4 KB, its end filled up with zeros. The writes go out 4 KB at a time, and
+   the card keeps its data in pages of that size or more: with the header
+   taking 512 bytes every write fell across two of them, and on the console
+   each took 9 ms instead of 3. */
 static bool ss_xfer(FILE *f, void *p, uint32_t n, int wr)
 {
     static const uint8_t zero[64];
