@@ -1,8 +1,9 @@
 # Which OpenBOR can the Game & Watch run? (study, phase 0)
 
-Status: measurements done, recommendation pending the user's choice of
-modules. Work paused on 2026-12-18 until the TIC-80 and C64 cores are done.
-No console was used.
+Measured in December 2026, before the port was begun; no console was used. It
+ended with rofl0r's fork as the base: [engine-base.md](engine-base.md) says
+what that means for a mod, [console-fit.md](console-fit.md) how it was made to
+fit.
 
 ## Target
 
@@ -38,7 +39,7 @@ symbols (video, input, timer, sound output, dir listing).
 | OpenBOR 3.0, rofl0r "anallyst" fork (r3233-3318, debloated) | 2011-12 | 344 K | 503 K | 584 K | 6 K + 126 K | yes |
 | OpenBOR 3.0, official, 2011-06 (~r33xx) | 2011 | 452 K | 611 K | 704 K | 7 K + 127 K | yes |
 | OpenBOR 3.0, official, 2015-01 (build 4xxx) | 2015 | 397 K | 562 K | 681 K | 11 K + 144 K | yes (8/16/32) |
-| OpenBOR 3.0 build 6391 (= the user's "6.3" fork base) | 2018 | 470 K | 641 K | 783 K | 11 K + 940 K | no, 32-bit only |
+| OpenBOR 3.0 build 6391 | 2018 | 470 K | 641 K | 783 K | 11 K + 940 K | no, 32-bit only |
 | OpenBOR 4.0 build 7533 | 2024 | 544 K | 714 K | 874 K | 12 K + 908 K | no, 32-bit only |
 | OpenBOR master | 2026-11 | 621 K | 798 K | 974 K | 12 K + 855 K | no, 32-bit only |
 
@@ -92,35 +93,10 @@ fork (smallest: 503 K, cleanest code, plays "99 % of mods" after a borpak
 repack per its README) or the official 2015 build 4xxx (562 K, newer
 script features). Not 6391/4.0/master: 32-bit only, bigger, and the mods
 that need them are the heavy scripted ones that will not fit in RAM anyway.
-BOR 1.0029 only if the user just wants the original Beats of Rage and very
-old mods (tiny, but no script engine and Watcom/DOS asm to replace).
+BOR 1.0029 would only do for the original Beats of Rage and very old mods
+(tiny, but no script engine and Watcom/DOS asm to replace).
 
-The choice between rofl0r and 2015 depends on the modules: ask the user
-which ones he wants to play, then check each one's `models.txt`/scripts
-against the two engines.
-
-## Modules the user wants (2026-12-18)
-
-1. Beats of Rage itself (Senile Team's original game, BOR.PAK): no
-   scripts, small, 8-bit. Every candidate above plays it; it is the first
-   target and the reference for the PC runner.
-2. A He-Man module (which one is still to be named): check its required
-   build, sprite volume and scripts before settling between rofl0r and
-   the 2015 build.
-
-This keeps the recommendation: OpenBOR 3.0 of the 8-bit era. BOR 1.0029
-would also play target 1, but its DOS/Watcom asm would have to be
-rewritten and it would close the door on any later module.
-
-## Next steps (phases)
-
-1. Base version and structure: vendor the chosen engine (tools/vendor
-   script + patches, like c64/tic80), Makefile with options stamp, SDK.
-2. Flash loader: split hot/cold code (ITCM + RAM_EMU + 0xCAFE sidecar as
-   in gngeo); measure what is hot on the PC first.
-3. PC tool that converts a .PAK into a flash image (sprites, palettes,
-   sounds, pre-parsed models), like tic_prep.py / make_gno_xip.py.
-4. Headless PC runner (like `build/ticrun`) with a 32-bit model built
-   with `-malign-double`, to compare frames and count RAM.
-5. Boot in gwemu (timelines <= 60 s). Console only after that, and only
-   after agreeing with the other sessions.
+The choice between rofl0r and 2015 depends on the mods: each one's
+`models.txt` and scripts say which engine they need. Beats of Rage has no
+scripts, is small and 8-bit, and every candidate above plays it: it was the
+first target and the reference for the PC runner.

@@ -1,13 +1,12 @@
 # Does Beats of Rage fit on the console?
 
-**Level 1 now runs under gwemu.** With the console build (arm-none-eabi-gcc
-15.2, `-Os`), BOR boots, plays its intro, shows the title and the character
-select, loads level 1 and plays it: Kula walks right and fights the first
-enemies. The heap peaks at **768,092 B of 819,728 B**, so about 50 KB is
-left in level 1. Not yet tested: the other levels, a whole playthrough, and
-the real console.
+It does: Beats of Rage and 25 other games have been tried on the console (see
+the [README](../README.md)). This is how, in the order it was done, so the
+first sections are about the first runs, of December 2026: level 1 of Beats of
+Rage in the emulator, with the core built by arm-none-eabi-gcc 15.2 at `-Os`.
+There the heap peaked at **768,092 B of 819,728 B**, about 50 KB short of full.
 
-Runs of 2026-12-18/19 with firmware `8080bb1f` (DosAT's gwemu build). The
+Runs of 2026-12-18/19 with firmware `8080bb1f` in the emulator (gwemu). The
 pack is `BOR.PAK` with names made lower case (`tools/paknorm.py`). The flash
 image (3.9 MB) holds what level 1 uses: the five start-up characters, level
 1's enemies and items, the street backgrounds, the fonts, every WAV and

@@ -41,14 +41,14 @@ shipped only as `.spk` cannot be used.
 
 ## Mods tried on the PC runner (2026-12-20)
 
-Downloaded from archive.org, only the `.pak` taken out of each archive
-(nothing bundled was run), names normalised with `tools/paknorm.py`.
+Only the `.pak` of each was used, its names normalised with
+`tools/paknorm.py`.
 
 | Mod | Made for | Pack | Screen | Result |
 | --- | --- | --- | --- | --- |
 | Double Dragon Advance | 3.0 build 3366 | 32 MB | 320×240, 8-bit | Plays: all 16 parts in a skip run, no error. Flash image 9.8 MB (1944 sprites). Heap peak 908 KiB (profiler), at the load of 8-2; Beats of Rage 1a is 911. |
 | Golden Axe The Curse of Death Adder 3.0 | 3.0 build 3342 | 101 MB | 320×240, 32-bit colour | Plays level 1 on the PC, but in 32-bit colour: 25 MB of heap. The console port draws 8-bit only. |
-| He-Man and the Masters of the Universe (bWWd, 2020 pack) | a late 3.0 build | 187 MB | 960×480, 32-bit | Not tried: needs script functions this engine lacks (`changedrawmethod`, `strwidth`, `drawspriteq`, `size`…), `basemap`, WebM video. The 2013 nine-stage demo is not on archive.org. |
+| He-Man and the Masters of the Universe (bWWd, 2020 pack) | a late 3.0 build | 187 MB | 960×480, 32-bit | Not tried: needs script functions this engine lacks (`changedrawmethod`, `strwidth`, `drawspriteq`, `size`…), `basemap`, WebM video. |
 
 A run through Double Dragon Advance needs its own input: its Start in a
 level pauses, so the scripted taps stop before the level begins
@@ -196,9 +196,8 @@ level order on the PC (`openbor_pc_heapprof`; the console's is about
 | Rhythm of Destruction | 21 | 988 | 823 |
 | BoR Xtra | 16 | 1099 in the first level: refused on the console | 830 |
 
-Eight more mods, from archive.org (`ps2bor-games-revisados-para-openbor`:
-mods cut down for OpenBOR's PS2 port), prepared with `prepare.py --slim`.
-All are 320×240 in 8-bit colour with the engine's own music. On the PC every
+Eight more mods (versions cut down for OpenBOR's PS2 port), prepared with
+`prepare.py --slim`. All are 320×240 in 8-bit colour with the engine's own music. On the PC every
 entry of every game mode (the first mode only in Strider and Megaman Forever)
 was walked with the address sanitizer: no error.
 
