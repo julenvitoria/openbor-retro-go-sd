@@ -794,7 +794,7 @@ try:
                 b.write_uint32(SYM['ob_sd_stdio'], v); r = {}
                 for que, n in ((1, 'saves'), (2, 'loads')):
                     c = [cuenta(x) for x in (n, 'refused', 'errors')]; b.write_uint32(SYM['ob_ss_test_slot'], 3); b.write_uint32(SYM['ob_ss_test'], que); t = time.monotonic()
-                    while time.monotonic() - t < 60:
+                    while time.monotonic() - t < (200 if a.emu else 60):
                         time.sleep(.5)
                         try: d = [cuenta(x) for x in (n, 'refused', 'errors')]
                         except Exception: continue
