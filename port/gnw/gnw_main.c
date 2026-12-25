@@ -531,7 +531,7 @@ int video_copy_screen(s_screen *src)
         ss_in_menu = false;
         if (ss_load_path[0]) ss_do_load();
     } else {
-        __enable_irq();
+        __asm__ volatile("cpsie i" ::: "memory");
         ss_in_menu = false;
         ob_ss_loads++;
         memset(&joy, 0, sizeof joy);
@@ -695,10 +695,27 @@ static void heap_setup(void)
    Slashers X refused, with a right copy in the flash, and taken at the next
    start. What leaves the old line in the cache is not known. So the caches are
    emptied after every file the firmware hands out. */
+#define CPU_REG(a) (*(volatile uint32_t *)(a))
 static void forget_caches(void)
 {
-    SCB_CleanInvalidateDCache();
-    SCB_InvalidateICache();
+    /* The Cortex-M7's own registers (ST's PM0253, cache maintenance): CSSELR
+       chooses the L1 data cache, CCSIDR says its shape, DCCISW writes back and
+       drops the line of a set and a way, ICIALLU drops all the code cache. */
+    uint32_t shape, set_shift, way_shift, last_set, last_way, set, way;
+
+    CPU_REG(0xE000ED84) = 0;
+    __asm__ volatile("dsb" ::: "memory");
+    shape = CPU_REG(0xE000ED80);
+    set_shift = (shape & 7) + 4;                    /* bytes of a line, as a power of two */
+    last_way = shape >> 3 & 0x3ff;                  /* 3: four ways */
+    last_set = shape >> 13 & 0x7fff;
+    way_shift = (uint32_t)__builtin_clz(last_way);  /* the way goes in the top bits */
+    for (way = 0; way <= last_way; way++)
+        for (set = 0; set <= last_set; set++)
+            CPU_REG(0xE000EF74) = way << way_shift | set << set_shift;
+    __asm__ volatile("dsb" ::: "memory");
+    CPU_REG(0xE000EF50) = 0;
+    __asm__ volatile("dsb\n\tisb" ::: "memory");
 }
 
 /* for a probe: the looks the image's header took to be one (1, at once; 2,
