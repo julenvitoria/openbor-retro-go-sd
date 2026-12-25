@@ -97,10 +97,20 @@ def counters(b, tries=6):
             if 'ob_cyc' in SYM: r['cyc'] = [b.read_uint32(SYM['ob_cyc'] + 4 * i) for i in range(16)]; b.write_uint32(SYM['ob_cyc'] + 48, 0)
             if 'ob_late' in SYM: r['late'] = [b.read_uint32(SYM['ob_late'] + 4 * i) for i in range(13)]
             if 'ob_vblanks' in SYM: r['vbl'] = b.read_uint32(SYM['ob_vblanks'])
+            if 'ob_pc' in SYM:
+                v = r['trozos'] = [b.read_uint32(SYM['ob_pc'] + 4 * i) for i in range(10)]
+                if 0 < v[9] < 100 and r['ob_stage'] < 6 and v[0] not in BARRAS and len(BARRAS) < 8:     # one picture of the bar for each piece
+                    BARRAS.append(v[0]); shot(b, 'copia-%02d' % len(BARRAS))
             return r
         except Exception as e:
             say('lectura perdida (%d): %s' % (k + 1, str(e)[:80])); time.sleep(0.5)
     raise SystemExit('the target does not answer')
+
+
+BARRAS = []
+COPIA = 4 if a.emu and 'ob_pc' in SYM else 1     # gwemu writes the flash at 15 s per MB: the waits that may have a copy in them, so many times longer
+def trozos(v):      # the image's pieces (ob_pc)
+    return dict(copiados=v[0], kb=v[1], ms=v[2], estaban=v[3], ms_buscar=v[4], mal_leidos=v[5], sin_sitio=v[6], ultimo='%d en 0x%08x' % (v[7], v[8]))
 
 
 TABLA = [None]   # where the firmware keeps the palette the panel has (active_clut)
@@ -338,7 +348,7 @@ def lanzador(b, t0, solo=''):
     def ss(): return {k: rd('ob_ss_' + k) for k in ('saves', 'loads', 'refused', 'errors')}
     def cargada():   # the load is over when its counter moves and the game draws again (halfway the counters are the saved game's)
         t = time.monotonic()
-        while time.monotonic() - t < 45:
+        while time.monotonic() - t < 45 * COPIA:
             c = ss(); f0 = rd('ob_frames'); time.sleep(1)
             if (c['loads'] or c['refused'] or c['errors']) and ss() == c and rd('ob_frames') - f0 > 5: break
         L.setdefault('carga_s', []).append(round(time.monotonic() - t, 1)); return ss()
@@ -350,6 +360,25 @@ def lanzador(b, t0, solo=''):
         L.setdefault('guarda_s', []).append(round(time.monotonic() - t, 1))
     def sigue():
         f0 = rd('ob_frames'); time.sleep(6); return rd('ob_frames') - f0
+    # the top of each line of RETRO-GO's menu when it is the one marked: Save & Continue, Save & Quit, Reload, Options, Info, Power off, Quit to menu
+    FILAS = (71, 85, 106, 120, 134, 155, 176)
+    def marcada():   # the line marked now, or None with no menu on the screen
+        from PIL import Image
+        shot(b, 'lz-linea'); im = Image.open(OUT + '/lz-linea.png').convert('RGB'); px = im.load()
+        y = [y for y in range(30, 225) if sum(1 for x in range(320) if px[x, y][0] > 180 and 90 < px[x, y][1] < 180 and px[x, y][2] < 90) > 90]
+        return next((i for i in range(7) if y and abs(FILAS[i] - y[0]) < 3), None)      # a game's own picture may have a band of that colour
+    def menu():      # a tap may get lost, or come while a level loads: seen open, or tapped again once the game runs
+        for k in range(12):
+            f0 = rd('ob_frames'); time.sleep(.7); m = marcada(); van = rd('ob_frames') != f0
+            if m is not None and not van: return m
+            if van: tap('pause', 2)
+        foto('sin-menu'); raise SystemExit('el menú de RETRO-GO no se abre')
+    def linea(q):    # down or up until line q is the one marked
+        for k in range(14):
+            m = menu()
+            if m == q: return
+            tap('down' if m < q else 'up', .7)
+        foto('sin-linea'); raise SystemExit('no llego a la línea %d del menú' % q)
     time.sleep(max(0, (25 if a.emu else 12) - (time.monotonic() - t0)))
     # CONFIG's cursor is not always taken: walk to the game. The launcher repeats a key held for 30 turns of its loop: 0.25 s was sometimes two games (24-12-2026)
     cursor = int(a.lanzador.split(':')[1])
@@ -360,23 +389,23 @@ def lanzador(b, t0, solo=''):
         say('LANZADOR (ranura de otro arranque)', 'BIEN' if L['ok'] else 'MAL', L); return
     abre(); tap('a')                 # no slots yet: New game is the line chosen
     if solo == 'fotos':              # two slots, for the launcher to show its list with their pictures behind
-        motor(); nivel(); foto('antes'); tap('pause', 2); foto('pausa'); tap('down', .6); foto('pausa-abajo'); tap('up', .6)
+        motor(); nivel(); foto('antes'); menu(); foto('pausa'); linea(1); foto('pausa-abajo'); linea(0)
         tap('a', 2); foto('ranuras'); tap('a', 0); guardada(1); time.sleep(2 * slow); L['ss'] = ss(); foto('sigue')       # Save & Continue, slot 0
         press(b, 1 << BITS['right']); time.sleep(3 * slow); press(b, 0)
-        tap('pause', 2); tap('down', .6); tap('a', 2); tap('down', .6); foto('ranuras-2'); L['pila'] = pila(); tap('a', 0)   # Save & Quit, slot 1
+        linea(1); tap('a', 2); tap('down', .6); foto('ranuras-2'); L['pila'] = pila(); tap('a', 0)   # Save & Quit, slot 1
         vuelta(); abre(); tap('a', 2.5); foto('continuar-a'); tap('down', 1.5); foto('continuar-b'); tap('up', 1.5); foto('continuar-c')
         tap('a', 0); motor(); L['reanudar'] = cargada(); L['reanudar_img'] = sigue(); foto('reanudado')
         L['ok'] = L['ss']['saves'] == 1 and L['reanudar']['loads'] == 1 and L['reanudar']['refused'] == 0 and L['reanudar_img'] > 60
         say('FOTOS', 'BIEN' if L['ok'] else 'MAL', L); return
     motor(); nivel(); salta(0); L['guardado_en'] = rd('current_level'); foto('antes')
-    tap('pause', 2); foto('pausa'); tap('down', .6); tap('a', 2); foto('ranuras'); tap('a', 0)      # Save & Quit, slot 0
+    menu(); foto('pausa'); linea(1); tap('a', 2); foto('ranuras'); tap('a', 0)      # Save & Quit, slot 0
     vuelta(); abre(); tap('a', 0)          # Resume game (one slot: no list)
     motor(); L['reanudar'] = cargada(); L['reanudar_nivel'] = rd('current_level'); L['reanudar_img'] = sigue(); foto('reanudado')
     say('desde la lista:', L['reanudar'], 'nivel', L['reanudar_nivel'], 'imágenes', L['reanudar_img'])
-    tap('pause', 2); tap('up', .6); foto('salir'); tap('a', 0)         # Quit to menu, the last line
+    linea(6); foto('salir'); tap('a', 0)         # Quit to menu, the last line
     vuelta(); abre(); tap('down', .6); tap('a', 0)        # New game
     motor(); nivel(); L['nueva_nivel'] = rd('current_level'); foto('nueva')
-    tap('pause', 2); tap('down', .6); tap('down', .6); foto('recargar'); tap('a', 0)                # Reload
+    linea(2); foto('recargar'); tap('a', 0)                # Reload
     L['recargar'] = cargada(); L['recargar_nivel'] = rd('current_level'); L['recargar_img'] = sigue(); foto('recargado')
     say('desde la pausa:', L['recargar'], 'nivel', L['recargar_nivel'], 'imágenes', L['recargar_img'], '| pila libre', pila())
     ok = all(L[k]['refused'] == 0 and L[k]['loads'] == 1 and L[k + '_nivel'] == L['guardado_en'] != 0 and L[k + '_img'] > 60 for k in ('reanudar', 'recargar'))
@@ -441,6 +470,7 @@ def window(rows, name, R):
         else:
             gap = max(gap, r['t'] - last['t'])
     v['parada_max_s'] = round(gap, 2)
+    if 'trozos' in y: v['trozos'] = trozos(y['trozos'])
     if 'cyc' in x:
         # GNW_TIMING: ms per frame of each kind of work (counters wrap: sum
         # the steps between reads, each well under a wrap)
@@ -594,7 +624,8 @@ try:
     ro = b.read_uint32(SYM['ob_ro_flash']); say('código frío en', hex(ro))
     if 'ob_image_looks' in SYM:   # the looks the image's header took to be one: 2, the CPU's caches held something else there; more, the flash was not ready
         v = b.read_uint32(SYM['ob_image_looks']); w = ' '.join('%08x' % b.read_uint32(SYM['ob_image_first'] + 4 * i) for i in range(4)); R['cabecera'] = [v, w]
-        say('cabecera de la imagen:', 'bien a la primera' if v == 1 else 'MAL A LA PRIMERA, bien a la %d; al principio había %s' % (v, w))
+        if v: say('cabecera de la imagen:', 'bien a la primera' if v == 1 else 'MAL A LA PRIMERA, bien a la %d; al principio había %s' % (v, w))
+        else: say('imagen en trozos')
     if a.emu:      # the firmware's log of a good boot, to compare with that of a bad one
         try: open(OUT + '/logbuf.txt', 'wb').write(bytes(b.read_memory(0x30000008, 0x1000)).replace(b'\0', b''))
         except Exception as e: say('log', repr(e))
@@ -795,7 +826,7 @@ try:
             c0 = {n: b.read_uint32(SYM[n]) for n in ('ob_ss_saves', 'ob_ss_loads', 'ob_ss_refused', 'ob_ss_errors')}
             b.write_uint32(SYM['ob_ss_test_slot'], slot); b.write_uint32(SYM['ob_ss_test'], what)
             t = time.monotonic()
-            while time.monotonic() - t < 60:
+            while time.monotonic() - t < 60 * COPIA:
                 time.sleep(0.5)
                 try: c1 = {n: b.read_uint32(SYM[n]) for n in c0}
                 except Exception: continue
@@ -847,7 +878,7 @@ try:
             lv = b.read_uint32(SYM['current_level'])
             b.write_uint32(SYM['endgame'], 1)
             t6 = time.monotonic(); rows = [counters(b)]; nuevo = None; op0 = None; suena = None
-            while time.monotonic() - t6 < a.por_tramo + 45:
+            while time.monotonic() - t6 < a.por_tramo + 45 * COPIA:
                 s = time.monotonic() - t6
                 if nuevo is None:
                     # the next part has begun once it has opened its files
@@ -859,7 +890,7 @@ try:
                        and rows[-9]['ob_io_opens'] == rows[-1]['ob_io_opens'] \
                        and all(rows[i]['ob_frames'] < rows[i + 1]['ob_frames'] for i in range(-9, -1)):
                         nuevo = s; i_nuevo = len(rows) - 1; suena = pista(b) if CANCIONES else None
-                    if s > 45: break
+                    if s > 45 * COPIA: break
                 elif s - nuevo >= a.por_tramo: break
                 press(b, (1 << BITS['right']) | ((1 << BITS[ATACA]) if int(s * 4) % 4 == 0 else 0))
                 time.sleep(0.25); rows.append(counters(b))
@@ -951,6 +982,13 @@ try:
                     time.sleep(0.25); rows.append(counters(b))
                 press(b, 0); shot(b, 'segunda-fin'); window(rows, 'segunda', R)
             else: say('la segunda partida no llega al nivel'); shot(b, 'segunda-sin-nivel')
+    w = bytes(b.read_memory(0x2001A020, 0x4000)); k = 0         # the stack, painted at the start: how much of it was never reached
+    while k < len(w) and w[k:k + 4] == (0x5AFE57AC).to_bytes(4, 'little'): k += 4
+    R['pila_libre'] = k; say('pila que no se ha usado nunca:', k, 'B')
+    if 'ob_ahb' in SYM:     # the firmware's own heap: how much of what the core left it was never used
+        at, n = (b.read_uint32(SYM['ob_ahb'] + 4 * i) for i in (0, 1)); w = bytes(b.read_memory(at, n)); k = n
+        while k and w[k - 4:k] == (0x5AFE57AC).to_bytes(4, 'little'): k -= 4
+        R['memoria_firmware'] = [n, n - k]; say('memoria que se deja a RETRO-GO:', n, 'B en', hex(at), '| sin usar nunca', n - k, 'B')
     R['pcs'] = len(pcs); R['funciones'] = pcs_to_funcs(pcs, ro) if pcs else []
     for f, n, p in R['funciones'][:15]: say('  %5.1f%%  %s' % (p, f))
 finally:
