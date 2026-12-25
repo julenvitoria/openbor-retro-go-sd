@@ -212,7 +212,7 @@ How it was made to fit: [docs/console-fit.md](docs/console-fit.md).
 ## License
 
 GNU General Public License, version 2 ([COPYING](COPYING)), as the Retro-Go SD
-firmware. Parts keep licences of their own, all of them compatible:
+firmware. Parts keep licences of their own:
 [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt) says which, and goes with
 every download.
 

@@ -219,7 +219,7 @@ inglés).
 ## Licencia
 
 Licencia Pública General de GNU, versión 2 ([COPYING](COPYING)), como el
-firmware Retro-Go SD. Algunas partes conservan la suya, todas compatibles:
+firmware Retro-Go SD. Algunas partes conservan la suya:
 [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt) dice cuáles, y va con cada
 descarga.
 
