@@ -58,6 +58,9 @@ Options, for when they are needed:
 - `--tables`, if it still closes: the tables for shadows and transparencies go
   in the image, not in the console's memory.
 
+A game whose effects were recorded so low that its music covers them (Sailor
+Moon) gets them louder, with nothing to ask for.
+
 A game that cannot work on the console is refused, with the reason. The same,
 one tool at a time: [docs/preparing.md](docs/preparing.md).
 

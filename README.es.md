@@ -60,6 +60,9 @@ Opciones, para cuando hagan falta:
 - `--tables`, si aun así se cierra: las tablas de sombras y transparencias van
   en la imagen y no en la memoria de la consola.
 
+Si los efectos de un juego vienen grabados tan flojos que la música los tapa
+(Sailor Moon), se suben solos.
+
 Si un juego no puede funcionar en la consola, no lo prepara y dice por qué. Lo
 mismo, herramienta a herramienta: [docs/preparing.es.md](docs/preparing.es.md).
 

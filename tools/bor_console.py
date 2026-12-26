@@ -417,7 +417,7 @@ def lanzador(b, t0, solo=''):
         linea(1); tap('a', 2); tap('down', .6); foto('ranuras-2'); L['pila'] = pila(); tap('a', 0)   # Save & Quit, slot 1
         vuelta(); abre(); tap('a', 2.5); foto('continuar-a'); tap('down', 1.5); foto('continuar-b'); tap('up', 1.5); foto('continuar-c')
         tap('a', 0); motor(); L['reanudar'] = cargada(); L['reanudar_img'] = sigue(); foto('reanudado')
-        linea(2); foto('recargar'); tap('a', 2.5); foto('dentro-a'); tap('down', 2.5); foto('dentro-b'); tap('up', 2.5); foto('dentro-c')   # the same two inside the game: Reload
+        linea(2); foto('recargar'); tap('a', 8); foto('dentro-a'); tap('down', 8); foto('dentro-b'); tap('up', 8); foto('dentro-c')   # the same two inside the game: Reload; no key is read while a picture is drawn
         tap('a', 0); L['recargar'] = cargada(); L['recargar_img'] = sigue(); foto('recargado')
         L['ok'] = L['sigue_img'] > 60 and L['recargar']['refused'] == 0 and L['recargar_img'] > 60 and L.get('foto16', {}).get('memoria igual', True) and L['ss']['saves'] == 1 and L['reanudar']['loads'] == 1 and L['reanudar']['refused'] == 0 and L['reanudar_img'] > 60
         say('FOTOS', 'BIEN' if L['ok'] else 'MAL', L); return
