@@ -1261,11 +1261,33 @@ static bool ss_picture_16(const char *path)
     return ok;
 }
 
+#ifdef GNW_TIMING
+/* a sum of all the memory the game has its things in */
+static uint32_t ss_heap_sum(void)
+{
+    uint32_t c = 0;
+    for (uint32_t i = 1; i < ss_nreg; i++) {
+        const uint32_t *p = (const uint32_t *)(uintptr_t)ss_reg[i].addr;
+        wdog_refresh();
+        for (uint32_t n = ss_reg[i].len / 4; n; n--) c = ((c << 1) | (c >> 31)) ^ *p++;
+    }
+    return c;
+}
+#endif
+
 /* the picture of the slot just saved; none for POWER's */
 static void ss_picture(void)
 {
     if (!ss_pic_path[0]) return;
+#ifdef GNW_TIMING
+    ob_ss_pic[0] = ss_heap_sum();
+    uint32_t t = HAL_GetTick();
+    ob_ss_pic[3] = ss_picture_16(ss_pic_path);
+    ob_ss_pic[2] = HAL_GetTick() - t;
+    ob_ss_pic[1] = ss_heap_sum();
+#else
     ss_picture_16(ss_pic_path);
+#endif
     ss_pic_path[0] = 0;
 }
 

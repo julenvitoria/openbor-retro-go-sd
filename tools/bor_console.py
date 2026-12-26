@@ -322,6 +322,7 @@ def lanzador(b, t0, solo=''):
             time.sleep(3)
         raise SystemExit('no vuelve a la lista de juegos')
     def rd(name): return b.read_uint32(SYM[name])
+    def rd_at(at): return b.read_uint32(at)
     def motor(espera=None):
         # the launcher's RAM is not the core's: wait for its counters to be plausible and moving
         t = ta = time.monotonic(); cache = van = 0
@@ -407,12 +408,18 @@ def lanzador(b, t0, solo=''):
     abre(); nuevo()
     if solo == 'fotos':              # two slots, for the launcher to show its list with their pictures behind
         motor(); nivel(); foto('antes'); menu(); foto('pausa'); linea(1); foto('pausa-abajo'); linea(0)
-        tap('a', 2); foto('ranuras'); tap('a', 0); guardada(1); time.sleep(2 * slow); L['ss'] = ss(); foto('sigue')       # Save & Continue, slot 0
+        tap('a', 2); foto('ranuras'); tap('a', 0); guardada(1); time.sleep(2 * slow); L['ss'] = ss(); foto('sigue')
+        if 'ob_ss_pic' in SYM:      # GNW_TIMING: the game's memory before and after its picture was made over, the ms, done
+            p = [rd_at(SYM['ob_ss_pic'] + 4 * i) for i in range(4)]; L['foto16'] = {'memoria igual': p[0] == p[1], 'ms': p[2], 'hecha': p[3]}
+        L['sigue_img'] = sigue(); foto('sigue-luego')
+             # Save & Continue, slot 0
         press(b, 1 << BITS['right']); time.sleep(3 * slow); press(b, 0)
         linea(1); tap('a', 2); tap('down', .6); foto('ranuras-2'); L['pila'] = pila(); tap('a', 0)   # Save & Quit, slot 1
         vuelta(); abre(); tap('a', 2.5); foto('continuar-a'); tap('down', 1.5); foto('continuar-b'); tap('up', 1.5); foto('continuar-c')
         tap('a', 0); motor(); L['reanudar'] = cargada(); L['reanudar_img'] = sigue(); foto('reanudado')
-        L['ok'] = L['ss']['saves'] == 1 and L['reanudar']['loads'] == 1 and L['reanudar']['refused'] == 0 and L['reanudar_img'] > 60
+        linea(2); foto('recargar'); tap('a', 2.5); foto('dentro-a'); tap('down', 2.5); foto('dentro-b'); tap('up', 2.5); foto('dentro-c')   # the same two inside the game: Reload
+        tap('a', 0); L['recargar'] = cargada(); L['recargar_img'] = sigue(); foto('recargado')
+        L['ok'] = L['sigue_img'] > 60 and L['recargar']['refused'] == 0 and L['recargar_img'] > 60 and L.get('foto16', {}).get('memoria igual', True) and L['ss']['saves'] == 1 and L['reanudar']['loads'] == 1 and L['reanudar']['refused'] == 0 and L['reanudar_img'] > 60
         say('FOTOS', 'BIEN' if L['ok'] else 'MAL', L); return
     motor(); nivel(); salta(0); L['guardado_en'] = rd('current_level'); foto('antes')
     menu(); foto('pausa'); linea(1); tap('a', 2); foto('ranuras'); elige(0)      # Save & Quit, slot 0
