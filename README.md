@@ -8,7 +8,7 @@ made with it. This is that engine as a core for the Nintendo Game & Watch with
 sylverb's **Retro-Go SD** firmware: you prepare a game on a PC, copy it to the
 SD card, and it opens from RETRO-GO's menu like any other.
 
-It is **experimental**. [26 games](#games-tried) have been tried on the console.
+It is **experimental**. [29 games](#games-tried) have been tried on the console.
 Not every OpenBOR game fits: see [what does not work](#what-works-and-what-does-not).
 
 **No game is included**, here or in the releases. You bring the `.pak`.
@@ -117,9 +117,9 @@ There are two ways, and they are not alike:
 ## Games tried
 
 All of these were gone through whole on the PC and in an emulator of the
-console; the last column is what was tried on the console itself. The size and
-SHA-1 of each file, to know if yours is the same one:
-[docs/games-tried.md](docs/games-tried.md).
+console (of the last three, only a few stages in the emulator); the last column
+is what was tried on the console itself. The size and SHA-1 of each file, to
+know if yours is the same one: [docs/games-tried.md](docs/games-tried.md).
 
 | Game | Author | Version | Prepared with | On the console |
 | --- | --- | --- | --- | --- |
@@ -149,6 +149,9 @@ SHA-1 of each file, to know if yours is the same one:
 | Splatterhouse 1: Deception of the Mask | Krauser | 2007-2008 | `--slim --lazy` | several stages |
 | Splatterhouse 2: Journey Through Hell | Krauser | 2007-2008 | `--slim --lazy` | several stages |
 | Splatterhouse 3: Back to Light | Krauser | 2007-2008 | `--slim --lazy` | several stages |
+| Sailor Moon | Kung Pow Productions | not stated | `--slim --lazy` | several stages |
+| X-Men vs Street Fighter: Galaxy Clash | not stated | not stated | `--slim --lazy` | several stages |
+| Crime Buster | Bloodbane | not stated | `--slim --lazy` | several stages |
 
 Authors and versions are those the game itself shows or, when it shows none,
 those given where it was published; "not stated" is that neither was found.
@@ -160,8 +163,19 @@ is in 32-bit colour and `prepare.py` refuses it. What was tried is a copy of it
 converted to 8-bit colour for these tests; neither the copy nor the converter is
 published.
 
-These do not work: Golden Axe: The Curse of Death Adder 3.0, He-Man (2020) and
-TMNT Rescue Palooza need 32-bit colour, and Ghosts'n Demons a 480×272 screen.
+<a id="do-not-work"></a>These do not work:
+
+| Game | Why |
+| --- | --- |
+| Golden Axe: The Curse of Death Adder 3.0 | 32-bit colour |
+| He-Man (2020) | 32-bit colour |
+| TMNT Rescue Palooza | 32-bit colour, and scripts for a newer OpenBOR |
+| X-Men: Hunter for Mutants | 32-bit colour and a 480×272 screen |
+| Ghosts'n Demons | a 480×272 screen |
+| Contra: Locked 'N' Loaded | 16-bit colour |
+| Castlevania: Moonlight Nocturne | 16-bit colour; converted to 8 bits, its scripts do not fit in the memory |
+| Castlevania: Vampire Hunters | the engine closes it: a script asks for something this version does not have |
+| Hyper Duel | its scripts do not fit in the memory |
 
 "Whole" is every stage entered and walked for a while, up to the ending, by
 the test tools: nobody has played them all from start to finish.

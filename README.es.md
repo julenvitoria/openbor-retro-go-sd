@@ -9,7 +9,7 @@ Game & Watch con el firmware **Retro-Go SD** de sylverb: preparas un juego en el
 PC, lo copias a la tarjeta SD y se abre desde el menú de RETRO-GO como
 cualquier otro.
 
-Es **experimental**. Se han probado [26 juegos](#juegos-probados) en la consola.
+Es **experimental**. Se han probado [29 juegos](#juegos-probados) en la consola.
 No todos los juegos de OpenBOR caben: mira [qué no funciona](#qué-funciona-y-qué-no).
 
 **No se incluye ningún juego**, ni aquí ni en las versiones publicadas. El
@@ -120,8 +120,9 @@ Hay dos formas, y no son iguales:
 
 ## Juegos probados
 
-Todos estos se han recorrido enteros en el PC y en un emulador de la consola; la
-última columna es lo que se ha probado en la propia consola. El tamaño y el
+Todos estos se han recorrido enteros en el PC y en un emulador de la consola (de
+los tres últimos, solo unas fases en el emulador); la última columna es lo que se
+ha probado en la propia consola. El tamaño y el
 SHA-1 de cada archivo, para saber si el tuyo es el mismo:
 [docs/games-tried.md](docs/games-tried.md) (en inglés).
 
@@ -153,6 +154,9 @@ SHA-1 de cada archivo, para saber si el tuyo es el mismo:
 | Splatterhouse 1: Deception of the Mask | Krauser | 2007-2008 | `--slim --lazy` | varias fases |
 | Splatterhouse 2: Journey Through Hell | Krauser | 2007-2008 | `--slim --lazy` | varias fases |
 | Splatterhouse 3: Back to Light | Krauser | 2007-2008 | `--slim --lazy` | varias fases |
+| Sailor Moon | Kung Pow Productions | no consta | `--slim --lazy` | varias fases |
+| X-Men vs Street Fighter: Galaxy Clash | no consta | no consta | `--slim --lazy` | varias fases |
+| Crime Buster | Bloodbane | no consta | `--slim --lazy` | varias fases |
 
 El autor y la versión son los que enseña el propio juego o, si no los enseña,
 los que constan donde se publicó; «no consta» es que no se han encontrado.
@@ -164,9 +168,19 @@ original usa color de 32 bits y `prepare.py` lo rechaza. Lo que se probó es una
 copia convertida a color de 8 bits para estas pruebas; ni la copia ni el
 conversor están publicados.
 
-Estos no funcionan: Golden Axe: The Curse of Death Adder 3.0, He-Man (2020) y
-TMNT Rescue Palooza necesitan color de 32 bits, y Ghosts'n Demons, una pantalla
-de 480×272.
+<a id="no-funcionan"></a>Estos no funcionan:
+
+| Juego | Por qué |
+| --- | --- |
+| Golden Axe: The Curse of Death Adder 3.0 | color de 32 bits |
+| He-Man (2020) | color de 32 bits |
+| TMNT Rescue Palooza | color de 32 bits, y guiones para un OpenBOR más nuevo |
+| X-Men: Hunter for Mutants | color de 32 bits y pantalla de 480×272 |
+| Ghosts'n Demons | pantalla de 480×272 |
+| Contra: Locked 'N' Loaded | color de 16 bits |
+| Castlevania: Moonlight Nocturne | color de 16 bits; convertido a 8, sus guiones no caben en la memoria |
+| Castlevania: Vampire Hunters | el motor lo cierra: un guion pide algo que esta versión no tiene |
+| Hyper Duel | sus guiones no caben en la memoria |
 
 «Entero» es que las herramientas de prueba han entrado en todas las fases y
 han andado un rato por cada una, hasta el final: nadie los ha jugado todos de
