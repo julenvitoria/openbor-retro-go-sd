@@ -31,18 +31,27 @@ OWN_MODELS = 'flash bflash dust bdust ldust jdust'.split()
 MENUS = ['data/' + n + '.txt' for n in 'levels lifebar menu models script select video videopc'.split()]
 
 
-def pack(d):
-    """name -> (offset, size) of a pack's files; of two with one name, the first"""
-    if d[:4] != b'PACK':
-        raise SystemExit('not an OpenBOR pack')
-    r, p = {}, struct.unpack('<I', d[-4:])[0]
-    while p + 12 <= len(d) - 4:
-        n, start, size = struct.unpack_from('<3I', d, p)
-        if not n:
-            break
-        r.setdefault(d[p + 12:p + n].split(b'\0')[0].decode('latin-1').lower().replace('\\', '/'), (start, size))
-        p += n
-    return r
+class Pack:
+    """the game's pack, read as it is needed: it can be bigger than the memory at hand"""
+
+    def __init__(self, path):
+        self.f = open(path, 'rb')
+        if self.f.read(4) != b'PACK':
+            raise SystemExit('not an OpenBOR pack')
+        self.size = self.f.seek(0, 2)
+        at = struct.unpack('<I', self.read(self.size - 4, 4))[0]
+        d, p = self.read(at, self.size - 4 - at), 0
+        self.files = {}         # name -> (offset, size); of two with one name, the first
+        while p + 12 <= len(d):
+            n, start, size = struct.unpack_from('<3I', d, p)
+            if not n:
+                break
+            self.files.setdefault(d[p + 12:p + n].split(b'\0')[0].decode('latin-1').lower().replace('\\', '/'), (start, size))
+            p += n
+
+    def read(self, at, size):
+        self.f.seek(at)
+        return self.f.read(max(size, 0))
 
 
 class Item:
@@ -75,7 +84,7 @@ class Game:
     """what each part of a game needs, from its texts"""
 
     def __init__(self, pak, gnw, items):
-        self.pak, self.gnw, self.files, self.items = pak, gnw, pack(pak), items
+        self.pak, self.gnw, self.files, self.items = pak, gnw, pak.files, items
         self.named = collections.defaultdict(set)
         for i, it in enumerate(items):
             if it.name[0] != '^':
@@ -97,7 +106,7 @@ class Game:
         if n not in self.files:
             return ''
         at, size = self.files[n]
-        return re.sub(r'[ \t]*#[^\n]*', '', self.pak[at:at + size].decode('latin-1').replace('\r', '\n').replace('\\', '/')).lower()
+        return re.sub(r'[ \t]*#[^\n]*', '', self.pak.read(at, size).decode('latin-1').replace('\r', '\n').replace('\\', '/')).lower()
 
     def names(self, n):
         """of one text: the items, the models and the other texts it names"""
@@ -307,11 +316,10 @@ def main(argv):
     argv = [a for a in argv if a != '-v']
     if len(argv) not in (2, 3) or argv[0].startswith('-'):
         raise SystemExit(__doc__)
-    with open(argv[0], 'rb') as f:
-        pak = f.read()
+    pak = Pack(argv[0])
     with open(argv[1], 'rb') as f:
         d = f.read()
-    if len(pak) != HEAD.unpack_from(d)[4]:
+    if pak.size != HEAD.unpack_from(d)[4]:
         raise SystemExit('the image was not made from this pack')
     out, pieces, needs, table, game = cut(pak, d)
     new = argv[-1] + '.new'         # the one there stays until this is whole

@@ -97,7 +97,7 @@ $(BUILD_DIR)/gnw_fastcopy.o: CFLAGS += -fno-builtin -fno-tree-loop-distribute-pa
 RO_BIN := $(CORE_NAME).ro
 $(RO_BIN): $(TARGET_ELF)
 	$(V)$(ECHO) [ RO ] $(RO_BIN)
-	$(V)python3 ../../tools/check_cafe.py $<
+	$(V)GCC_PATH="$(GCC_PATH)" python3 ../../tools/check_cafe.py $<
 	$(V)$(CP) -O binary --only-section=.ob_flash $< $@
 
 PACKED_BIN := $(CORE_NAME).bin

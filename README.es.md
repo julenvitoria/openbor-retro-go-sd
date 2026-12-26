@@ -1,43 +1,80 @@
-# OpenBOR para la Game & Watch (retro-go SD)
+# OpenBOR para la Game & Watch (Retro-Go SD)
 
-[English](README.md)
+[English](README.md) | **Español**
 
-Un núcleo externo para el firmware retro-go SD que ejecuta juegos de
-OpenBOR (módulos, `.pak`) en la Nintendo Game & Watch. El motor es la
-«anallyst edition» de OpenBOR 3.0 hecha por rofl0r, basada en el SVN
-oficial en la r3318 (2011); en [docs/engine-base.md](docs/engine-base.md)
-se explica qué supone eso para los módulos hechos para versiones
-posteriores.
+[OpenBOR](https://github.com/DCurrent/openbor) es el motor que nació de Beats of
+Rage, el juego de lucha callejera en 2D de Senile Team, y con él se han hecho
+cientos de juegos. Esto es ese motor convertido en un núcleo para la Nintendo
+Game & Watch con el firmware **Retro-Go SD** de sylverb: preparas un juego en el
+PC, lo copias a la tarjeta SD y se abre desde el menú de RETRO-GO como
+cualquier otro.
 
-**Experimental.** Los [juegos probados](#juegos-probados) hasta ahora están
-más abajo.
+Es **experimental**. Se han probado [26 juegos](#juegos-probados) en la consola.
+No todos los juegos de OpenBOR caben: mira [qué no funciona](#qué-funciona-y-qué-no).
 
-## Qué va en la tarjeta
+**No se incluye ningún juego**, ni aquí ni en las versiones publicadas. El
+`.pak` lo pones tú.
+
+## Qué necesitas
+
+- Una Game & Watch con tarjeta SD y el
+  [firmware Retro-Go SD](https://github.com/sylverb/game-and-watch-retro-go-sd),
+  v2.0.0-rc1 o posterior. Se ha probado en una consola con 64 MB de flash y los
+  botones de la de Zelda; los de la de Mario solo se han comprobado en un
+  emulador.
+- Los dos archivos de la [última versión](https://github.com/julenvitoria/openbor-retro-go-sd/releases):
+  `openbor-sd.zip`, para la tarjeta, y `openbor-tools-linux-x86_64.zip`, para
+  preparar los juegos.
+- Un PC con Linux (x86-64) y Python 3, con libpng, libvorbisfile y zlib; y
+  Pillow, de Python, si quieres portadas.
+- Un juego de OpenBOR: su archivo `.pak`.
+
+## Instalación
+
+1. Descomprime `openbor-sd.zip` en la raíz de la tarjeta SD. Deja `openbor.bin`
+   y `openbor.ro` en `/cores/`. Van siempre juntos: al actualizar, cambia los
+   dos.
+2. Prepara cada juego, como se explica abajo, y cópialo a la tarjeta.
+3. Los juegos salen en la pestaña **OpenBOR** de RETRO-GO.
+
+## Preparar un juego
+
+Descomprime las herramientas en el PC y, desde su carpeta:
+
+    python3 prepare.py BOR.PAK --name "Beats of Rage"
+
+`--name` es el nombre que saldrá en la lista de la consola. Deja una carpeta
+llamada `card`: copia lo que hay dentro a la raíz de la tarjeta SD.
 
 ```
-/cores/openbor.bin          el núcleo
-/cores/openbor.ro           sus datos de solo lectura; siempre con openbor.bin
-/roms/openbor/<juego>.pak   el juego, con los nombres normalizados (ver abajo)
-/roms/openbor/<juego>.gnw   la imagen del juego, hecha a partir de ese .pak
-/covers/openbor/<juego>.img opcional: su portada, para los temas con portadas
+/roms/openbor/Beats of Rage.pak     el juego
+/roms/openbor/Beats of Rage.gnw     su imagen: siempre con ese .pak
+/covers/openbor/Beats of Rage.img   su portada
 ```
 
-La consola tiene unos 940 KB de RAM para el motor, así que los dibujos,
-los fondos, las fuentes y los textos del paquete se leen de la flash: la
-imagen `.gnw` los lleva ya descodificados, partida en trozos de hasta 1 MB.
-Cada trozo se copia a la flash de la consola la primera vez que hace falta,
-con una barra en la pantalla: lo que usan todas las fases al abrir el juego,
-un personaje cuando lo eliges y lo que trae una fase antes de que empiece. Lo
-copiado se queda ahí, también con la consola apagada, y esa espera no vuelve
-hasta que otros juegos necesitan el sitio: entonces se pisa lo más antiguo, y
-solo eso se copia otra vez. Al cargar una ranura de RETRO-GO se copia primero
-lo que necesita ese momento del juego.
+Opciones, para cuando hagan falta:
 
-Una imagen hecha con las herramientas de una versión anterior, de una pieza,
-sigue funcionando: se copia entera en el primer arranque («Almacenando en
-caché el juego»). Un núcleo anterior no entiende las imágenes nuevas. En
-trozos o no, la imagen no debe pasar de lo que el firmware deja libre en la
-flash: 61 MB en la consola donde se ha probado, que tiene 64.
+- `--slim` quita lo que el juego lleva dentro y no usa: ocupa menos.
+- `--lazy`, si el juego se cierra con «out of memory». Muchos leen todos sus
+  personajes al empezar; así, cada uno se lee cuando aparece.
+- `--tables`, si aun así se cierra: las tablas de sombras y transparencias van
+  en la imagen y no en la memoria de la consola.
+
+Si un juego no puede funcionar en la consola, no lo prepara y dice por qué. Lo
+mismo, herramienta a herramienta: [docs/preparing.es.md](docs/preparing.es.md).
+
+## La primera vez tarda más
+
+La consola tiene unos 940 KB de memoria para el motor, así que los dibujos, los
+fondos y las letras del juego se leen de su flash. Se copian allí desde la
+tarjeta por trozos, la primera vez que hacen falta, con una barra en la
+pantalla: al abrir el juego, al elegir a un personaje y al entrar en una fase
+nueva. De media son 13 segundos hasta el menú del juego y 46 hasta la primera
+fase.
+
+Lo copiado se queda, también con la consola apagada, así que las siguientes
+veces no hay espera. Cuando otros juegos necesitan el sitio se pisa lo más
+antiguo, y solo eso se vuelve a copiar.
 
 ## Botones
 
@@ -70,119 +107,70 @@ juego tiene los suyos, guardados en la tarjeta. Para volver a los de la tabla:
 Options, System Options, Config Settings, Restore OpenBoR Defaults (también
 devuelve a su sitio los volúmenes y las demás opciones del juego).
 
-Las ranuras del menú de RETRO-GO solo valen con la versión del núcleo que las
-hizo: al cambiarlo no se cargan y el juego empieza de cero. Las partidas del
-propio juego («Load Game») y los récords siguen ahí.
+## Guardar la partida
 
-Hasta la v0.1.5 los botones eran otros. Los juegos que ya habías jugado pasan
-solos a los de la tabla, también aquellos en los que los habías cambiado:
-vuelve a ponerlos si los prefieres.
+Hay dos formas, y no son iguales:
 
-## Preparar un juego (PC, Linux)
-
-Las herramientas están en el `openbor-tools-linux-x86_64.zip` de la
-versión publicada (o compila `openbor_mkimage` y `openbor_pakmusic` con
-`make -f port/pc/Makefile mkimage pakmusic`; necesitan libpng,
-libvorbisfile y zlib). Una sola orden lo hace todo:
-
-    python3 prepare.py BOR.PAK --name "Beats of Rage"
-
-Deja en la carpeta `card` el juego, su imagen y su portada, dentro de las
-carpetas que les tocan en la tarjeta: copia lo que hay dentro a la raíz de la
-SD. `--name` es el nombre que saldrá en la lista del menú. Con `--slim` quita
-además lo que el juego lleva dentro y no usa (paso 2 de abajo). `--lazy` es
-para un juego que se cierra con «out of memory»: muchos leen todos sus
-personajes al empezar, y así cada uno se lee cuando aparece. Si aun así se
-cierra, añade `--tables`: las tablas de sombras y transparencias van en la
-imagen y no en la RAM. Si un juego no cabe en la consola (alta resolución,
-color de 16/32 bits), lo dice y no lo prepara. La portada necesita Pillow, de Python; sin él se hace todo lo demás.
-
-### Paso a paso
-
-Lo que hace `prepare.py`, herramienta a herramienta:
-
-1. Normaliza los nombres del paquete (los paquetes antiguos guardan
-   `DATA\SPRITES\X.GIF`; el motor busca `data/sprites/x.gif`):
-
-       python3 paknorm.py BOR.PAK bor.pak
-
-2. Opcional: quita lo que la consola no necesita, para ahorrar espacio en
-   la tarjeta y tiempo de copia. `--unused` quita la música, las escenas,
-   los personajes y los fondos que nada en el juego nombra: la mitad de los
-   132 MB de BoR Xtra es de otra edición suya. `--drop` quita lo que elijas;
-   por ejemplo, las escenas de historia de Double Dragon Advance:
-
-       python3 pakslim.py borx.pak borx_slim.pak --unused
-       python3 pakslim.py dda.pak dda_slim.pak --drop data/scenes/
-
-   Guarda el paquete original: `--unused` no ve los nombres que un script
-   compone mientras corre el juego.
-
-3. Solo para los juegos con música Ogg (`data/music/*.ogg`, como Double
-   Dragon 3): conviértela al formato propio del motor. La consola no tiene
-   memoria para un descodificador Ogg, así que sin este paso el juego no
-   tiene música. No cambia nada más del paquete, y los que no llevan Ogg no
-   lo necesitan:
-
-       ./openbor_pakmusic dd3.pak dd3_music.pak
-
-4. Crea la imagen a partir del paquete que vayas a copiar (lleva las
-   posiciones de ese paquete, así que rehazla cada vez que cambie):
-
-       ./openbor_mkimage bor.pak bor.gnw
-
-5. Parte la imagen en trozos, para que a la flash de la consola solo se copie
-   lo que necesita cada fase:
-
-       python3 pakchunks.py bor.pak bor.gnw
-
-6. Copia `bor.pak` y `bor.gnw` a `/roms/openbor/`.
-
-7. Opcional: una portada para el menú, sacada de la pantalla de título del
-   juego (necesita Pillow, de Python). Cópiala a `/covers/openbor/` con el
-   nombre del paquete:
-
-       python3 pakcover.py bor.pak bor.img
+- **Las ranuras de RETRO-GO** (PAUSE/SET) guardan en cualquier momento. **Solo
+  valen con la versión del núcleo que las hizo:** al actualizarlo no se cargan y
+  el juego empieza de cero. Antes de actualizar, sigue hasta el principio de una
+  fase, que es donde guarda el propio juego.
+- **La partida del propio juego** («Load Game» en su menú) se guarda al empezar
+  cada fase. Sigue valiendo después de actualizar, igual que los récords.
 
 ## Juegos probados
 
-No se incluye ninguno, ni aquí ni en las versiones publicadas: el `.pak` lo
-pones tú.
+Todos estos se han recorrido enteros en el PC y en un emulador de la consola; la
+última columna es lo que se ha probado en la propia consola. El tamaño y el
+SHA-1 de cada archivo, para saber si el tuyo es el mismo:
+[docs/games-tried.md](docs/games-tried.md) (en inglés).
 
-| Juego | PC y emulador | Consola |
-| --- | --- | --- |
-| Beats of Rage | entero | entero |
-| Double Dragon Advance | entero | entero |
-| Double Dragon 3 | entero | entero, con su música |
-| Rhythm of Destruction | entero | varias fases con su música; entero sin ella |
-| Rage of the Streets (Streets of Rage) | entero | entero |
-| Teenage Mutant Ninja Turtles (Tortugas Ninja) | entero | entero |
-| Xenozoic Tales (Cadillacs and Dinosaurs) | entero | entero |
-| Night Slashers X | entero | entero |
-| BoR Xtra | entero | entero |
-| Battletoads | entero | entero |
-| Knights & Dragons (Tower of Doom, Shadow over Karameikos) | entero | entero |
-| Strider | entero | entero |
-| Megaman Forever (2022) | entero | entero |
-| Golden Axe (remake: nueve versiones de la historia y un duelo) | entero | varias fases |
-| He-Man (Masters of the Universe; es una demo de dos fases) | entero | entero |
-| A Tale of Vengeance | entero | varias fases |
-| Final Fight Apocalypse | entero | varias fases de sus dos modos |
-| Captain Commando and the Avengers | entero | varias fases de sus dos modos |
-| Double Dragon Gaiden | entero | varias fases |
-| Double Dragon Extreme (Double Dragon 1, 2 y X, con tres versiones de cada uno) | entero | varias fases |
-| Hyper Final Fight 2 | entero | varias fases |
-| Mortal Kombat Trilogy | entero | varias fases de dos de sus tres modos |
-| Mortal Kombat Unlimited | entero | varias fases |
-| Splatterhouse 1, 2 y 3 (tres juegos) | enteros | varias fases de cada uno |
-| Golden Axe: The Curse of Death Adder 3.0, He-Man (2020), TMNT Rescue Palooza | no: color de 32 bits | no |
-| Ghosts'n Demons | no: pantalla de 480×272 | no |
+| Juego | Autor | Versión | Preparado con | En la consola |
+| --- | --- | --- | --- | --- |
+| Beats of Rage | Senile Team | el original | sin opciones | entero |
+| Double Dragon Advance | Hungryman | 3.0 build 3366 | sin opciones | entero |
+| Double Dragon 3: The Rosetta Stone | M-Impact | noviembre de 2015 | sin opciones | entero, con su música |
+| Rhythm of Destruction | Mr.Q | 3.0 build 3366 | sin opciones | varias fases con su música; entero sin ella |
+| Rage of the Streets (Streets of Rage) | no consta | edición para PS2 de Adriano_Oliveira, 2017/2023 | `--slim` | entero |
+| Teenage Mutant Ninja Turtles (Tortugas Ninja) | no consta | edición para PS2 | `--slim` | entero |
+| Xenozoic Tales (Cadillacs and Dinosaurs) | no consta | edición para PS2 | `--slim` | entero |
+| Night Slashers X | BonusJZ | 2008, edición para PS2 | `--slim` | entero |
+| BoR Xtra | Senile Team, DCEvolution.net | Xtra DC, 3.0 build 3366 | `--slim` | entero |
+| Battletoads | bWWd | edición para PS2 | `--slim` | entero |
+| Knights & Dragons (Tower of Doom, Shadow over Karameikos) | no consta | edición para PS2 de Adriano_Oliveira, 2026 | `--slim` | entero |
+| Strider | no consta | edición para PS2 | `--slim` | entero |
+| Megaman Forever | no consta | V. 2022, edición para PS2 | `--slim` | entero |
+| Golden Axe Remake (nueve versiones de la historia y un duelo) | utunnels | Special Edition 1.0, 3.0 build 3366 | `--slim --lazy --tables` | varias fases |
+| He-Man (Masters of the Universe; es una demo de dos fases) [*](#he-man) | no consta | no consta | convertido a 8 bits | entero |
+| A Tale of Vengeance | AlexDC22 | no consta | `--slim --lazy` | varias fases |
+| Final Fight Apocalypse | Mr.Q | 2nd Edition | `--slim --lazy` | varias fases de sus dos modos |
+| Captain Commando and the Avengers | Gabo-Hanzo | 2008 | `--slim --lazy` | varias fases de sus dos modos |
+| Double Dragon Gaiden | Gabo-Hanzo | 2007-2009, versión US | `--slim --lazy` | varias fases |
+| Double Dragon Extreme (Double Dragon 1, 2 y X, con tres versiones de cada uno) | Mr.Q | no consta | `--slim --lazy` | varias fases |
+| Hyper Final Fight 2 | Mr.Q | no consta | `--slim --lazy` | varias fases |
+| Mortal Kombat Trilogy | bWWd | no consta | `--slim --lazy` | varias fases de dos de sus tres modos |
+| Mortal Kombat Unlimited | Magggas | 2009 | `--slim --lazy` | varias fases |
+| Splatterhouse 1: Deception of the Mask | Krauser | 2007-2008 | `--slim --lazy` | varias fases |
+| Splatterhouse 2: Journey Through Hell | Krauser | 2007-2008 | `--slim --lazy` | varias fases |
+| Splatterhouse 3: Back to Light | Krauser | 2007-2008 | `--slim --lazy` | varias fases |
+
+El autor y la versión son los que enseña el propio juego o, si no los enseña,
+los que constan donde se publicó; «no consta» es que no se han encontrado.
+«3.0 build 3366» es la versión de OpenBOR para la que se publicó el paquete.
+«Edición para PS2» es una versión recortada para el OpenBOR de la PS2.
+
+<a id="he-man"></a>**He-Man no se puede preparar con estas herramientas.** El
+original usa color de 32 bits y `prepare.py` lo rechaza. Lo que se probó es una
+copia convertida a color de 8 bits para estas pruebas; ni la copia ni el
+conversor están publicados.
+
+Estos no funcionan: Golden Axe: The Curse of Death Adder 3.0, He-Man (2020) y
+TMNT Rescue Palooza necesitan color de 32 bits, y Ghosts'n Demons, una pantalla
+de 480×272.
 
 «Entero» es que las herramientas de prueba han entrado en todas las fases y
 han andado un rato por cada una, hasta el final: nadie los ha jugado todos de
-principio a fin. Rage of the Streets, Teenage Mutant Ninja Turtles, Xenozoic
-Tales, Night Slashers X, Battletoads, Knights & Dragons, Strider y Megaman
-Forever son las versiones recortadas para el OpenBOR de la PS2.
+principio a fin.
 
 Algunos de estos juegos traen más de un modo, hasta diez en Golden Axe y en
 Double Dragon Extreme, y hay modos que salen bloqueados hasta que acabas el
@@ -191,37 +179,49 @@ PC, y solo algunos en el emulador.
 
 ## Qué funciona y qué no
 
-- Los módulos de 320×240 y color de 8 bits hechos para OpenBOR hasta más o
-  menos la 3.0 build 3400 son los que más opciones tienen.
-- Los enemigos se cargan cuando aparecen y los personajes jugables cuando se
-  eligen, así que caben módulos con muchos (BoR Xtra tiene nueve, dos de
-  ellos secretos).
-- Los módulos de color de 16/32 bits (`colourdepth` en `data/video.txt`) y
-  los de alta resolución no caben.
+- Los juegos de 320×240 y color de 8 bits hechos para OpenBOR hasta más o menos
+  la 3.0 build 3400 son los que más opciones tienen.
+- Los de color de 16 o 32 bits (`colourdepth` en `data/video.txt`) y los de alta
+  resolución no caben en la consola.
 - Los paquetes cifrados `.spk` no se pueden leer.
-- Los módulos que usan funciones de script añadidas después de la r3318 se
-  paran con un error en la pantalla
-  ([docs/engine-base.md](docs/engine-base.md) las enumera).
+- El motor es el de 2011 (r3318). Un juego cuyos guiones usen funciones añadidas
+  después se para con un error en la pantalla:
+  [docs/engine-base.md](docs/engine-base.md) las enumera (en inglés).
+- La primera vez que aparece un personaje, el juego puede pararse un instante
+  mientras lo lee.
+- Las ranuras de RETRO-GO no se pueden usar mientras el juego graba o reproduce
+  una película (Movie Mode).
 
-## Compilar
+## Compilarlo
 
-- Núcleo de la consola: `make -C port/gnw` (toolchain Arm GNU; el SDK de
-  núcleos externos está en `port/gnw/sdk`) genera `port/gnw/openbor.bin` y
-  `openbor.ro`.
-- Ejecutable y herramientas del PC: `make -f port/pc/Makefile all`.
+- El núcleo: `make -C port/gnw`, con el compilador Arm GNU (se usa el 15.2;
+  `GCC_PATH=` dice dónde está). Genera `openbor.bin` y `openbor.ro`.
+- Las herramientas del PC: `make -f port/pc/Makefile all`.
+
+Cómo se consiguió que cupiera: [docs/console-fit.md](docs/console-fit.md) (en
+inglés).
+
+## Créditos
+
+- [Senile Team](http://www.senileteam.com): Beats of Rage y el motor donde
+  empezó todo.
+- El equipo de [OpenBOR](https://github.com/DCurrent/openbor), que lo ha
+  mantenido vivo desde entonces, y [rofl0r](https://github.com/rofl0r/openbor),
+  cuya versión más ligera de OpenBOR 3.0 es la que se usa aquí.
+- [sylverb](https://github.com/sylverb/game-and-watch-retro-go-sd): el firmware
+  Retro-Go SD y las piezas para hacerle núcleos. La forma en que este núcleo se
+  ejecuta desde la flash viene de dos archivos de su
+  [núcleo de Neo Geo](https://github.com/sylverb/gngeo-retro-go-sd).
+- [Matthew Conte](https://github.com/mattconte/tlsf): TLSF, que reparte la
+  memoria.
+- Los autores de cada juego.
 
 ## Licencia
 
-El proyecto en su conjunto está bajo la Licencia Pública General de GNU,
-versión 2 ([COPYING](COPYING)), porque el núcleo enlaza el puente de
-núcleos externos del firmware (`port/gnw/sdk`), que es GPL v2. Algunas
-partes conservan su propia licencia:
+Licencia Pública General de GNU, versión 2 ([COPYING](COPYING)), como el
+firmware Retro-Go SD. Algunas partes conservan la suya:
+[THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt) dice cuáles, y va con cada
+descarga.
 
-- OpenBOR (`third_party/openbor`): BSD de 3 cláusulas,
-  [third_party/openbor/LICENSE](third_party/openbor/LICENSE).
-- TLSF (`third_party/tlsf`): BSD de 3 cláusulas, aviso en `tlsf.h`.
-- sd_onecmd (`port/gnw/sd_onecmd`), lecturas y escrituras enteras en la
-  tarjeta SD: MIT, [port/gnw/sd_onecmd/LICENSE](port/gnw/sd_onecmd/LICENSE).
-
-No se incluye ningún juego: ni los paquetes, ni las imágenes, ni las ROMs
-forman parte de este repositorio ni de sus versiones publicadas.
+Los juegos, sus personajes y sus nombres son de sus dueños. Este proyecto no
+tiene relación con ellos ni con Nintendo.

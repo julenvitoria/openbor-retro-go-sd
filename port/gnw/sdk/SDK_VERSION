@@ -2,3 +2,5 @@
 FIRMWARE_ABI_VERSION=2
 SOURCE=sylverb/game-and-watch-retro-go-sd, branch external_cores, commit 1b025902
 SYNC_DATE=2026-11-06T23:03:34Z
+# The files under MIT (LICENSE) are those of commit a6abb9e0 (2026-12-21), which
+# only added the notice to them; the rest did not change.

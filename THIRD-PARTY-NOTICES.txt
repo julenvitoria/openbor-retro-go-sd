@@ -1,0 +1,185 @@
+OpenBOR for the Game & Watch (Retro-Go SD core): notices of the work of others
+
+The core (openbor.bin and openbor.ro) and its PC tools are distributed under
+the GNU General Public License, version 2: see COPYING. They are built from
+https://github.com/julenvitoria/openbor-retro-go-sd, where the source of each
+version is under its tag, and they carry the works below, whose authors ask
+that these notices go with every copy.
+
+No game, and nothing from any game, is included.
+
+  1. OpenBOR                               BSD, 3 clauses   core and tools
+  2. ADPCM coder/decoder                   CWI's            core and tools
+  3. TLSF                                  BSD, 3 clauses   core
+  4. Retro-Go SD core SDK                  MIT              core
+  5. Two files from the Neo Geo core       MIT / GPL v2     core
+  6. sd_onecmd                             MIT              core
+  7. Only in the source: headers of the firmware and of the chip's maker
+
+==============================================================================
+1. OpenBOR
+==============================================================================
+
+https://github.com/rofl0r/openbor, rofl0r's "anallyst edition" of OpenBOR 3.0
+(https://github.com/DCurrent/openbor), which goes on from Beats of Rage, by
+Senile Team (http://www.senileteam.com). Its authors: Roel van Mastbergen,
+Neill Corlett, Kirby2K, CGRemakes, Fugue, Tails, LordBall, SumolX,
+KBbandressen, uTunnels, Damon Caskey, Plombo and rofl0r. Its files also say:
+Copyright (c) 2004 - 2011 OpenBOR Team. Changed for this port: see
+third_party/openbor/VENDOR.md. Its preprocessor (source/preprocessorlib) is
+offered under the LGPL v3 or OpenBOR's licence; it is used here under this one.
+The screen filters in source/gfxlib (GPL v2) are not in the core or the tools.
+
+Copyright (c) 2003, Roel van Mastbergen
+Copyright (c) 2011,2012 rofl0r
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without modification, are permitted provided that the following conditions are met:
+
+Redistributions of source code must retain the above copyright notice, this list of conditions and the following disclaimer.
+
+Redistributions in binary form must reproduce the above copyright notice, this list of conditions and the following disclaimer in the documentation and/or other materials provided with the distribution.
+
+Neither the name of the Senile Team nor the names of its contributors may be used to endorse or promote products derived from this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN NO EVENT SHALL THE COPYRIGHT HOLDER OR CONTRIBUTORS BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+==============================================================================
+2. ADPCM coder/decoder
+==============================================================================
+
+OpenBOR's music decoder (source/adpcmlib/adpcm.c) does not say where it comes
+from, but its tables and its structure are those of the Intel/DVI ADPCM coder
+published by CWI in 1992. This is that code's notice.
+
+Copyright 1992 by Stichting Mathematisch Centrum, Amsterdam, The
+Netherlands.
+
+                        All Rights Reserved
+
+Permission to use, copy, modify, and distribute this software and its
+documentation for any purpose and without fee is hereby granted,
+provided that the above copyright notice appear in all copies and that
+both that copyright notice and this permission notice appear in
+supporting documentation, and that the names of Stichting Mathematisch
+Centrum or CWI not be used in advertising or publicity pertaining to
+distribution of the software without specific, written prior permission.
+
+STICHTING MATHEMATISCH CENTRUM DISCLAIMS ALL WARRANTIES WITH REGARD TO
+THIS SOFTWARE, INCLUDING ALL IMPLIED WARRANTIES OF MERCHANTABILITY AND
+FITNESS, IN NO EVENT SHALL STICHTING MATHEMATISCH CENTRUM BE LIABLE
+FOR ANY SPECIAL, INDIRECT OR CONSEQUENTIAL DAMAGES OR ANY DAMAGES
+WHATSOEVER RESULTING FROM LOSS OF USE, DATA OR PROFITS, WHETHER IN AN
+ACTION OF CONTRACT, NEGLIGENCE OR OTHER TORTIOUS ACTION, ARISING OUT
+OF OR IN CONNECTION WITH THE USE OR PERFORMANCE OF THIS SOFTWARE.
+
+==============================================================================
+3. TLSF
+==============================================================================
+
+https://github.com/mattconte/tlsf
+
+Two Level Segregated Fit memory allocator, version 3.1.
+Written by Matt Conte
+https://github.com/mattconte/tlsf
+
+Based on the original documentation by Miguel Masmano:
+http://www.gii.upv.es/tlsf/main/docs
+
+This implementation was written to the specification
+of the document, therefore no GPL restrictions apply.
+
+Copyright (c) 2006-2016, Matt Conte
+All rights reserved.
+
+Redistribution and use in source and binary forms, with or without
+modification, are permitted provided that the following conditions are met:
+     * Redistributions of source code must retain the above copyright
+       notice, this list of conditions and the following disclaimer.
+     * Redistributions in binary form must reproduce the above copyright
+       notice, this list of conditions and the following disclaimer in the
+       documentation and/or other materials provided with the distribution.
+     * Neither the name of the copyright holder nor the
+       names of its contributors may be used to endorse or promote products
+       derived from this software without specific prior written permission.
+
+THIS SOFTWARE IS PROVIDED BY THE COPYRIGHT HOLDERS AND CONTRIBUTORS "AS IS" AND
+ANY EXPRESS OR IMPLIED WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED
+WARRANTIES OF MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE
+DISCLAIMED. IN NO EVENT SHALL MATT CONTE BE LIABLE FOR ANY
+DIRECT, INDIRECT, INCIDENTAL, SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES
+(INCLUDING, BUT NOT LIMITED TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES;
+LOSS OF USE, DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND
+ON ANY THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
+(INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
+SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+==============================================================================
+4. Retro-Go SD core SDK
+==============================================================================
+
+https://github.com/sylverb/game-and-watch-retro-go-sd, by sylverb and the other
+authors of RETRO-GO for the Game & Watch: the files of port/gnw/sdk that join a
+core to the firmware (src/, ld/, tools/, and the headers gw_firmware_abi.h,
+gnw_core_meta.h and gwhb.h).
+
+MIT License
+
+Copyright (c) 2026 Retro-Go SD core SDK contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+==============================================================================
+5. Two files from the Neo Geo core
+==============================================================================
+
+port/gnw/gnw_flash_ro.c and port/gnw/openbor_core.ld are adapted from
+src/porting/neo_flash_ro.c and ld/neogeo_core.ld of
+https://github.com/sylverb/gngeo-retro-go-sd, by sylverb. That project's LICENSE
+is the MIT licence of part 4, with the same copyright line, and its README says
+that the core as a whole is under the GPL. Both allow this use.
+
+(The text is the one in part 4; the GPL v2 is in COPYING.)
+
+==============================================================================
+6. sd_onecmd
+==============================================================================
+
+port/gnw/sd_onecmd, whole transfers on the SD card.
+
+Copyright (c) 2026 julenvitoria
+
+Under the MIT licence, whose text is in part 4.
+
+==============================================================================
+7. Only in the source
+==============================================================================
+
+These headers are needed to build the core, and none of their code is in it:
+
+- port/gnw/sdk/include/Core: RETRO-GO's firmware, GPL v2 (COPYING), but for
+  FatFs (ff.h, ffconf.h: Copyright (C) 2022, ChaN) and bilinear.h (MIT,
+  Copyright (c) 2013-2019 Ibrahim Abdelkader and Kwabena W. Agyeman), whose
+  terms are in the files themselves.
+- port/gnw/sdk/include/Drivers/STM32H7xx_HAL_Driver: STMicroelectronics, BSD, 3
+  clauses (LICENSE.md there).
+- port/gnw/sdk/include/Drivers/CMSIS/Device/ST/STM32H7xx: STMicroelectronics,
+  Apache 2.0 (LICENSE.md there).
+- port/gnw/sdk/include/Drivers/CMSIS/Include: Arm Limited, Apache 2.0
+  (LICENSE.txt in CMSIS).

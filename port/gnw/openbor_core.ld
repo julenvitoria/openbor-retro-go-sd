@@ -1,5 +1,8 @@
 /*
- * OpenBOR core: RAM_EMU + ITCM hot + flash cold sidecar (gngeo's scheme).
+ * OpenBOR core: RAM_EMU + ITCM hot + flash cold sidecar.
+ *
+ * Adapted from sylverb's Neo Geo core, ld/neogeo_core.ld in
+ * https://github.com/sylverb/gngeo-retro-go-sd (see THIRD-PARTY-NOTICES.txt).
  *
  * RAM_EMU: the entry, the SDK bridge, the platform layer (gnw_main, the
  * heap, the libc glue, the sprite image lookup), the flash loader,

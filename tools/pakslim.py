@@ -45,16 +45,26 @@ def main(argv):
         elif argv[i] == '--keep': keep.add(argv[i + 1].lower())
         else: raise SystemExit('unknown option ' + argv[i])
         i += 2
-    data = open(src, 'rb').read()
-    if data[:4] != b'PACK':
+    pak = open(src, 'rb')                      # read as it is needed: it can be bigger than the memory at hand
+
+    def read(at, size):
+        pak.seek(at)
+        return pak.read(size)
+    head = read(0, 8)                          # magic, version
+    if head[:4] != b'PACK':
         raise SystemExit('not a PACK file')
+    end = pak.seek(-4, 2)
+    at = struct.unpack('<I', pak.read(4))[0]
+    names, p, entries = read(at, max(end - at, 0)), 0, []
+    while p + 12 <= len(names):
+        ln, start, size = struct.unpack_from('<III', names, p)
+        if ln == 0:
+            break
+        raw = names[p + 12:p + ln]
+        entries.append((ln, start, size, raw, raw.split(b'\0')[0].decode('latin-1').lower().replace('\\', '/')))
+        p += ln
     if unused:
-        files, p = {}, struct.unpack_from('<I', data, len(data) - 4)[0]
-        while p + 12 <= len(data) - 4:
-            ln, start, size = struct.unpack_from('<III', data, p)
-            if ln == 0: break
-            n = data[p + 12:p + ln].split(b'\0')[0].decode('latin-1').lower().replace('\\', '/')
-            files[n] = lambda a=start, b=size: data[a:a + b]; p += ln
+        files = {n: lambda a=start, b=size: read(a, b) for ln, start, size, raw, n in entries}
         if 'data/levels.txt' not in files:
             raise SystemExit('no data/levels.txt: normalise the names first (paknorm.py)')
         seen = reached(files)
@@ -65,27 +75,24 @@ def main(argv):
         for d in sorted({where(n) for n in gone}):
             print(f"  unused in {d}: {sum(where(n) == d for n in gone)} of {sum(where(n) == d for n in files)} files")
         drop += [n + '\0' for n in gone]
-    out = bytearray(data[:8])                  # magic, version
-    table = bytearray()
-    p = struct.unpack_from('<I', data, len(data) - 4)[0]
-    kept = left = 0
-    while p + 12 <= len(data) - 4:
-        ln, start, size = struct.unpack_from('<III', data, p)
-        if ln == 0:
-            break
-        raw = data[p + 12:p + ln]
-        name = raw.split(b'\0')[0].decode('latin-1').lower().replace('\\', '/')
+    table, kept = bytearray(), []
+    left, to = 0, len(head)
+    for ln, start, size, raw, name in entries:
         if any((name + '\0').startswith(d) for d in drop) and name not in keep:
             left += size
         else:
-            table += struct.pack('<III', ln, len(out), size) + raw
-            out += data[start:start + size]
-            kept += 1
-        p += ln
-    head = len(out)
-    out += table + struct.pack("<I", head)   # no end record: the table runs to the last 4 bytes
-    open(dst, 'wb').write(out)
-    print(f'{kept} files, {len(out)} bytes -> {dst} ({left} bytes left out)')
+            size = max(0, min(size, end + 4 - start))
+            table += struct.pack('<III', ln, to, size) + raw
+            to += size
+            kept.append((start, size))
+    with open(dst, 'wb') as out:
+        out.truncate(to + len(table) + 4)
+        out.write(head)
+        for start, size in kept:
+            for at in range(start, start + size, 1 << 20):
+                out.write(read(at, min(1 << 20, start + size - at)))
+        out.write(table + struct.pack('<I', to))   # no end record: the table runs to the last 4 bytes
+    print(f'{len(kept)} files, {to + len(table) + 4} bytes -> {dst} ({left} bytes left out)')
 
 if __name__ == '__main__':
     main(sys.argv[1:])

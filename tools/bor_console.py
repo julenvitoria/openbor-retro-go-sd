@@ -22,7 +22,7 @@ open, the remote input word is set to 0 and the probe closed whatever happens.
 The card's /CONFIG is NOT put back here: tarjeta.py --escribe /CONFIG=<the
 session copy> does that, after the last run."""
 import shutil, argparse, collections, json, os, re, struct, subprocess, sys, time
-ROOT = '/home/kdepc/DosAT-retro-go-sd'
+ROOT = os.environ.get('DOSAT') or os.path.expanduser('~/DosAT-retro-go-sd')
 sys.path[:0] = [ROOT + '/scripts', ROOT + '/build/run/nucleos-comun']
 REPO = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 ELF = os.environ.get('OB_ELF', REPO + '/port/gnw/build/openbor_core.elf')
