@@ -16,8 +16,9 @@
  *
  * Backgrounds are also kept as screens (gnw_image.h): the images directly
  * in data/bgs/ (title, select, hiscore...) and those a .txt names in a
- * background, bglayer or fglayer line (bglayers with transparency or alpha
- * are sprites, so not those). The engine draws them from the flash.
+ * background, bglayer or fglayer line (layers with transparency or alpha
+ * are sprites: one named both ways is kept twice). The engine draws them from
+ * the flash.
  * And each remap a .txt names, as its colour map (load_colourmap()).
  */
 #include <stdio.h>
@@ -98,7 +99,7 @@ static char *screens[MAX_SCREENS];
 static int nscreens;
 
 /* a background name as a level gives it: extension as openimage() tries */
-static void add_screen(const char *name, char **lnames, int n) {
+static int find_ext(const char *name, char **lnames, int n, char full[160]) {
 	static const char *ext[] = { ".gif", ".bmp", ".pcx", ".png" };
 	char buf[160];
 	const char *dot;
@@ -107,20 +108,24 @@ static void add_screen(const char *name, char **lnames, int n) {
 	norm(buf);
 	dot = strrchr(buf, '.');
 	for(k = (dot && dot == buf + strlen(buf) - 4) ? -1 : 0; k < 4; k++) {
-		char full[160];
-		snprintf(full, sizeof(full), "%s%s", buf, k < 0 ? "" : ext[k]);
+		snprintf(full, 160, "%s%s", buf, k < 0 ? "" : ext[k]);
 		for(i = 0; i < n; i++)
 			if(!strcmp(lnames[i], full))
-				break;
-		if(i == n)
-			continue;
-		for(i = 0; i < nscreens; i++)
-			if(!strcmp(screens[i], full))
-				return;
-		if(nscreens < MAX_SCREENS)
-			screens[nscreens++] = strdup(full);
-		return;
+				return 1;
 	}
+	return 0;
+}
+
+static void add_screen(const char *name, char **lnames, int n) {
+	char full[160];
+	int i;
+	if(!find_ext(name, lnames, n, full))
+		return;
+	for(i = 0; i < nscreens; i++)
+		if(!strcmp(screens[i], full))
+			return;
+	if(nscreens < MAX_SCREENS)
+		screens[nscreens++] = strdup(full);
 }
 
 /* images also loaded as sprites (a level's panel and frontpanel, a
@@ -173,10 +178,13 @@ static void scan_text(const uint8_t *t, uint32_t size, char **lnames, int n) {
 			tok[nt++] = q;
 		if(nt < 2)
 			continue;
-		if(!strcasecmp(tok[0], "bglayer") && ((nt > 10 && atoi(tok[10])) || (nt > 11 && atoi(tok[11]))))
+		if((!strcasecmp(tok[0], "bglayer") && ((nt > 10 && atoi(tok[10])) || (nt > 11 && atoi(tok[11]))))
+		   || (!strcasecmp(tok[0], "fglayer") && ((nt > 11 && atoi(tok[11])) || (nt > 12 && atoi(tok[12]))))) {
+			char full[160];		/* a sprite, though another line may want it whole (Hyper Duel) */
+			if(find_ext(tok[1], lnames, n, full))
+				add_panel(full);
 			continue;
-		if(!strcasecmp(tok[0], "fglayer") && ((nt > 11 && atoi(tok[11])) || (nt > 12 && atoi(tok[12]))))
-			continue;
+		}
 		if(!strcasecmp(tok[0], "background") || !strcasecmp(tok[0], "bglayer") || !strcasecmp(tok[0], "fglayer"))
 			add_screen(tok[1], lnames, n);
 		if(!strcasecmp(tok[0], "panel") || !strcasecmp(tok[0], "frontpanel")) {
