@@ -188,7 +188,9 @@ class Game:
         if it.name[0] != '=' or not it.pal:
             return None
         a, b = 2166136261, 5381
-        for c in self.gnw[it.pal:it.pal + 768]:
+        at, size = self.files.get('data/pal.act', (0, 0))       # its first 128 colours go over every level's
+        own = bytes(3) + self.pak.read(at + 3, 381) if size >= 768 else b''
+        for c in own + self.gnw[it.pal + len(own):it.pal + 768]:
             a = (a ^ c) * 16777619 & 0xFFFFFFFF
             b = b * 33 + c & 0xFFFFFFFF
         return f'^{a:08x}{b:08x}'
