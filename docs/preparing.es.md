@@ -32,19 +32,25 @@ aquí va lo que hace, herramienta a herramienta. Las herramientas están en el
 
        ./openbor_pakmusic dd3.pak dd3_music.pak
 
-4. Crea la imagen a partir del paquete que vayas a copiar (lleva las
+4. Solo para los juegos que se quedan sin memoria porque sus personajes llevan
+   scripts largos (Hyper Duel): haz que los personajes los compartan. El juego
+   hace lo mismo; necesita el núcleo 0.1.11 o posterior:
+
+       python3 pakshare.py hyper.pak hyper_shared.pak
+
+5. Crea la imagen a partir del paquete que vayas a copiar (lleva las
    posiciones de ese paquete, así que rehazla cada vez que cambie):
 
        ./openbor_mkimage bor.pak bor.gnw
 
-5. Parte la imagen en trozos, para que a la flash de la consola solo se copie
+6. Parte la imagen en trozos, para que a la flash de la consola solo se copie
    lo que necesita cada fase:
 
        python3 pakchunks.py bor.pak bor.gnw
 
-6. Copia `bor.pak` y `bor.gnw` a `/roms/openbor/`.
+7. Copia `bor.pak` y `bor.gnw` a `/roms/openbor/`.
 
-7. Opcional: una portada para el menú, sacada de la pantalla de título del
+8. Opcional: una portada para el menú, sacada de la pantalla de título del
    juego (necesita Pillow, de Python). Cópiala a `/covers/openbor/` con el
    nombre del paquete:
 
@@ -55,7 +61,7 @@ aquí va lo que hace, herramienta a herramienta. Las herramientas están en el
 Una imagen hecha con las herramientas de una versión anterior, de una pieza,
 sigue funcionando: se copia entera a la flash de la consola en el primer
 arranque («Almacenando en caché el juego»). Para que se copie por trozos, haz
-el paso 5 con el paquete que está en la tarjeta; tarda un segundo. Los núcleos
+el paso 6 con el paquete que está en la tarjeta; tarda un segundo. Los núcleos
 anteriores a la v0.1.8 no entienden las imágenes en trozos y dicen «bad sprite
 image».
 
