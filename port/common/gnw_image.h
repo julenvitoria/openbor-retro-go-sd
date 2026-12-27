@@ -43,6 +43,7 @@
 #ifndef GNW_IMAGE_H
 #define GNW_IMAGE_H
 
+#include <stddef.h>
 #include <stdint.h>
 
 #define GNW_IMAGE_MAGIC   0x4E47424Fu /* "OBGN" */
@@ -146,5 +147,8 @@ int gnw_pieces_bring(const uint32_t bits[GNW_PIECE_WORDS]);
 const uint8_t *gnw_piece_find(unsigned k, const gnw_image_piece *p, uint32_t id);
 const uint8_t *gnw_piece_copy(unsigned k, const gnw_image_piece *p, uint32_t id, uint32_t done, uint32_t total);
 uint32_t gnw_crc32(uint32_t crc, const uint8_t *p, uint32_t n);
+
+/* ---- and of its memory: could it give n bytes in one block now? */
+int gnw_room_for(size_t n);
 
 #endif
