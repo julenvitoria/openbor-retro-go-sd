@@ -63,7 +63,7 @@ A.add_argument('--menus', type=float, default=90, help='seconds of GAME presses 
 A.add_argument('--teclas', default='', help="on the title, before anything else: buttons by name to press one after the other ('up down a b start select game time pause'), '.' a photo, 'k' player 1's buttons as the game has them, '=N' wait N s, '@N' wait for the core's frame N; with --play 0 the run ends there")
 A.add_argument('--encima', action='store_true', help="in the level: photos with RETRO-GO's volume and brightness bars over the game (both turned down: they are at 0 already)")
 A.add_argument('--fps', action='store_true', help="RETRO-GO's own FPS counter on for the run (/CONFIG, show_fps)")
-A.add_argument('--magia', default='', help="in the level, before the play: these presses one after the other, by name as in --teclas and at once ('start' is the special move; 'e' a wait of 1 s; '.' a photo), and the characters loaded by them")
+A.add_argument('--magia', default='', help="in the level, before the play: these presses one after the other, by name as in --teclas and at once ('start' is the special move; 'e' a wait of 1 s; '.' a photo; 'm' the late frames so far, and the magic bar full again), and the characters loaded by them")
 A.add_argument('--botones', action='store_true', help='in the level: hold each button of the console and say which action the game takes it for')
 A.add_argument('--play', type=float, default=40, help='seconds played in the level')
 A.add_argument('--emu', action='store_true', help='rehearse under gwemu on build/run/gwemu (its fw and card), no gnwmanager')
@@ -217,10 +217,15 @@ def magia(b, teclas):
     e = b.read_uint32(SYM['player'] + 48); mp, tope = b.read_uint32(e + 292), b.read_uint32(e + 960); vida = b.read_uint32(e + 288)
     if vida <= 1000 and mp <= tope <= 1000: b.write_uint32(e + 292, tope); say('barra de magia', mp, '->', tope, '| vida', vida)
     else: say('barra de magia: no la reconozco', vida, mp, tope)
-    c0, m0, k = cargados(b), counters(b), 0
+    c0, m0, k = cargados(b), counters(b), 0; c2, n, h0 = c0, 1, max(HITCHES, default=-1) + 1
     for x in teclas.split():
         if x == 'e': time.sleep(1); continue
         if x == '.': shot(b, 'magia-%02d' % k); k += 1; continue
+        if x == 'm':        # what has happened since the last one: characters loaded, late frames; and the bar full again
+            c = cargados(b); counters(b); h = [HITCHES[i] & 0xFFFF for i in sorted(HITCHES) if i >= h0]; h0 = max(HITCHES, default=-1) + 1
+            say('magia', '%d:' % n, 'nuevos', [y for y in c if y not in c2], 'tirones', h, 'barra', b.read_uint32(b.read_uint32(SYM['player'] + 48) + 292)); c2 = c; n += 1
+            if tope <= 1000: b.write_uint32(b.read_uint32(SYM['player'] + 48) + 292, tope)
+            continue
         f = b.read_uint32(SYM['ob_frames']); press(b, 1 << BITS[x]); t = time.monotonic()
         while b.read_uint32(SYM['ob_frames']) < f + 5 and time.monotonic() - t < 20: time.sleep(0.02)
         press(b, 0); f = b.read_uint32(SYM['ob_frames']); t = time.monotonic()
