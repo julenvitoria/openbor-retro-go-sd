@@ -98,6 +98,8 @@ def counters(b, tries=6):
             if 'ob_cyc' in SYM: r['cyc'] = [b.read_uint32(SYM['ob_cyc'] + 4 * i) for i in range(16)]; b.write_uint32(SYM['ob_cyc'] + 48, 0)
             if 'ob_late' in SYM: r['late'] = [b.read_uint32(SYM['ob_late'] + 4 * i) for i in range(13)]
             if 'ob_vblanks' in SYM: r['vbl'] = b.read_uint32(SYM['ob_vblanks'])
+            if 'ob_heap_sites' in SYM and r['ob_stage'] == 5:     # a core that counts the memory of each caller (OB_HEAP_SITES)
+                with open(OUT + '/sitios.bin', 'ab') as g: g.write(struct.pack('<4I', r['ob_heap_used'], r['level'], r['ob_frames'], r['ob_heap_fails']) + bytes(b.read_memory(SYM['ob_heap_sites'], 1536)))
             if 'ob_pc' in SYM:
                 v = r['trozos'] = [b.read_uint32(SYM['ob_pc'] + 4 * i) for i in range(10)]
                 if 0 < v[9] < 100 and r['ob_stage'] < 6 and v[0] not in BARRAS and len(BARRAS) < 8:     # one picture of the bar for each piece
