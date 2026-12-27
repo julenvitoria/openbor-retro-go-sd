@@ -205,7 +205,8 @@ PC, y solo algunos en el emulador.
   después se para con un error en la pantalla:
   [docs/engine-base.md](docs/engine-base.md) las enumera (en inglés).
 - La primera vez que aparece un personaje, el juego puede pararse un instante
-  mientras lo lee.
+  mientras lo lee. En Golden Axe la primera magia lo para unos cuatro segundos,
+  mientras se copia su trozo a la flash; las siguientes, no.
 - Las ranuras de RETRO-GO no se pueden usar mientras el juego graba o reproduce
   una película (Movie Mode).
 
