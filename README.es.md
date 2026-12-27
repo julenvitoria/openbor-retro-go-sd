@@ -56,14 +56,15 @@ Opciones, para cuando hagan falta:
 
 - `--slim` quita lo que el juego lleva dentro y no usa: ocupa menos.
 - `--lazy`, si el juego se cierra con «out of memory». Muchos leen todos sus
-  personajes al empezar; así, cada uno se lee cuando aparece.
+  personajes al empezar; así, los de cada fase se leen mientras carga, los que
+  quepan, y los demás cuando aparecen.
 - `--tables`, si aun así se cierra: las tablas de sombras y transparencias van
   en la imagen y no en la memoria de la consola.
 - `--share`, para un juego cuyos personajes llevan scripts largos: usan una sola
   copia. Necesita el núcleo 0.1.11 o posterior.
 
 Si los efectos de un juego vienen grabados tan flojos que la música los tapa
-(Sailor Moon), se suben solos.
+(Sailor Moon, Hyper Duel), se suben solos.
 
 Si un juego no puede funcionar en la consola, no lo prepara y dice por qué. Lo
 mismo, herramienta a herramienta: [docs/preparing.es.md](docs/preparing.es.md).
@@ -206,8 +207,8 @@ PC, y solo algunos en el emulador.
 - El motor es el de 2011 (r3318). Un juego cuyos guiones usen funciones añadidas
   después se para con un error en la pantalla:
   [docs/engine-base.md](docs/engine-base.md) las enumera (en inglés).
-- La primera vez que aparece un personaje, el juego puede pararse un instante
-  mientras lo lee.
+- Los personajes de una fase se leen mientras carga, los que quepan en la
+  memoria. Cuando aparece uno de los demás, el juego puede pararse un instante.
 - Las ranuras de RETRO-GO no se pueden usar mientras el juego graba o reproduce
   una película (Movie Mode).
 

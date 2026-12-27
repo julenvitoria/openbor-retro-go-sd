@@ -54,14 +54,15 @@ Options, for when they are needed:
 
 - `--slim` leaves out what the game carries and never uses: a smaller file.
 - `--lazy`, if the game closes with "out of memory". Many read all their
-  characters at the start; with it, each is read when it first appears.
+  characters at the start; with it, those of a stage are read when it loads, as
+  many as fit, and the rest when they first appear.
 - `--tables`, if it still closes: the tables for shadows and transparencies go
   in the image, not in the console's memory.
 - `--share`, for a game whose characters carry long scripts: they use one copy
   of them. It needs the core 0.1.11 or later.
 
 A game whose effects were recorded so low that its music covers them (Sailor
-Moon) gets them louder, with nothing to ask for.
+Moon, Hyper Duel) gets them louder, with nothing to ask for.
 
 A game that cannot work on the console is refused, with the reason. The same,
 one tool at a time: [docs/preparing.md](docs/preparing.md).
@@ -200,8 +201,8 @@ PC, and only some of them in the emulator.
 - The engine is that of 2011 (r3318). A game whose scripts use functions added
   later stops with an error on the screen:
   [docs/engine-base.md](docs/engine-base.md) lists them.
-- The first time a character appears, the game may stop for an instant while it
-  is read.
+- A stage's characters are read while it loads, as many as fit in the memory.
+  The game may stop for an instant when one of the rest first appears.
 - RETRO-GO's slots cannot be used while the game records or plays a film (Movie
   Mode).
 
