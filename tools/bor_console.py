@@ -97,6 +97,9 @@ def counters(b, tries=6):
             r = {n: b.read_uint32(SYM[n]) for n in NAMES}; r['t'] = time.monotonic()
             if 'ob_cyc' in SYM: r['cyc'] = [b.read_uint32(SYM['ob_cyc'] + 4 * i) for i in range(16)]; b.write_uint32(SYM['ob_cyc'] + 48, 0)
             if 'ob_late' in SYM: r['late'] = [b.read_uint32(SYM['ob_late'] + 4 * i) for i in range(13)]
+            if 'ob_hitch' in SYM:
+                r['hitch'] = b.read_uint32(SYM['ob_hitch'])
+                for k in range(max(max(HITCHES, default=-1) + 1, r['hitch'] - 64), r['hitch']): HITCHES[k] = b.read_uint32(SYM['ob_hitch'] + 4 + 4 * (k & 63))
             if 'ob_vblanks' in SYM: r['vbl'] = b.read_uint32(SYM['ob_vblanks'])
             if 'ob_heap_sites' in SYM and r['ob_stage'] == 5:     # a core that counts the memory of each caller (OB_HEAP_SITES)
                 with open(OUT + '/sitios.bin', 'ab') as g: g.write(struct.pack('<4I', r['ob_heap_used'], r['level'], r['ob_frames'], r['ob_heap_fails']) + bytes(b.read_memory(SYM['ob_heap_sites'], 1536)))
@@ -504,6 +507,10 @@ def press(b, mask):
     raise SystemExit('the target does not answer')
 
 
+HITCHES = {}
+def HITCH(k): return HITCHES.get(k, 0)
+
+
 def window(rows, name, R):
     q = [r for r in rows if not r.get('cap')]
     if len(q) < 2: return
@@ -523,6 +530,9 @@ def window(rows, name, R):
             gap = max(gap, r['t'] - last['t'])
     v['parada_max_s'] = round(gap, 2)
     if 'trozos' in y: v['trozos'] = trozos(y['trozos'])
+    if 'hitch' in x:                                    # the frames of 60 ms or more: ms each, and its number in the window
+        n = y['hitch'] - x['hitch']; h = [HITCH(k) for k in range(max(x['hitch'], y['hitch'] - 64), y['hitch'])]
+        v['tirones'] = dict(n=n, ms=sorted((a & 0xFFFF for a in h), reverse=True)[:20], cuadro=[(a >> 16) - (x['ob_frames'] & 0xFFFF) for a in h][:20])
     if 'cyc' in x:
         # GNW_TIMING: ms per frame of each kind of work (counters wrap: sum
         # the steps between reads, each well under a wrap)
