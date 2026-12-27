@@ -32,6 +32,8 @@ included in this repository or in its releases.
 | Splatterhouse 1: Deception of the Mask | 39,601,412 | `789022eec00a35e6267f87244828f420c6ec816d` |
 | Splatterhouse 2: Journey Through Hell | 20,120,087 | `be5e55aefd9339eac12e62cecee5153d03d7f967` |
 | Splatterhouse 3: Back to Light | 24,687,252 | `47478c0cfe923b5a07f2df1aeee91b0e437e8673` |
+| Hyper Duel | 10,820,371 | `f1c8e76d74db5de1115c75ed2cad2621e73c81e5` |
+| Castlevania: Moonlit Nocturne | 17,260,066 | `b25f5a6fa8fcb1e7dc2cf072b57aad74ce80ff92` |
 | Sailor Moon | 14,526,501 | `f8c206fcb08d30f323fd9c53ea7c83163e3dfdd7` |
 | X-Men vs Street Fighter: Galaxy Clash | 20,737,950 | `0f04a355159ccc07c5e8e5ec67ea323a5a8f53bb` |
 | Crime Buster | 49,932,468 | `78296f1526613d37bafa4d1632dd4425dbd1c5f4` |
@@ -47,5 +49,5 @@ Xenozoic Tales, Strider and Megaman Forever carry the emblem Adriano_Oliveira
 signs the other two with, but not a name. The author of Sailor Moon and that of
 Crime Buster are those of their opening screens.
 
-He-Man was tried converted to 8-bit colour, not as this file is: see the
-[README](../README.md#he-man).
+He-Man and Moonlit Nocturne were tried converted to 8-bit colour, not as these
+files are: see the [README](../README.md#he-man).

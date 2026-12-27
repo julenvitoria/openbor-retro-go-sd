@@ -159,6 +159,8 @@ SHA-1 de cada archivo, para saber si el tuyo es el mismo:
 | Splatterhouse 1: Deception of the Mask | Krauser | 2007-2008 | `--slim --lazy` | varias fases |
 | Splatterhouse 2: Journey Through Hell | Krauser | 2007-2008 | `--slim --lazy` | varias fases |
 | Splatterhouse 3: Back to Light | Krauser | 2007-2008 | `--slim --lazy` | varias fases |
+| Hyper Duel | no consta | no consta | `--lazy --tables --share` | varias fases |
+| Castlevania: Moonlit Nocturne [*](#he-man) | no consta | no consta | convertido a 8 bits | varias fases |
 | Sailor Moon | Kung Pow Productions | no consta | `--slim --lazy` | varias fases |
 | X-Men vs Street Fighter: Galaxy Clash | no consta | no consta | `--slim --lazy` | varias fases |
 | Crime Buster | Bloodbane | no consta | `--slim --lazy` | varias fases |
@@ -168,10 +170,10 @@ los que constan donde se publicó; «no consta» es que no se han encontrado.
 «3.0 build 3366» es la versión de OpenBOR para la que se publicó el paquete.
 «Edición para PS2» es una versión recortada para el OpenBOR de la PS2.
 
-<a id="he-man"></a>**He-Man no se puede preparar con estas herramientas.** El
-original usa color de 32 bits y `prepare.py` lo rechaza. Lo que se probó es una
-copia convertida a color de 8 bits para estas pruebas; ni la copia ni el
-conversor están publicados.
+<a id="he-man"></a>**He-Man y Moonlit Nocturne no se pueden preparar con estas
+herramientas.** Los originales usan color de 32 y de 16 bits y `prepare.py` los
+rechaza. Lo que se probó es una copia de cada uno convertida a color de 8 bits
+para estas pruebas; ni las copias ni el conversor están publicados.
 
 <a id="no-funcionan"></a>Estos no funcionan:
 
@@ -183,9 +185,7 @@ conversor están publicados.
 | X-Men: Hunter for Mutants | color de 32 bits y pantalla de 480×272 |
 | Ghosts'n Demons | pantalla de 480×272 |
 | Contra: Locked 'N' Loaded | color de 16 bits |
-| Castlevania: Moonlight Nocturne | color de 16 bits; convertido a 8, sus guiones no caben en la memoria |
 | Castlevania: Vampire Hunters | el motor lo cierra: un guion pide algo que esta versión no tiene |
-| Hyper Duel | sus guiones no caben en la memoria |
 
 «Entero» es que las herramientas de prueba han entrado en todas las fases y
 han andado un rato por cada una, hasta el final: nadie los ha jugado todos de
@@ -207,8 +207,7 @@ PC, y solo algunos en el emulador.
   después se para con un error en la pantalla:
   [docs/engine-base.md](docs/engine-base.md) las enumera (en inglés).
 - La primera vez que aparece un personaje, el juego puede pararse un instante
-  mientras lo lee. En Golden Axe una magia que no se haya usado antes puede
-  pararlo unos cuatro segundos, mientras se copia su trozo a la flash.
+  mientras lo lee.
 - Las ranuras de RETRO-GO no se pueden usar mientras el juego graba o reproduce
   una película (Movie Mode).
 
