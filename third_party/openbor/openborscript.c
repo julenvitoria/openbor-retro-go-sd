@@ -5155,7 +5155,7 @@ s32 openbor_changeentityproperty(ScriptVariant ** varlist, ScriptVariant ** pret
 					printf("You must give a string value for entity name.\n");
 					goto changeentityproperty_error;
 				}
-				tempmodel = findmodel((char *) StrCache_Get(varlist[2]->strVal));
+				tempmodel = gnw_find_model((char *) StrCache_Get(varlist[2]->strVal));
 				if(!tempmodel) {
 					printf
 					    ("Use must give an existing model's name for entity's default model name.\n");
@@ -7110,6 +7110,9 @@ s32 openbor_setspawnentry(ScriptVariant ** varlist, ScriptVariant ** pretvar, in
 				goto setspawnentry_error;
 			}
 			spawnentry.model = findmodel((char *) StrCache_Get(arg->strVal));
+#ifdef GNW /* GNW: a model that is loaded when it appears: spawn() goes by the index */
+			spawnentry.index = get_cached_model_index((char *) StrCache_Get(arg->strVal));
+#endif
 			break;
 		case _sse_alias:
 			if(arg->vt != VT_STR)
@@ -7119,7 +7122,8 @@ s32 openbor_setspawnentry(ScriptVariant ** varlist, ScriptVariant ** pretvar, in
 		case _sse_item:
 			if(arg->vt != VT_STR)
 				goto setspawnentry_error;
-			spawnentry.itemmodel = findmodel((char *) StrCache_Get(arg->strVal));
+			if(!(spawnentry.itemmodel = gnw_find_model((char *) StrCache_Get(arg->strVal))))
+				goto setspawnentry_error;
 			spawnentry.item = spawnentry.itemmodel->name;
 			spawnentry.itemindex = get_cached_model_index(spawnentry.item);
 			spawnentry.itemplayer_count = 0;
@@ -7127,7 +7131,7 @@ s32 openbor_setspawnentry(ScriptVariant ** varlist, ScriptVariant ** pretvar, in
 		case _sse_2pitem:
 			if(arg->vt != VT_STR)
 				goto setspawnentry_error;
-			tempmodel = findmodel((char *) StrCache_Get(arg->strVal));
+			tempmodel = gnw_find_model((char *) StrCache_Get(arg->strVal));
 			if(!tempmodel)
 				spawnentry.item = NULL;
 			else
@@ -7137,13 +7141,13 @@ s32 openbor_setspawnentry(ScriptVariant ** varlist, ScriptVariant ** pretvar, in
 		case _sse_3pitem:
 			if(arg->vt != VT_STR)
 				goto setspawnentry_error;
-			spawnentry.itemmodel = findmodel((char *) StrCache_Get(arg->strVal));
+			spawnentry.itemmodel = gnw_find_model((char *) StrCache_Get(arg->strVal));
 			spawnentry.itemplayer_count = 2;
 			break;
 		case _sse_4pitem:
 			if(arg->vt != VT_STR)
 				goto setspawnentry_error;
-			spawnentry.itemmodel = findmodel((char *) StrCache_Get(arg->strVal));
+			spawnentry.itemmodel = gnw_find_model((char *) StrCache_Get(arg->strVal));
 			spawnentry.itemplayer_count = 3;
 			break;
 		case _sse_health:
@@ -7284,7 +7288,7 @@ s32 openbor_setspawnentry(ScriptVariant ** varlist, ScriptVariant ** pretvar, in
 		case _sse_weapon:
 			if(arg->vt != VT_STR)
 				goto setspawnentry_error;
-			spawnentry.weaponmodel = findmodel((char *) StrCache_Get(arg->strVal));
+			spawnentry.weaponmodel = gnw_find_model((char *) StrCache_Get(arg->strVal));
 			break;
 		default:
 			//printf("Property name '%s' is not supported by setspawnentry.\n", propname);

@@ -26,7 +26,7 @@ extern volatile uint32_t ob_in_blit;
 #define OB_NOW() (*(volatile uint32_t *) 0xE0001004)
 #define OB_T0() uint32_t ob_t0_ = OB_NOW()
 #define OB_T1(i) (ob_cyc[i] += OB_NOW() - ob_t0_)
-extern volatile uint32_t ob_sd_stdio, ob_ss_ms[2], ob_ss_dif[3];
+extern volatile uint32_t ob_sd_stdio, ob_ss_ms[2], ob_ss_dif[3], ob_ss_pic[4];
 extern volatile uint32_t ob_fl_test, ob_fl_ok, ob_fl_at, ob_fl_us[64];
 #define SD_AS_BEFORE ob_sd_stdio
 #define OB_MS0() uint32_t ob_ms_ = HAL_GetTick()

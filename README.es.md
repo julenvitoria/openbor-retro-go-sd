@@ -60,6 +60,9 @@ Opciones, para cuando hagan falta:
 - `--tables`, si aun así se cierra: las tablas de sombras y transparencias van
   en la imagen y no en la memoria de la consola.
 
+Si los efectos de un juego vienen grabados tan flojos que la música los tapa
+(Sailor Moon), se suben solos.
+
 Si un juego no puede funcionar en la consola, no lo prepara y dice por qué. Lo
 mismo, herramienta a herramienta: [docs/preparing.es.md](docs/preparing.es.md).
 
@@ -202,7 +205,8 @@ PC, y solo algunos en el emulador.
   después se para con un error en la pantalla:
   [docs/engine-base.md](docs/engine-base.md) las enumera (en inglés).
 - La primera vez que aparece un personaje, el juego puede pararse un instante
-  mientras lo lee.
+  mientras lo lee. En Golden Axe una magia que no se haya usado antes puede
+  pararlo unos cuatro segundos, mientras se copia su trozo a la flash.
 - Las ranuras de RETRO-GO no se pueden usar mientras el juego graba o reproduce
   una película (Movie Mode).
 

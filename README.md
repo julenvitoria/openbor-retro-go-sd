@@ -58,6 +58,9 @@ Options, for when they are needed:
 - `--tables`, if it still closes: the tables for shadows and transparencies go
   in the image, not in the console's memory.
 
+A game whose effects were recorded so low that its music covers them (Sailor
+Moon) gets them louder, with nothing to ask for.
+
 A game that cannot work on the console is refused, with the reason. The same,
 one tool at a time: [docs/preparing.md](docs/preparing.md).
 
@@ -196,7 +199,8 @@ PC, and only some of them in the emulator.
   later stops with an error on the screen:
   [docs/engine-base.md](docs/engine-base.md) lists them.
 - The first time a character appears, the game may stop for an instant while it
-  is read.
+  is read. In Golden Axe a magic not used before can stop it for some four
+  seconds, while its piece is copied to the flash.
 - RETRO-GO's slots cannot be used while the game records or plays a film (Movie
   Mode).
 

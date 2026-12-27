@@ -63,6 +63,7 @@ A.add_argument('--menus', type=float, default=90, help='seconds of GAME presses 
 A.add_argument('--teclas', default='', help="on the title, before anything else: buttons by name to press one after the other ('up down a b start select game time pause'), '.' a photo, 'k' player 1's buttons as the game has them, '=N' wait N s, '@N' wait for the core's frame N; with --play 0 the run ends there")
 A.add_argument('--encima', action='store_true', help="in the level: photos with RETRO-GO's volume and brightness bars over the game (both turned down: they are at 0 already)")
 A.add_argument('--fps', action='store_true', help="RETRO-GO's own FPS counter on for the run (/CONFIG, show_fps)")
+A.add_argument('--magia', default='', help="in the level, before the play: these presses one after the other, by name as in --teclas and at once ('start' is the special move; 'e' a wait of 1 s; '.' a photo), and the characters loaded by them")
 A.add_argument('--botones', action='store_true', help='in the level: hold each button of the console and say which action the game takes it for')
 A.add_argument('--play', type=float, default=40, help='seconds played in the level')
 A.add_argument('--emu', action='store_true', help='rehearse under gwemu on build/run/gwemu (its fw and card), no gnwmanager')
@@ -198,6 +199,31 @@ def jugables(b):
     return v
 
 
+def cargados(b):
+    # the names of the models in memory
+    p, v = b.read_uint32(SYM['model_cache']), []
+    for i in range(b.read_uint32(SYM['models_cached'])):
+        if b.read_uint32(p + 16 * i + 8): v.append(bytes(b.read_memory(b.read_uint32(p + 16 * i), 24)).split(b'\0')[0].decode('latin1'))
+    return v
+
+
+def magia(b, teclas):
+    # entity.health 288, .mp 292, .modeldata.mp 960: a game may ask for magic the player has not picked up yet
+    e = b.read_uint32(SYM['player'] + 48); mp, tope = b.read_uint32(e + 292), b.read_uint32(e + 960); vida = b.read_uint32(e + 288)
+    if vida <= 1000 and mp <= tope <= 1000: b.write_uint32(e + 292, tope); say('barra de magia', mp, '->', tope, '| vida', vida)
+    else: say('barra de magia: no la reconozco', vida, mp, tope)
+    c0, m0, k = cargados(b), counters(b), 0
+    for x in teclas.split():
+        if x == 'e': time.sleep(1); continue
+        if x == '.': shot(b, 'magia-%02d' % k); k += 1; continue
+        f = b.read_uint32(SYM['ob_frames']); press(b, 1 << BITS[x]); t = time.monotonic()
+        while b.read_uint32(SYM['ob_frames']) < f + 5 and time.monotonic() - t < 20: time.sleep(0.02)
+        press(b, 0); f = b.read_uint32(SYM['ob_frames']); t = time.monotonic()
+        while b.read_uint32(SYM['ob_frames']) < f + 3 and time.monotonic() - t < 20: time.sleep(0.02)
+    c1, m1 = cargados(b), counters(b)
+    R['magia'] = {'nuevos': [x for x in c1 if x not in c0], 'rechazos': m1['ob_heap_fails'] - m0['ob_heap_fails']}; say('MAGIA', R['magia'], '| antes:', ' '.join(c0))
+
+
 def menu_shot(b, t0, tabs=24):
     # the launcher: step through its tabs (RIGHT) and keep the one whose
     # bottom band shows the core's header logo where gui.c draws it (8, 200)
@@ -322,6 +348,7 @@ def lanzador(b, t0, solo=''):
             time.sleep(3)
         raise SystemExit('no vuelve a la lista de juegos')
     def rd(name): return b.read_uint32(SYM[name])
+    def rd_at(at): return b.read_uint32(at)
     def motor(espera=None):
         # the launcher's RAM is not the core's: wait for its counters to be plausible and moving
         t = ta = time.monotonic(); cache = van = 0
@@ -407,12 +434,18 @@ def lanzador(b, t0, solo=''):
     abre(); nuevo()
     if solo == 'fotos':              # two slots, for the launcher to show its list with their pictures behind
         motor(); nivel(); foto('antes'); menu(); foto('pausa'); linea(1); foto('pausa-abajo'); linea(0)
-        tap('a', 2); foto('ranuras'); tap('a', 0); guardada(1); time.sleep(2 * slow); L['ss'] = ss(); foto('sigue')       # Save & Continue, slot 0
+        tap('a', 2); foto('ranuras'); tap('a', 0); guardada(1); time.sleep(2 * slow); L['ss'] = ss(); foto('sigue')
+        if 'ob_ss_pic' in SYM:      # GNW_TIMING: the game's memory before and after its picture was made over, the ms, done
+            p = [rd_at(SYM['ob_ss_pic'] + 4 * i) for i in range(4)]; L['foto16'] = {'memoria igual': p[0] == p[1], 'ms': p[2], 'hecha': p[3]}
+        L['sigue_img'] = sigue(); foto('sigue-luego')
+             # Save & Continue, slot 0
         press(b, 1 << BITS['right']); time.sleep(3 * slow); press(b, 0)
         linea(1); tap('a', 2); tap('down', .6); foto('ranuras-2'); L['pila'] = pila(); tap('a', 0)   # Save & Quit, slot 1
         vuelta(); abre(); tap('a', 2.5); foto('continuar-a'); tap('down', 1.5); foto('continuar-b'); tap('up', 1.5); foto('continuar-c')
         tap('a', 0); motor(); L['reanudar'] = cargada(); L['reanudar_img'] = sigue(); foto('reanudado')
-        L['ok'] = L['ss']['saves'] == 1 and L['reanudar']['loads'] == 1 and L['reanudar']['refused'] == 0 and L['reanudar_img'] > 60
+        linea(2); foto('recargar'); tap('a', 8); foto('dentro-a'); tap('down', 8); foto('dentro-b'); tap('up', 8); foto('dentro-c')   # the same two inside the game: Reload; no key is read while a picture is drawn
+        tap('a', 0); L['recargar'] = cargada(); L['recargar_img'] = sigue(); foto('recargado')
+        L['ok'] = L['sigue_img'] > 60 and L['recargar']['refused'] == 0 and L['recargar_img'] > 60 and L.get('foto16', {}).get('memoria igual', True) and L['ss']['saves'] == 1 and L['reanudar']['loads'] == 1 and L['reanudar']['refused'] == 0 and L['reanudar_img'] > 60
         say('FOTOS', 'BIEN' if L['ok'] else 'MAL', L); return
     motor(); nivel(); salta(0); L['guardado_en'] = rd('current_level'); foto('antes')
     menu(); foto('pausa'); linea(1); tap('a', 2); foto('ranuras'); elige(0)      # Save & Quit, slot 0
@@ -718,6 +751,7 @@ try:
     shot(b, 'nivel-entra'); musica(b, 'nivel-entra')
     if a.botones: botones(b)
     if a.encima: encima(b)
+    if a.magia: magia(b, a.magia)
     # level: walk right, an attack every second
     t2 = time.monotonic(); rows = [counters(b)]; pcs = []; shots = {15: 'nivel-15', a.play - 2: 'nivel-fin'}
     while time.monotonic() - t2 < a.play:

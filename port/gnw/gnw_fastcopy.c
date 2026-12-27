@@ -90,7 +90,7 @@ static HOT __attribute__((noinline)) void copy_long(uint8_t *d, const uint8_t *s
 }
 
 #ifdef GNW_TIMING
-volatile uint32_t ob_cyc[16], ob_in_blit, ob_sd_stdio, ob_ss_ms[2], ob_ss_dif[3];
+volatile uint32_t ob_cyc[16], ob_in_blit, ob_sd_stdio, ob_ss_ms[2], ob_ss_dif[3], ob_ss_pic[4];
 volatile uint32_t ob_fl_test, ob_fl_ok, ob_fl_at, ob_fl_us[64];
 static void copy_short(uint8_t *d, const uint8_t *s, size_t n);
 HOT void *MEMCPY(void *dst, const void *src, size_t n)

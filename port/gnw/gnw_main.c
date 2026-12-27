@@ -157,12 +157,15 @@ static uint32_t ss_base;                /* app_main's: the core's stack is below
 static bool ss_ready, ss_in_menu, ss_boot_pending;
 static int8_t ss_boot_slot;
 static char ss_load_path[192];          /* a load the menu asked for, done after it */
+static char ss_pic_path[192];           /* the picture of the slot it saved, for ss_picture() */
 volatile uint32_t ob_ss_saves, ob_ss_loads, ob_ss_refused, ob_ss_errors;
 /* a test probe's stand-in for the menu: 1 save, 2 load, in slot ob_ss_test_slot,
    through the firmware's own calls (its file names, its screenshot) */
 volatile uint32_t ob_ss_test, ob_ss_test_slot;
 static void ss_do_load(void);
 static bool ss_save(const char *path);
+static void ss_picture(void);
+static void ss_pictures(void);
 static bool ss_load(const char *path);
 static void ss_add_region(void *p, size_t n);
 extern char __CORE_DATA_START__[];
@@ -529,6 +532,7 @@ int video_copy_screen(s_screen *src)
             }
         }
         ss_in_menu = false;
+        ss_picture();
         if (ss_load_path[0]) ss_do_load();
     } else {
         __asm__ volatile("cpsie i" ::: "memory");
@@ -1205,12 +1209,99 @@ static bool ss_save(const char *path)
 #ifdef GNW_TIMING
     if (ok) ss_verify(path, &h);
 #endif
-    if (ok) ob_ss_saves++;
-    else {
+    if (ok) {
+        ob_ss_saves++;
+        size_t n = strlen(path);
+        if (n > 4 && n < sizeof ss_pic_path) {
+            memcpy(ss_pic_path, path, n - 4);
+            strcpy(ss_pic_path + n - 4, ".raw");
+        }
+    } else {
         ob_ss_errors++;
         remove(path);       /* cut short (no room on the card): RETRO-GO's list would show it as saved */
     }
     return ok;
+}
+
+/* A slot's picture, made over in 16-bit colour. The firmware keeps the one of
+   an 8-bit screen as 76800 numbers and 32 colours: the launcher's list shows
+   that, but the one inside the game (an 8-bit screen itself) leaves it black,
+   and shows a 16-bit one. The firmware writes the picture after ss_save()
+   returns, so this is done once its menu has closed.
+   In the mixer's buffer: between two calls to the mixer there is nothing in
+   it, and it is never the game's memory. The other file and the rename are for
+   a write that fails: the picture there was stays. */
+static bool ss_picture_16(const char *path)
+{
+    enum { PIXELS = LCD_W * LCD_H, STEP = sizeof mixbuf_s16 / 2 };
+    uint16_t colour[GNW_PHOTO_COLOURS], *to = (uint16_t *)mixbuf_s16;
+    const uint8_t *from = (const uint8_t *)mixbuf_s16 + STEP;   /* so that what is read is written over only after */
+    char tmp[sizeof ss_pic_path + 1];
+    FILE *f = fopen(path, "rb"), *g = NULL;
+    if (!f) return false;
+    bool ok = fseek(f, 0, SEEK_END) == 0 && ftell(f) == PIXELS + (long)sizeof colour
+        && fseek(f, PIXELS, SEEK_SET) == 0 && fread(colour, 1, sizeof colour, f) == sizeof colour
+        && fseek(f, 0, SEEK_SET) == 0;
+    if (ok) {
+        snprintf(tmp, sizeof tmp, "%s~", path);
+        ok = (g = fopen(tmp, "wb")) != NULL;
+    }
+    for (uint32_t n, left = PIXELS; ok && left; left -= n) {
+        n = left < STEP ? left : STEP;
+        wdog_refresh();
+        ok = SD_FREAD((void *)from, n, f) == n;
+        for (uint32_t i = 0; ok && i < n; i++) to[i] = colour[from[i] % GNW_PHOTO_COLOURS];
+        ok = ok && SD_FWRITE(to, 2 * n, g) == 2 * n;
+    }
+    fclose(f);
+    if (!g) return false;
+    if (fclose(g) != 0) ok = false;
+    if (ok) ok = rg_storage_rename(tmp, path);
+    if (!ok) remove(tmp);
+    return ok;
+}
+
+#ifdef GNW_TIMING
+/* a sum of all the memory the game has its things in */
+static uint32_t ss_heap_sum(void)
+{
+    uint32_t c = 0;
+    for (uint32_t i = 1; i < ss_nreg; i++) {
+        const uint32_t *p = (const uint32_t *)(uintptr_t)ss_reg[i].addr;
+        wdog_refresh();
+        for (uint32_t n = ss_reg[i].len / 4; n; n--) c = ((c << 1) | (c >> 31)) ^ *p++;
+    }
+    return c;
+}
+#endif
+
+/* the picture of the slot just saved; none for POWER's */
+static void ss_picture(void)
+{
+    if (!ss_pic_path[0]) return;
+#ifdef GNW_TIMING
+    ob_ss_pic[0] = ss_heap_sum();
+    uint32_t t = HAL_GetTick();
+    ob_ss_pic[3] = ss_picture_16(ss_pic_path);
+    ob_ss_pic[2] = HAL_GetTick() - t;
+    ob_ss_pic[1] = ss_heap_sum();
+#else
+    ss_picture_16(ss_pic_path);
+#endif
+    ss_pic_path[0] = 0;
+}
+
+/* at the start, those that are still as the firmware left them: from "Save and
+   quit", or from a version before this */
+static void ss_pictures(void)
+{
+    for (int i = 0; lut8 && i < 4; i++) {
+        char *path = gw_firmware_abi()->odroid_system_get_path
+            ? gw_firmware_abi()->odroid_system_get_path(ODROID_PATH_SCREENSHOT + i, ACTIVE_FILE->path) : NULL;
+        if (!path) return;
+        if (strlen(path) < sizeof ss_pic_path) ss_picture_16(path);
+        gw_firmware_abi()->free(path);
+    }
 }
 
 /* not one byte less than it should have: a load that stops halfway takes the
@@ -1380,6 +1471,7 @@ static __attribute__((noreturn, noinline, used)) void core_run(uint32_t load, in
 
     odroid_sdcard_mkdir("/data");
     odroid_sdcard_mkdir(savesDir);
+    ss_pictures();
     audio_restart();
     packfile_mode(0);
     ob_stage = ST_ENGINE;

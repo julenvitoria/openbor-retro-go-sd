@@ -460,6 +460,7 @@ static void load_script(const char *path) {
 static int image_fd = -1;
 
 uint32_t gnw_crc32(uint32_t crc, const uint8_t *p, uint32_t n) { return crc32(crc, p, n); }
+int gnw_room_for(size_t n) { (void) n; return 1; }
 
 const uint8_t *gnw_piece_find(unsigned k, const gnw_image_piece *p, uint32_t id) {
 	(void) k; (void) p; (void) id;

@@ -10444,6 +10444,30 @@ void gnw_free_unused_models(int keep) {
 	}
 }
 
+/* The blend tables are made with the background, for the modes known by then:
+   a model loaded later may bring another, and would be drawn opaque until the
+   next level. The table is in the image, or made now if that leaves
+   GNW_BLEND_SPARE free for the rest of the level. */
+#ifndef GNW_BLEND_SPARE
+#define GNW_BLEND_SPARE (128 * 1024)
+#endif
+static void gnw_late_blendings(void) {
+	int i, new = 0;
+	if(pixelformat != PIXEL_8 || !level)
+		return;
+	for(i = 0; i < MAX_BLENDINGS; i++) {
+		if(!blendfx[i] || blendings[i])
+			continue;
+		blendings[i] = (unsigned char *) gnw_image_find_table(pal, i);
+		if(!blendings[i] && gnw_room_for(256 * 256 + GNW_BLEND_SPARE))
+			blendings[i] = (blending_table_functions[i]) (pal);
+		if(blendings[i])
+			new = 1;
+	}
+	if(new && !current_palette)
+		set_blendtables(blendings);
+}
+
 static s_model *gnw_lazy_model(int index) {
 	s_model *m;
 	Script *running = pcurrentscript;	/* a script may be spawning this: loading makes others the current one */
@@ -10456,7 +10480,13 @@ static s_model *gnw_lazy_model(int index) {
 	m = load_cached_model(model_cache[index].name, "spawn", GNW_LAZY);
 	gnw_lazy_depth--;
 	pcurrentscript = running;
+	gnw_late_blendings();
 	return m;
+}
+
+s_model *gnw_find_model(char *name) {
+	s_model *m = findmodel(name);
+	return m ? m : gnw_lazy_model(get_cached_model_index(name));
 }
 
 /* The playable characters of models.txt are loaded when they are chosen: all
