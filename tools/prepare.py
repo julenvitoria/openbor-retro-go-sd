@@ -2,7 +2,7 @@
 """Prepare an OpenBOR game for the console in one go.
 
 usage: prepare.py <game.pak> [--name NAME] [--out DIR] [--slim] [--lazy]
-                  [--tables] [--drop PREFIX]... [--force]
+                  [--tables] [--share] [--drop PREFIX]... [--force]
 
 Leaves in DIR (default: card), ready to be copied to the root of the SD card:
 
@@ -17,6 +17,8 @@ data/models.txt has the engine read most characters at the start ("load"), and
 with it each one but the playable ones is read when it first appears ("know").
 --tables is for one still short of memory: the tables for shadows and
 transparencies (64 KB each) go in the image instead of being made in RAM.
+--share is for one whose characters carry long scripts: they use one copy of
+them (pakshare.py). It needs the core 0.1.11 or later.
 A game whose effects were recorded so low that its music covers them gets them
 louder. A game the console cannot run (16/32-bit colour, a screen bigger than 320x240,
 scripts for a newer OpenBOR) is refused unless --force. The original pack is not changed.
@@ -193,7 +195,7 @@ def louder(pak):
 
 
 def main(argv):
-    src, name, out, slim, force, late, tables, i = None, None, 'card', [], False, False, [], 0
+    src, name, out, slim, force, late, tables, share, i = None, None, 'card', [], False, False, [], False, 0
     while i < len(argv):
         a = argv[i]
         if a in ('--name', '--out', '--drop'):
@@ -207,6 +209,7 @@ def main(argv):
         elif a == '--force': force = True
         elif a == '--lazy': late = True
         elif a == '--tables': tables = ['-t']
+        elif a == '--share': share = True
         elif a.startswith('-') or src: raise SystemExit(__doc__)
         else: src = a
         i += 1
@@ -239,6 +242,9 @@ def main(argv):
             os.replace(new, now)
         if late:
             print('  ' + lazy(now))
+        if share:
+            print('  ' + run('Sharing the scripts', sys.executable, tool('pakshare.py'), now, new).split(' -> ')[0])
+            os.replace(new, now)
         n = louder(now)
         if n:
             print(f'  Its effects were recorded very low: {n} made louder')
