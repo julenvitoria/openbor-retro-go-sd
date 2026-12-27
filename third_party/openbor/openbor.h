@@ -1795,6 +1795,11 @@ void cache_model(char *name, char *path, int flag);
 void remove_from_cache(char *name);
 void free_modelcache();
 int get_cached_model_index(char *name);
+#ifdef GNW
+s_model *gnw_find_model(char *name);	/* findmodel(), loading it if it is one that is loaded when it appears */
+#else
+#define gnw_find_model findmodel
+#endif
 char *get_cached_model_path(char *name);
 s_model *load_cached_model(char *name, char *owner, char unload);
 int is_set(s_model * model, int m);
