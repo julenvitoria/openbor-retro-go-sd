@@ -63,6 +63,7 @@ A.add_argument('--menus', type=float, default=90, help='seconds of GAME presses 
 A.add_argument('--teclas', default='', help="on the title, before anything else: buttons by name to press one after the other ('up down a b start select game time pause'), '.' a photo, 'k' player 1's buttons as the game has them, '=N' wait N s, '@N' wait for the core's frame N; with --play 0 the run ends there")
 A.add_argument('--encima', action='store_true', help="in the level: photos with RETRO-GO's volume and brightness bars over the game (both turned down: they are at 0 already)")
 A.add_argument('--fps', action='store_true', help="RETRO-GO's own FPS counter on for the run (/CONFIG, show_fps)")
+A.add_argument('--magia', default='', help="in the level, before the play: these presses one after the other, by name as in --teclas and at once ('start' is the special move; 'e' a wait of 1 s; '.' a photo), and the characters loaded by them")
 A.add_argument('--botones', action='store_true', help='in the level: hold each button of the console and say which action the game takes it for')
 A.add_argument('--play', type=float, default=40, help='seconds played in the level')
 A.add_argument('--emu', action='store_true', help='rehearse under gwemu on build/run/gwemu (its fw and card), no gnwmanager')
@@ -196,6 +197,27 @@ def jugables(b):
         n, _, m, fl = (b.read_uint32(p + 16 * i + 4 * k) for k in range(4))
         if m and (fl >> 16) & 255: v.append(bytes(b.read_memory(n, 24)).split(b'\0')[0].decode('latin1'))
     return v
+
+
+def cargados(b):
+    # the names of the models in memory
+    p, v = b.read_uint32(SYM['model_cache']), []
+    for i in range(b.read_uint32(SYM['models_cached'])):
+        if b.read_uint32(p + 16 * i + 8): v.append(bytes(b.read_memory(b.read_uint32(p + 16 * i), 24)).split(b'\0')[0].decode('latin1'))
+    return v
+
+
+def magia(b, teclas):
+    c0, m0, k = cargados(b), counters(b), 0
+    for x in teclas.split():
+        if x == 'e': time.sleep(1); continue
+        if x == '.': shot(b, 'magia-%02d' % k); k += 1; continue
+        f = b.read_uint32(SYM['ob_frames']); press(b, 1 << BITS[x]); t = time.monotonic()
+        while b.read_uint32(SYM['ob_frames']) < f + 5 and time.monotonic() - t < 20: time.sleep(0.02)
+        press(b, 0); f = b.read_uint32(SYM['ob_frames']); t = time.monotonic()
+        while b.read_uint32(SYM['ob_frames']) < f + 3 and time.monotonic() - t < 20: time.sleep(0.02)
+    c1, m1 = cargados(b), counters(b)
+    R['magia'] = {'nuevos': [x for x in c1 if x not in c0], 'rechazos': m1['ob_heap_fails'] - m0['ob_heap_fails']}; say('MAGIA', R['magia'], '| antes:', ' '.join(c0))
 
 
 def menu_shot(b, t0, tabs=24):
@@ -725,6 +747,7 @@ try:
     shot(b, 'nivel-entra'); musica(b, 'nivel-entra')
     if a.botones: botones(b)
     if a.encima: encima(b)
+    if a.magia: magia(b, a.magia)
     # level: walk right, an attack every second
     t2 = time.monotonic(); rows = [counters(b)]; pcs = []; shots = {15: 'nivel-15', a.play - 2: 'nivel-fin'}
     while time.monotonic() - t2 < a.play:

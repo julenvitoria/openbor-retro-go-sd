@@ -61,6 +61,13 @@ size_t ob_heap_largest_free(int k)
 
 int ob_heap_regions(void) { return nregions; }
 
+int gnw_room_for(size_t n)
+{
+    for (int k = 0; k < nregions; k++)
+        if (ob_heap_largest_free(k) >= n) return 1;
+    return 0;
+}
+
 static size_t pool_free(tlsf_t t)
 {
     size_t m = 0;
