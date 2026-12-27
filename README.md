@@ -57,6 +57,8 @@ Options, for when they are needed:
   characters at the start; with it, each is read when it first appears.
 - `--tables`, if it still closes: the tables for shadows and transparencies go
   in the image, not in the console's memory.
+- `--share`, for a game whose characters carry long scripts: they use one copy
+  of them. It needs the core 0.1.11 or later.
 
 A game whose effects were recorded so low that its music covers them (Sailor
 Moon) gets them louder, with nothing to ask for.

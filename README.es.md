@@ -59,6 +59,8 @@ Opciones, para cuando hagan falta:
   personajes al empezar; así, cada uno se lee cuando aparece.
 - `--tables`, si aun así se cierra: las tablas de sombras y transparencias van
   en la imagen y no en la memoria de la consola.
+- `--share`, para un juego cuyos personajes llevan scripts largos: usan una sola
+  copia. Necesita el núcleo 0.1.11 o posterior.
 
 Si los efectos de un juego vienen grabados tan flojos que la música los tapa
 (Sailor Moon), se suben solos.
