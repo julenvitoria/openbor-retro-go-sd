@@ -159,7 +159,7 @@ SHA-1 de cada archivo, para saber si el tuyo es el mismo:
 | Splatterhouse 1: Deception of the Mask | Krauser | 2007-2008 | `--slim --lazy` | varias fases |
 | Splatterhouse 2: Journey Through Hell | Krauser | 2007-2008 | `--slim --lazy` | varias fases |
 | Splatterhouse 3: Back to Light | Krauser | 2007-2008 | `--slim --lazy` | varias fases |
-| Hyper Duel | no consta | no consta | `--lazy --tables --share` | varias fases |
+| Hyper Duel | BonusJZ | 1.0 | `--lazy --tables --share` | varias fases |
 | Castlevania: Moonlit Nocturne [*](#he-man) | no consta | no consta | convertido a 8 bits | varias fases |
 | Sailor Moon | Kung Pow Productions | no consta | `--slim --lazy` | varias fases |
 | X-Men vs Street Fighter: Galaxy Clash | no consta | no consta | `--slim --lazy` | varias fases |

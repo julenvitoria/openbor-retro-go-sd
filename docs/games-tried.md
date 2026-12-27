@@ -42,9 +42,9 @@ On Linux, `sha1sum GAME.pak` gives it. Another edition of the same game may well
 work too: it just is not the one that was tried.
 
 The author and the version come from the game's own title, warning or credits
-screens, or from the name of the file it was published as. Two come from pages
-about the game: the author of Final Fight Apocalypse and the year of Captain
-Commando and the Avengers. The PS2 editions of Teenage Mutant Ninja Turtles,
+screens, or from the name of the file it was published as. Some come from pages
+about the game: the author of Final Fight Apocalypse, the year of Captain
+Commando and the Avengers, and the author and version of Hyper Duel. The PS2 editions of Teenage Mutant Ninja Turtles,
 Xenozoic Tales, Strider and Megaman Forever carry the emblem Adriano_Oliveira
 signs the other two with, but not a name. The author of Sailor Moon and that of
 Crime Buster are those of their opening screens.

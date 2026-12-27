@@ -154,7 +154,7 @@ know if yours is the same one: [docs/games-tried.md](docs/games-tried.md).
 | Splatterhouse 1: Deception of the Mask | Krauser | 2007-2008 | `--slim --lazy` | several stages |
 | Splatterhouse 2: Journey Through Hell | Krauser | 2007-2008 | `--slim --lazy` | several stages |
 | Splatterhouse 3: Back to Light | Krauser | 2007-2008 | `--slim --lazy` | several stages |
-| Hyper Duel | not stated | not stated | `--lazy --tables --share` | several stages |
+| Hyper Duel | BonusJZ | 1.0 | `--lazy --tables --share` | several stages |
 | Castlevania: Moonlit Nocturne [*](#he-man) | not stated | not stated | converted to 8 bits | several stages |
 | Sailor Moon | Kung Pow Productions | not stated | `--slim --lazy` | several stages |
 | X-Men vs Street Fighter: Galaxy Clash | not stated | not stated | `--slim --lazy` | several stages |
