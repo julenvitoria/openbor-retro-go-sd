@@ -10459,6 +10459,11 @@ static s_model *gnw_lazy_model(int index) {
 	return m;
 }
 
+s_model *gnw_find_model(char *name) {
+	s_model *m = findmodel(name);
+	return m ? m : gnw_lazy_model(get_cached_model_index(name));
+}
+
 /* The playable characters of models.txt are loaded when they are chosen: all
    of them at once left BoR Xtra (nine) without memory for its levels. In the
    select screen the last GNW_PLAYERS_KEEP stay, for whoever goes back and
