@@ -154,12 +154,19 @@ def lazy(pak):
 
 
 def louder(pak):
-    """In place: the effects of a game that has nearly all of them recorded very low, up to
+    """In place: the effects of a game that has the ones it plays recorded very low, up to
     four times as loud. Returns how many, 0 for a game like the rest: the middle one of its
-    effects at 0.2 to 0.6 of full scale (rms, 27 games), Sailor Moon's at 0.07"""
-    found = []
+    effects, each counted once per text that names it, at 0.19 to 0.64 of full scale (rms, 28
+    games); Sailor Moon's at 0.08 and Hyper Duel's, its shot and its explosion, at 0.06"""
+    found, files, named = [], entries(pak), {}
     with open(pak, 'r+b') as f:
-        for name, (start, size) in entries(pak).items():
+        for name, (start, size) in files.items():
+            if name.endswith('.txt'):
+                f.seek(start)
+                text = f.read(size).decode('latin-1').lower().replace('\\', '/')
+                for wav in set(re.findall(r'[^\s"]+\.wav', text)):
+                    named[wav] = named.get(wav, 0) + 1
+        for name, (start, size) in files.items():
             if not name.endswith('.wav'):
                 continue
             f.seek(start)
@@ -175,13 +182,14 @@ def louder(pak):
                         far = [data.count(128 + i) + (data.count(128 - i) if i else 0) for i in range(128)] + [data.count(0)]
                         rms = (sum(i * i * c for i, c in enumerate(far)) / len(data)) ** .5 / 128
                         if rms > .02:
-                            found.append((rms, start + at + 8, data, far))
+                            found.append((rms, named.get(name, 0), start + at + 8, data, far))
                     break
                 at += 8 + n + (n & 1)
-        if not found or sorted(x[0] for x in found)[len(found) // 2] >= .15:
+        played = sorted(rms for rms, times, *_ in found for _ in range(times)) or sorted(x[0] for x in found)
+        if not played or played[len(played) // 2] >= .15:
             return 0
         done = 0
-        for rms, at, data, far in found:
+        for rms, times, at, data, far in found:
             top, over = 128, 0                          # what all but its 1 % loudest samples stay under
             while over + far[top] <= len(data) / 100:
                 over += far[top]
