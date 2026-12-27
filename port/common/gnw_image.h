@@ -150,5 +150,7 @@ uint32_t gnw_crc32(uint32_t crc, const uint8_t *p, uint32_t n);
 
 /* ---- and of its memory: could it give n bytes in one block now? */
 int gnw_room_for(size_t n);
+/* and in all, in blocks of any size? */
+size_t gnw_room(void);
 
 #endif

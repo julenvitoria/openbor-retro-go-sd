@@ -7,6 +7,7 @@
  *   4 waiting for the LCD swap        5 putsprite_8
  *   6 putscreen                       7 video_copy_screen to the next one
  *   8 reading and seeking the pack on the card
+ * and ob_hitch[], the frames of 60 ms or more,
  * and ob_ss_ms[], the last save [0] and load [1] of a state, in ms, and
  * ob_ss_dif[], that save read back and compared with the memory: the bytes
  * that differ [0], the first one's address [1] and the last one's [2].

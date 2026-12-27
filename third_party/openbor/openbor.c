@@ -335,6 +335,7 @@ static void free_lazy_model(s_model *m);
 void gnw_free_unused_models(int keep);
 static s_model *gnw_lazy_model(int index);
 static s_model *gnw_player_model(int index);
+static void gnw_preload_models(void);
 #endif
 entity *self;
 int ent_count = 0;		// log count of entites
@@ -6421,6 +6422,18 @@ s_model *load_cached_model(char *name, char *owner, char unload) {
 	gnw_sprite_owner = gnw_owner_saved;
 #endif
 
+#ifdef GNW
+	/* the specials it has, not the room for all it could have had: 4 KB in a
+	   game with "maxfreespecials 40", for each enemy and each shot */
+	if(!shutdownmessage && newchar->specials_loaded < dyn_anim_custom_maxvalues.max_freespecials) {
+		int (*fit)[MAX_SPECIAL_INPUTS] = NULL;
+		if(newchar->specials_loaded < 1)
+			freeAndNull((void**) &newchar->special);
+		else if((fit = realloc(newchar->special, newchar->specials_loaded * sizeof(*fit))))
+			newchar->special = fit;
+	}
+#endif
+
 	if(!shutdownmessage)
 		return newchar;
 
@@ -8001,6 +8014,29 @@ void unload_level() {
 	gfx_y_offset = 0;	// Added so select screen graphics display correctly
 }
 
+/* A level's spawn entry: the struct and behind it, in the same block, the
+   strings it has */
+static s_spawn_entry *new_spawnpoint(const s_spawn_entry *from) {
+	const char *text[3];
+	size_t len[3], n = sizeof(s_spawn_entry);
+	s_spawn_entry *p;
+	char *to;
+	int i;
+	text[0] = from->music;
+	text[1] = from->alias;
+	text[2] = from->itemalias;
+	for(i = 0; i < 3; i++)
+		n += len[i] = text[i] && text[i][0] ? strlen(text[i]) + 1 : 0;
+	if(!(p = malloc(n)))
+		return NULL;
+	*p = *from;
+	to = (char *) (p + 1);
+	p->music = len[0] ? memcpy(to, text[0], len[0]) : NULL;
+	p->alias = len[1] ? memcpy(to + len[0], text[1], len[1]) : NULL;
+	p->itemalias = len[2] ? memcpy(to + len[0] + len[1], text[2], len[2]) : NULL;
+	return p;
+}
+
 char *llHandleCommandSpawnscript(ArgList * arglist, s_spawn_entry * next) {
 	char *result = NULL;
 	char *value;
@@ -8090,6 +8126,7 @@ void load_level(char *filename) {
 	char *value;
 	char string[128] = { "" };
 	s_spawn_entry next;
+	char next_music[128] = "", next_alias[MAX_NAME_LEN + 1] = "", next_itemalias[MAX_NAME_LEN + 1] = "";	/* what next's point to */
 	s_model *tempmodel, *cached_model;
 #ifdef GNW
 	int gnw_ci;
@@ -8242,7 +8279,8 @@ void load_level(char *filename) {
 					if(cmd2 == CMD_LEVEL_AT) {
 						if(next.musicfade == 0)
 							memset(&next, 0, sizeof(s_spawn_entry));
-						strncpy(next.music, string, 128);
+						memcpy(next_music, string, sizeof(next_music) - 1);
+						next.music = next_music;
 						next.musicoffset = musicOffset;
 					} else {
 						strncpy(musicPath, string, 128);
@@ -8808,7 +8846,8 @@ void load_level(char *filename) {
 				break;
 			case CMD_LEVEL_ALIAS:
 				// Alias (name displayed) of entry to be spawned
-				strncpy(next.alias, GET_ARG(1), MAX_NAME_LEN);
+				strncpy(next_alias, GET_ARG(1), MAX_NAME_LEN);
+				next.alias = next_alias;
 				break;
 			case CMD_LEVEL_MAP:
 				// Colourmap for new entry
@@ -8872,7 +8911,8 @@ void load_level(char *filename) {
 				next.itemhealth = GET_INT_ARG(1);
 				break;
 			case CMD_LEVEL_ITEMALIAS:
-				strncpy(next.itemalias, GET_ARG(1), MAX_NAME_LEN);
+				strncpy(next_itemalias, GET_ARG(1), MAX_NAME_LEN);
+				next.itemalias = next_itemalias;
 				break;
 			case CMD_LEVEL_WEAPON:
 				//spawn with a weapon 2007-2-12 by UTunnels
@@ -8924,10 +8964,9 @@ void load_level(char *filename) {
 					goto lCleanup;
 				}
 
-				level->spawnpoints[level->numspawns] = malloc(sizeof(s_spawn_entry));
+				level->spawnpoints[level->numspawns] = new_spawnpoint(&next);
 				if(!level->spawnpoints[level->numspawns])
 					goto eoom;
-				memcpy(level->spawnpoints[level->numspawns], &next, sizeof(s_spawn_entry));
 				level->numspawns++;
 
 				// And clear...
@@ -8988,6 +9027,9 @@ void load_level(char *filename) {
 	else if(level->scrolldir & SCROLL_INWARD)
 		advancey = (float) (panel_height - videomodes.vRes);
 
+#ifdef GNW
+	gnw_preload_models();
+#endif
 	if(crlf)
 		printf("\n");
 	printf("Level Loaded:    '%s'\n", level->name);
@@ -10437,10 +10479,16 @@ static void free_lazy_model(s_model *m) {
 }
 
 /* Unused ones stay loaded while there are GNW_LAZY_KEEP lazy models or
-   fewer: an enemy that comes back soon is not loaded again. The one spawned
-   least recently goes first. */
+   fewer, or GNW_LAZY_ROOM of memory left: an enemy that comes back soon is
+   not loaded again. The one spawned least recently goes first. Hyper Duel
+   goes through more than ten kinds at a time, and with the number alone it
+   read the same ones from the card again and again, a quarter of a second
+   each. */
 #ifndef GNW_LAZY_KEEP
 #define GNW_LAZY_KEEP 10
+#endif
+#ifndef GNW_LAZY_ROOM
+#define GNW_LAZY_ROOM (96 * 1024)
 #endif
 void gnw_free_unused_models(int keep) {
 	s_model *m, *old;
@@ -10448,7 +10496,7 @@ void gnw_free_unused_models(int keep) {
 	for(m = getFirstModel(); m; m = getNextModel())
 		if(m->unload == GNW_LAZY)
 			lazy++;
-	while(lazy >= keep) {
+	while(lazy >= keep && (!keep || gnw_room() < GNW_LAZY_ROOM)) {
 		old = NULL;
 		for(m = getFirstModel(); m; m = getNextModel())
 			if(m->unload == GNW_LAZY && !model_in_use(m) &&
@@ -10499,6 +10547,39 @@ static s_model *gnw_lazy_model(int index) {
 	pcurrentscript = running;
 	gnw_late_blendings();
 	return m;
+}
+
+/* The end of load_level: what the level spawns is loaded now, behind the
+   loading screen, in the order it appears and while GNW_PRELOAD_ROOM of
+   memory is left; the rest, when it appears. The weapons of who plays too:
+   each is a whole character in some games. */
+#ifndef GNW_PRELOAD_ROOM
+#define GNW_PRELOAD_ROOM (128 * 1024)
+#endif
+static void gnw_preload(int index) {
+	if(index >= 0 && index < (int) models_cached && !model_cache[index].model && gnw_room() >= GNW_PRELOAD_ROOM)
+		gnw_lazy_model(index);
+}
+
+static void gnw_preload_models(void) {
+	int i, k, playing = 0;
+	s_model *m;
+	for(i = 0; i < MAX_PLAYERS; i++) {
+		if(player[i].lives <= 0)
+			continue;
+		playing++;
+		if(!(m = findmodel(player[i].name)) || !m->weapon)
+			continue;
+		for(k = 0; k < MAX_WEAPONS; k++)
+			gnw_preload((*m->weapon)[k]);
+	}
+	for(i = 0; i < level->numspawns; i++) {
+		if(level->spawnpoints[i]->spawnplayer_count && level->spawnpoints[i]->spawnplayer_count >= playing)
+			continue;	/* only with more players */
+		gnw_preload(level->spawnpoints[i]->index);
+		gnw_preload(level->spawnpoints[i]->itemindex);
+		gnw_preload(level->spawnpoints[i]->weaponindex);
+	}
 }
 
 s_model *gnw_find_model(char *name) {
@@ -12830,6 +12911,8 @@ void set_model_ex(entity * ent, char *modelname, int index, s_model * newmodel, 
 #ifdef GNW
 	if(!newmodel)
 		newmodel = gnw_lazy_model(index >= 0 ? index : get_cached_model_index(modelname));
+	if(newmodel)
+		newmodel->gnw_last_spawn = borTime;	/* in use now, as if spawned */
 #endif
 	if(!newmodel)
 		shutdown(1, "Can't set model for entity '%s', model not found.\n", ent->name);
@@ -13582,7 +13665,7 @@ entity *drop_item(entity * e) {
 
 	p.index = e->item;
 	p.itemindex = p.weaponindex = -1;
-	strcpy(p.alias, e->itemalias);
+	p.alias = e->itemalias;
 	p.a = e->a + 0.01;	// for check, or an enemy "item" will drop from the sky
 	p.health[0] = e->itemhealth;
 	p.alpha = e->itemtrans;
@@ -13625,8 +13708,8 @@ entity *drop_driver(entity * e) {
 	/*p.x = e->x - advancex; p.z = e->z; */ p.a = e->a + 10;
 	p.itemindex = e->item;
 	p.weaponindex = -1;
-	strcpy(p.itemalias, e->itemalias);
-	strcpy(p.alias, e->name);
+	p.itemalias = e->itemalias;
+	p.alias = e->name;
 	p.itemmap = e->itemmap;
 	p.itemtrans = e->itemtrans;
 	p.itemhealth = e->itemhealth;
@@ -18316,11 +18399,11 @@ entity *smartspawn(s_spawn_entry * props) {	// 7-1-2005 Entire section replaced 
 	//printf("%s, (%f, %f, %f) - (%f, %f, %f)", props->name, props->x, props->z, props->a, e->x, e->z, e->a);
 
 	// Alias?
-	if(props->alias[0])
+	if(props->alias && props->alias[0])
 		strncpy(e->name, props->alias, MAX_NAME_LEN);
 	if(props->item)
 		e->item = props->itemindex;
-	if(props->itemalias[0])
+	if(props->itemalias && props->itemalias[0])
 		strncpy(e->itemalias, props->itemalias, MAX_NAME_LEN);
 	e->itemplayer_count = props->itemplayer_count;
 	
@@ -18553,7 +18636,7 @@ void update_scroller() {
 				musicfade[0] = (float) level->spawnpoints[current_spawn]->musicfade;
 				musicfade[1] = (float) savedata.musicvol;
 			}
-			if(level->spawnpoints[current_spawn]->music[0]) {
+			if(level->spawnpoints[current_spawn]->music && level->spawnpoints[current_spawn]->music[0]) {
 				strncpy(musicname, level->spawnpoints[current_spawn]->music, 128);
 				musicoffset = level->spawnpoints[current_spawn]->musicoffset;
 				musicloop = 1;
