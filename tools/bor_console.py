@@ -208,6 +208,10 @@ def cargados(b):
 
 
 def magia(b, teclas):
+    # entity.health 288, .mp 292, .modeldata.mp 960: a game may ask for magic the player has not picked up yet
+    e = b.read_uint32(SYM['player'] + 48); mp, tope = b.read_uint32(e + 292), b.read_uint32(e + 960); vida = b.read_uint32(e + 288)
+    if vida <= 1000 and mp <= tope <= 1000: b.write_uint32(e + 292, tope); say('barra de magia', mp, '->', tope, '| vida', vida)
+    else: say('barra de magia: no la reconozco', vida, mp, tope)
     c0, m0, k = cargados(b), counters(b), 0
     for x in teclas.split():
         if x == 'e': time.sleep(1); continue
