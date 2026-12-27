@@ -32,8 +32,7 @@ void Parser_Clear(Parser * pparser) {
 	List_Clear(&(pparser->LabelStack));
 	// what was parsed and never compiled
 	for(i = 0; i < pparser->code.size; i++) {
-		Instruction_Clear(pparser->code.code[i]);
-		free(pparser->code.code[i]);
+		Instruction_Free(pparser->code.code[i]);
 	}
 	free(pparser->code.code);
 	free(pparser->code.labels);
@@ -175,9 +174,11 @@ void Parser_ParseExpression(Parser * pparser, List * pIList, char* scriptText, u
 ******************************************************************************/
 
 void Parser_AddInstructionViaToken(Parser * pparser, OpCode pCode, Token * pToken, Label label) {
-	Instruction *pInstruction = NULL;
-	pInstruction = (Instruction *) malloc(sizeof(Instruction));
-	Instruction_InitViaToken(pInstruction, pCode, TextPool_Token(&(pparser->texts), pToken));
+	Instruction *pInstruction = pToken ? NULL : Instruction_Plain(pCode);
+	if(!pInstruction) {
+		pInstruction = (Instruction *) malloc(sizeof(Instruction));
+		Instruction_InitViaToken(pInstruction, pCode, TextPool_Token(&(pparser->texts), pToken));
+	}
 	List_InsertAfter(pparser->pIList, pInstruction, TextPool_String(&(pparser->texts), label));
 }
 

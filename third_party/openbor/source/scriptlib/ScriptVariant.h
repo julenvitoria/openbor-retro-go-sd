@@ -19,7 +19,9 @@ typedef enum VariantType {
 	VT_STR = 6,		//char*
 } VARTYPE;
 
-typedef struct ScriptVariant {
+/* GNW: 12 bytes, not 16: the console's malloc aligns to 4 anyway, and there
+   are thousands of these */
+typedef struct __attribute__((packed, aligned(4))) ScriptVariant {
 	union			//value
 	{
 		s32 lVal;

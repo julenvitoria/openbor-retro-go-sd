@@ -51,6 +51,7 @@ void pp_context_init(pp_context * self) {
 
 	// initialize the import list
 	List_Init(&self->imports);
+	self->imports.no_hash = 1;
 
 	// initialize the conditional stack
 	self->conditionals.all = 0;

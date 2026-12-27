@@ -33,32 +33,43 @@ char *TextPool_String(TextPool * pool, const char *text);
 void TextPool_Clear(TextPool * pool);
 
 /* GNW: a script has thousands of these. What is only needed to compile it
-   shares its place with what is only there once compiled. */
+   shares its place with what is only there once compiled. The order is by how
+   many opcodes use each: Interpreter_Finish() cuts them after the last one
+   theirs does (Instruction_Used). */
 typedef struct Instruction {
 	OpCode OpCode:8;
 	unsigned compiled:1;	/* which side of the unions holds */
-	union {
-		Token *theToken;	/* until compiled, a TextPool's */
-		ScriptVariant *theVal2;	/* CONSTSTR, CONSTDBL, CONSTINT */
-		s32(*functionRef) (ScriptVariant **, ScriptVariant **, int);	/* CALL */
-	};
-	union {
-		char *Label;	/* until compiled, a TextPool's or NULL */
-		SolidList *theSolidListOfRefList;	/* CALL */
-	};
+	unsigned entry:1;	/* the NOOP a function of an import starts with */
+	unsigned packed:1;	/* in a script's block, with its values: not to be freed */
 	ScriptVariant *theVal;
 	ScriptVariant *theRef;
 	union {
 		ScriptVariant *theRef2;	/* binary operators, SAVE */
 		int theJumpTargetIndex;
+		int size;	/* entry: how many instructions the function has */
 		struct Instruction **ptheJumpTarget;	/* CALL and the jumps */
 	};
+	union {
+		Token *theToken;	/* until compiled, a TextPool's */
+		ScriptVariant *theVal2;	/* CONSTSTR, CONSTDBL, CONSTINT */
+		s32(*functionRef) (ScriptVariant **, ScriptVariant **, int);	/* CALL */
+		struct Interpreter *caller;	/* entry: who is running it, or NULL */
+	};
+	union {
+		char *Label;	/* until compiled, a TextPool's or NULL */
+		SolidList *theSolidListOfRefList;	/* CALL */
+	};
 } Instruction;
+
+size_t Instruction_Used(const Instruction * pins);
 
 
 void Instruction_InitViaToken(Instruction * pins, OpCode code, Token * pToken);
 void Instruction_InitViaLabel(Instruction * pins, OpCode code, char* label);
 void Instruction_Clear(Instruction * pins);
+Instruction *Instruction_Plain(OpCode code);
+int Instruction_IsPlain(const Instruction * pins);
+void Instruction_Free(Instruction * pins);
 
 void Instruction_NewData(Instruction * pins);
 void Instruction_NewData2(Instruction * pins);

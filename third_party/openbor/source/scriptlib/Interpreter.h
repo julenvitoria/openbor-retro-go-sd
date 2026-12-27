@@ -16,6 +16,12 @@
 
 typedef s32(*SCRIPTFUNCTION) (ScriptVariant ** varlist, ScriptVariant ** pretvar, int paramCount);
 
+/* GNW: a function that the scripts importing this one can call */
+typedef struct ExportedFunction {
+	char *name;
+	Instruction **entry;
+} ExportedFunction;
+
 typedef struct Interpreter {
 	StackedSymbolTable theSymbolTable;
 	List *ptheFunctionList;	//external functionlist, to save some memory
@@ -39,6 +45,11 @@ typedef struct Interpreter {
 
 	ScriptVariant *theConstants;	// GNW: see Interpreter_Finish()
 	int constantCount;
+	struct CodeBlock *theBlocks;	// the instructions, and the values in them
+
+	bool isImport;			// GNW: set before compiling
+	ExportedFunction *theExports;
+	int exportCount;
 
 	bool bCallCompleted;
 	bool bMainCompleted;
