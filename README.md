@@ -199,8 +199,8 @@ PC, and only some of them in the emulator.
   later stops with an error on the screen:
   [docs/engine-base.md](docs/engine-base.md) lists them.
 - The first time a character appears, the game may stop for an instant while it
-  is read. In Golden Axe the first magic stops it for some four seconds, while
-  its piece is copied to the flash; the next ones do not.
+  is read. In Golden Axe a magic not used before can stop it for some four
+  seconds, while its piece is copied to the flash.
 - RETRO-GO's slots cannot be used while the game records or plays a film (Movie
   Mode).
 
