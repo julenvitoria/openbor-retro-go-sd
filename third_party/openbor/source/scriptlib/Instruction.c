@@ -81,19 +81,98 @@ void Instruction_InitViaLabel(Instruction * pins, OpCode code, char* label) {
 void Instruction_Clear(Instruction * pins) {
 	if(pins->theVal) {
 		ScriptVariant_Clear(pins->theVal);
-		free((void *) pins->theVal);
+		if(!pins->packed)
+			free((void *) pins->theVal);
 	}
 	if(pins->compiled) {
 		if((pins->OpCode == CONSTSTR || pins->OpCode == CONSTDBL || pins->OpCode == CONSTINT) && pins->theVal2) {
 			ScriptVariant_Clear(pins->theVal2);
-			free((void *) pins->theVal2);
+			if(!pins->packed)
+				free((void *) pins->theVal2);
 		}
 		if(pins->OpCode == CALL)
 			freeSolidList(pins->theSolidListOfRefList);
 	}
-	memset(pins, 0, sizeof(Instruction));
+	if(!pins->packed)
+		memset(pins, 0, sizeof(Instruction));
 }
 
+/* GNW: half of a script as it is parsed: an instruction with nothing but its
+   code. One of each for all the scripts: never written nor freed. */
+static const Instruction plain[] = {
+	{.OpCode = NOOP,.theToken = &no_token },
+	{.OpCode = PUSH,.theToken = &no_token },
+	{.OpCode = POP,.theToken = &no_token },
+	{.OpCode = IMMEDIATE,.theToken = &no_token },
+	{.OpCode = DEFERRED,.theToken = &no_token },
+	{.OpCode = RET,.theToken = &no_token },
+	{.OpCode = CLEAN,.theToken = &no_token },
+};
+
+#define PLAINS ((int) (sizeof(plain) / sizeof(plain[0])))
+
+Instruction *Instruction_Plain(OpCode code) {
+	int i;
+	for(i = 0; i < PLAINS; i++)
+		if(plain[i].OpCode == code)
+			return (Instruction *) &plain[i];
+	return NULL;
+}
+
+int Instruction_IsPlain(const Instruction * pins) {
+	return pins >= plain && pins < plain + PLAINS;
+}
+
+void Instruction_Free(Instruction * pins) {
+	if(Instruction_IsPlain(pins))
+		return;
+	Instruction_Clear(pins);
+	if(!pins->packed)
+		free(pins);
+}
+
+/* the bytes of a compiled instruction that its opcode uses */
+size_t Instruction_Used(const Instruction * pins) {
+	switch (pins->OpCode) {
+		case DATA:
+		case PARAM:
+		case CHECKARG:
+			return offsetof(Instruction, theRef);
+		case LOAD:
+		case INC:
+		case DEC:
+		case POS:
+		case NEG:
+		case NOT:
+			return offsetof(Instruction, theRef2);
+		case SAVE:
+		case MUL:
+		case DIV:
+		case MOD:
+		case ADD:
+		case SUB:
+		case GE:
+		case LE:
+		case LT:
+		case GT:
+		case EQ:
+		case NE:
+		case OR:
+		case AND:
+		case JUMP:
+		case JUMPR:
+		case Branch_FALSE:
+		case Branch_TRUE:
+			return offsetof(Instruction, theToken);
+		case CONSTSTR:
+		case CONSTDBL:
+		case CONSTINT:
+		case NOOP:
+			return offsetof(Instruction, Label);
+		default:
+			return sizeof(Instruction);
+	}
+}
 
 int htoi(const char *src) {
 	int len;
