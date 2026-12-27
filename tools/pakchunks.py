@@ -19,6 +19,7 @@ import collections, os, re, struct, sys, zlib
 
 BLOCK = 64 << 10                # the flash's erase block
 LEAST, MOST = 512 << 10, 1 << 20        # levels share a piece until it has this much; a bigger one is cut
+SMALL = 32 << 10                # a model of no known owner up to this size goes with what is common
 MAX_PIECES = 240                # RETRO-GO keeps count of 255 files handed out in one go, and there are others
 MAGIC, OLD, NEW = 0x4E47424F, 4, 5
 HEAD, ENTRY, FILE = struct.Struct('<8I'), struct.Struct('<5I4h2HB3x'), struct.Struct('<5I')
@@ -114,7 +115,9 @@ class Game:
             items, models, texts = set(), set(), set()
             script = n.endswith(('.c', '.h'))
             for line in self.text(n).split('\n'):
-                w = re.findall(r'"([^"]*)"', line) if script else line.split()
+                w = re.findall(r'"([^"]*)"', line)
+                if not script:          # a character's text may have scripts in it
+                    w = line.split() + w
                 if not script and w and w[0] in ('name', 'alias'):
                     continue
                 for i, x in enumerate(w):
@@ -156,6 +159,13 @@ class Game:
             common |= self.model(m)
         used = collections.Counter(i for s in levels.values() for i in s)
         common |= {i for i in used if used[i] >= 2 and self.items[i].folder == 'data/sounds'}
+        # a small model that nothing names (the engine or a script makes its name up):
+        # else its two pictures bring a whole piece in the middle of a fight
+        named = common.union(*players.values(), *levels.values())
+        for m in self.models:
+            own = self.model(m) - named
+            if sum(self.items[i].total for i in own) <= SMALL:
+                common |= own
         # a palette's blend tables go with the backgrounds that have it
         tables = collections.defaultdict(set)
         for i, it in enumerate(self.items):
