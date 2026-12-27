@@ -650,6 +650,7 @@ try:
             say('fase', c['ob_stage'], 'a los %.1f s' % (c['t'] - t0)); R['fases'][c['ob_stage']] = round(c['t'] - t0, 1)
             last = c['ob_stage']
         if last == 5 and c['ob_frames'] > 3: R['arranca'] = True; break
+        if a.emu and b.read_uint32(0xE000ED28): break      # CFSR: it has faulted
     R['carga_s'] = round(time.monotonic() - t0, 1)
     if not R['arranca']:
         say('NO ARRANCA, fase', last); shot(b, 'noarranca')
@@ -667,6 +668,11 @@ try:
             try: open(OUT + '/logbuf-fallo.txt', 'wb').write(bytes(b.read_memory(0x30000008, 0x1000)).replace(b'\0', b''))
             except Exception as e: say('log', repr(e))
             say('fallo', fx); R['fallo'] = fx
+            if a.emu:      # all its memory, to look into afterwards (1.3 MB)
+                b.halt()
+                for n, at, size in (('itcm', 0, 0x10000), ('dtcm', 0x20000000, 0x20000), ('axi', 0x24000000, 0x100000), ('ahb', 0x30000000, 0x20000)):
+                    with open(f'{OUT}/fallo-{n}.bin', 'wb') as g:
+                        for k in range(0, size, 0x1000): g.write(bytes(b.read_memory(at + k, 0x1000)))
             json.dump(R, open(OUT + '/run.json', 'w'), indent=1)
         except Exception as e: say('lectura del fallo', repr(e))
         sys.exit(3)
@@ -947,7 +953,13 @@ try:
                 time.sleep(0.25); rows.append(counters(b))
                 r0, r1 = rows[-2], rows[-1]
                 if r1['ob_frames'] < r0['ob_frames'] or r1['ob_io_bytes'] < r0['ob_io_bytes']:
-                    say('REINICIO en el tramo', k + 1); R['incidente'] = {'tipo': 'reinicio-tramo', 'tramo': k + 1}; break
+                    say('REINICIO en el tramo', k + 1); R['incidente'] = {'tipo': 'reinicio-tramo', 'tramo': k + 1, 'rcc_rsr': hex(b.read_uint32(0x58024530))}
+                    if a.emu: open(OUT + '/logbuf-reinicio.txt', 'wb').write(antes[1]); say('antes:', antes[0]); say('contadores', r0)
+                    break
+                if a.emu:      # the log and where it was, from just before a reset
+                    b.halt()
+                    try: antes = ([hex(b.read_register(x)) for x in ('pc', 'lr', 'sp')] + [hex(b.read_uint32(0xE000ED28))], bytes(b.read_memory(0x30000008, 0x1000)).replace(b'\0', b''))
+                    finally: b.resume()
                 if len(rows) > 4 * a.parada_tramo and rows[-4 * a.parada_tramo]['ob_frames'] == r1['ob_frames']:
                     say('PARADA de %d s en el tramo' % a.parada_tramo, k + 1); R['incidente'] = {'tipo': 'parada-tramo', 'tramo': k + 1}; shot(b, 'incidente'); break
                 if r1['ob_heap_fails'] > r0['ob_heap_fails']:
