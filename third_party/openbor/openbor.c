@@ -2993,16 +2993,38 @@ static void load_playable_list(char *buf) {
 }
 
 void alloc_frames(s_anim * anim, int fcount) {
-	anim->sprite = malloc(fcount * sizeof(anim->sprite));
-	anim->delay = malloc(fcount * sizeof(anim->delay));
-	anim->vulnerable = malloc(fcount * sizeof(anim->vulnerable));
-	memset(anim->sprite, 0, fcount * sizeof(anim->sprite));
-	memset(anim->delay, 0, fcount * sizeof(anim->delay));
-	memset(anim->vulnerable, 0, fcount * sizeof(anim->vulnerable));
+	anim->sprite = calloc(fcount, sizeof(*anim->sprite));
+	anim->delay = calloc(fcount, sizeof(*anim->delay));
+	anim->vulnerable = calloc(fcount, sizeof(*anim->vulnerable));
+}
+
+/* GNW: most frames of an animation have the attack box and the draw method of
+   the frame before: they are kept once. Nobody writes in them once loaded. */
+static void *shared_copy(void **frames, int n, const void *what, size_t size) {
+	void *copy;
+	int i;
+	for(i = n - 1; i >= 0; i--)
+		if(frames[i] && !memcmp(frames[i], what, size))
+			return frames[i];
+	copy = malloc(size);
+	memcpy(copy, what, size);
+	return copy;
+}
+
+static void free_shared(void **frames, int n) {
+	int i, j;
+	for(i = 0; i < n; i++) {
+		if(!frames[i])
+			continue;
+		for(j = i + 1; j < n; j++)
+			if(frames[j] == frames[i])
+				frames[j] = NULL;
+		free(frames[i]);
+	}
+	free(frames);
 }
 
 void free_frames(s_anim * anim) {
-	int i;
 	freeAndNull((void**) &anim->idle);
 	freeAndNull((void**) &anim->seta);
 	freeAndNull((void**) &anim->move);
@@ -3017,14 +3039,12 @@ void free_frames(s_anim * anim) {
 	freeAndNull((void**) &anim->shadow_coords);
 	freeAndNull((void**) &anim->soundtoplay);
 	if(anim->attacks) {
-		for(i = 0; i < anim->numframes; i++)
-			freeAndNull((void**) &anim->attacks[i]);
-		freeAndNull((void**) &anim->attacks);
+		free_shared((void **) anim->attacks, anim->numframes);
+		anim->attacks = NULL;
 	}
 	if(anim->drawmethods) {
-		for(i = 0; i < anim->numframes; i++)
-			freeAndNull((void**) &anim->drawmethods[i]);
-		freeAndNull((void**) &anim->drawmethods);
+		free_shared((void **) anim->drawmethods, anim->numframes);
+		anim->drawmethods = NULL;
 	}
 }
 
@@ -3199,17 +3219,14 @@ int addframe(s_anim * a, int spriteindex, int framecount, short delay, unsigned 
 		if(!a->attacks) {
 			a->attacks = calloc(framecount, sizeof(s_attack *));
 		}
-		a->attacks[currentframe] = malloc(sizeof(s_attack));
-		memcpy(a->attacks[currentframe], attack, sizeof(s_attack));
+		a->attacks[currentframe] = shared_copy((void **) a->attacks, currentframe, attack, sizeof(s_attack));
 	}
 	if(drawmethod->flag) {
 		if(!a->drawmethods) {
 			a->drawmethods = calloc(framecount, sizeof(s_drawmethod *));
 		}
-		setDrawMethod(a, currentframe, malloc(sizeof(s_drawmethod)));
-		//a->drawmethods[currenframe] = malloc(sizeof(s_drawmethod));
-		memcpy(getDrawMethod(a, currentframe), drawmethod, sizeof(s_drawmethod));
-		//memcpy(a->drawmethods[currentframe], drawmethod, sizeof(s_drawmethod));
+		setDrawMethod(a, currentframe,
+			      shared_copy((void **) a->drawmethods, currentframe, drawmethod, sizeof(s_drawmethod)));
 	}
 	if(idle && !a->idle) {
 		a->idle = calloc(framecount, sizeof(*a->idle));
