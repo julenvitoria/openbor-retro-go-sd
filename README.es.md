@@ -9,7 +9,7 @@ Game & Watch con el firmware **Retro-Go SD** de sylverb: preparas un juego en el
 PC, lo copias a la tarjeta SD y se abre desde el menú de RETRO-GO como
 cualquier otro.
 
-Es **experimental**. Se han probado [29 juegos](#juegos-probados) en la consola.
+Es **experimental**. Se han probado [31 juegos](#juegos-probados) en la consola.
 No todos los juegos de OpenBOR caben: mira [qué no funciona](#qué-funciona-y-qué-no).
 
 **No se incluye ningún juego**, ni aquí ni en las versiones publicadas. El
@@ -128,44 +128,62 @@ Hay dos formas, y no son iguales:
 ## Juegos probados
 
 Todos estos se han recorrido enteros en el PC y en un emulador de la consola (de
-los tres últimos, solo unas fases en el emulador); la última columna es lo que se
-ha probado en la propia consola. El tamaño y el
-SHA-1 de cada archivo, para saber si el tuyo es el mismo:
+los tres últimos, solo unas fases en el emulador); «En la consola» es lo
+que se ha probado en la propia consola. El tamaño y el SHA-1 de cada archivo,
+para saber si el tuyo es el mismo:
 [docs/games-tried.md](docs/games-tried.md) (en inglés).
 
-| Juego | Autor | Versión | Preparado con | En la consola |
-| --- | --- | --- | --- | --- |
-| Beats of Rage | Senile Team | el original | sin opciones | entero |
-| Double Dragon Advance | Hungryman | 3.0 build 3366 | sin opciones | entero |
-| Double Dragon 3: The Rosetta Stone | M-Impact | noviembre de 2015 | sin opciones | entero, con su música |
-| Rhythm of Destruction | Mr.Q | 3.0 build 3366 | sin opciones | varias fases con su música; entero sin ella |
-| Rage of the Streets (Streets of Rage) | no consta | edición para PS2 de Adriano_Oliveira, 2017/2023 | `--slim` | entero |
-| Teenage Mutant Ninja Turtles (Tortugas Ninja) | no consta | edición para PS2 | `--slim` | entero |
-| Xenozoic Tales (Cadillacs and Dinosaurs) | no consta | edición para PS2 | `--slim` | entero |
-| Night Slashers X | BonusJZ | 2008, edición para PS2 | `--slim` | entero |
-| BoR Xtra | Senile Team, DCEvolution.net | Xtra DC, 3.0 build 3366 | `--slim` | entero |
-| Battletoads | bWWd | edición para PS2 | `--slim` | entero |
-| Knights & Dragons (Tower of Doom, Shadow over Karameikos) | no consta | edición para PS2 de Adriano_Oliveira, 2026 | `--slim` | entero |
-| Strider | no consta | edición para PS2 | `--slim` | entero |
-| Megaman Forever | no consta | V. 2022, edición para PS2 | `--slim` | entero |
-| Golden Axe Remake (nueve versiones de la historia y un duelo) | utunnels | Special Edition 1.0, 3.0 build 3366 | `--slim --lazy --tables` | varias fases |
-| He-Man (Masters of the Universe; es una demo de dos fases) [*](#he-man) | no consta | no consta | convertido a 8 bits | entero |
-| A Tale of Vengeance | AlexDC22 | no consta | `--slim --lazy` | varias fases |
-| Final Fight Apocalypse | Mr.Q | 2nd Edition | `--slim --lazy` | varias fases de sus dos modos |
-| Captain Commando and the Avengers | Gabo-Hanzo | 2008 | `--slim --lazy` | varias fases de sus dos modos |
-| Double Dragon Gaiden | Gabo-Hanzo | 2007-2009, versión US | `--slim --lazy` | varias fases |
-| Double Dragon Extreme (Double Dragon 1, 2 y X, con tres versiones de cada uno) | Mr.Q | no consta | `--slim --lazy` | varias fases |
-| Hyper Final Fight 2 | Mr.Q | no consta | `--slim --lazy` | varias fases |
-| Mortal Kombat Trilogy | bWWd | no consta | `--slim --lazy` | varias fases de dos de sus tres modos |
-| Mortal Kombat Unlimited | Magggas | 2009 | `--slim --lazy` | varias fases |
-| Splatterhouse 1: Deception of the Mask | Krauser | 2007-2008 | `--slim --lazy` | varias fases |
-| Splatterhouse 2: Journey Through Hell | Krauser | 2007-2008 | `--slim --lazy` | varias fases |
-| Splatterhouse 3: Back to Light | Krauser | 2007-2008 | `--slim --lazy` | varias fases |
-| Hyper Duel | BonusJZ | 1.0 | `--lazy --tables --share` | varias fases |
-| Castlevania: Moonlit Nocturne [*](#he-man) | no consta | no consta | convertido a 8 bits | varias fases |
-| Sailor Moon | Kung Pow Productions | no consta | `--slim --lazy` | varias fases |
-| X-Men vs Street Fighter: Galaxy Clash | no consta | no consta | `--slim --lazy` | varias fases |
-| Crime Buster | Bloodbane | no consta | `--slim --lazy` | varias fases |
+| Juego | Autor | Versión | Preparado con | En la consola | Imágenes por segundo | Última versión probada |
+| --- | --- | --- | --- | --- | --- | --- |
+| Beats of Rage | Senile Team | el original | sin opciones | entero | 58-60 | 0.1.9 |
+| Double Dragon Advance | Hungryman | 3.0 build 3366 | sin opciones | entero | 59-60 | 0.1.9 |
+| Double Dragon 3: The Rosetta Stone | M-Impact | noviembre de 2015 | sin opciones | entero, con su música | 60 | 0.1.9 |
+| Rhythm of Destruction | Mr.Q | 3.0 build 3366 | sin opciones | varias fases con su música; entero sin ella | 59-60 | 0.1.9 |
+| Rage of the Streets (Streets of Rage) | no consta | edición para PS2 de Adriano_Oliveira, 2017/2023 | `--slim` | entero | 60 | 0.1.8 |
+| Teenage Mutant Ninja Turtles (Tortugas Ninja) | no consta | edición para PS2 | `--slim` | entero | 58-60 | 0.1.11 |
+| Xenozoic Tales (Cadillacs and Dinosaurs) | no consta | edición para PS2 | `--slim` | entero | 59-60 | 0.1.9 |
+| Night Slashers X | BonusJZ | 2008, edición para PS2 | `--slim` | entero | 59-60 | 0.1.9 |
+| BoR Xtra | Senile Team, DCEvolution.net | Xtra DC, 3.0 build 3366 | `--slim` | entero | 58-60 | 0.1.8 |
+| Battletoads | bWWd | edición para PS2 | `--slim` | entero | 58-60 | 0.1.8 |
+| Knights & Dragons (Tower of Doom, Shadow over Karameikos) | no consta | edición para PS2 de Adriano_Oliveira, 2026 | `--slim` | entero | 59-60 | 0.1.8 |
+| Strider | no consta | edición para PS2 | `--slim` | entero | 59-60 | 0.1.11 |
+| Megaman Forever | no consta | V. 2022, edición para PS2 | `--slim` | entero | 58-60 | 0.1.8 |
+| Golden Axe Remake (nueve versiones de la historia y un duelo) | utunnels | Special Edition 1.0, 3.0 build 3366 | `--slim --lazy --tables` | varias fases | 35-60 | 0.1.11 |
+| He-Man (Masters of the Universe; es una demo de dos fases) [*](#he-man) | no consta | no consta | convertido a 8 bits | entero | 60 | 0.1.10 |
+| A Tale of Vengeance | AlexDC22 | no consta | `--slim --lazy` | varias fases | 41-60 | 0.1.11 |
+| Final Fight Apocalypse | Mr.Q | 2nd Edition | `--slim --lazy` | varias fases de sus dos modos | 35-60 | 0.1.11 |
+| Captain Commando and the Avengers | Gabo-Hanzo | 2008 | `--slim --lazy` | varias fases de sus dos modos | 47-60 | 0.1.8 |
+| Double Dragon Gaiden | Gabo-Hanzo | 2007-2009, versión US | `--slim --lazy` | varias fases | 47-60 | 0.1.8 |
+| Double Dragon Extreme (Double Dragon 1, 2 y X, con tres versiones de cada uno) | Mr.Q | no consta | `--slim --lazy` | varias fases | 46-60 | 0.1.8 |
+| Hyper Final Fight 2 | Mr.Q | no consta | `--slim --lazy` | varias fases | 58-60 | 0.1.8 |
+| Mortal Kombat Trilogy | bWWd | no consta | `--slim --lazy` | varias fases de dos de sus tres modos | 60 | 0.1.8 |
+| Mortal Kombat Unlimited | Magggas | 2009 | `--slim --lazy` | varias fases | 57-60 | 0.1.8 |
+| Splatterhouse 1: Deception of the Mask | Krauser | 2007-2008 | `--slim --lazy` | varias fases | 45-60 | 0.1.8 |
+| Splatterhouse 2: Journey Through Hell | Krauser | 2007-2008 | `--slim --lazy` | varias fases | 45-60 | 0.1.8 |
+| Splatterhouse 3: Back to Light | Krauser | 2007-2008 | `--slim --lazy` | varias fases | 45-60 | 0.1.8 |
+| Hyper Duel | BonusJZ | 1.0 | `--lazy --tables --share` | varias fases | 59-60 | 0.1.11 |
+| Castlevania: Moonlit Nocturne [*](#he-man) | no consta | no consta | convertido a 8 bits | varias fases | 60 | 0.1.11 |
+| Sailor Moon | Kung Pow Productions | no consta | `--slim --lazy` | varias fases | 58-60 | 0.1.11 |
+| X-Men vs Street Fighter: Galaxy Clash | no consta | no consta | `--slim --lazy` | varias fases | 58-60 | 0.1.9 |
+| Crime Buster | Bloodbane | no consta | `--slim --lazy` | varias fases | 60 | 0.1.9 |
+
+Las imágenes por segundo son las de la parte más lenta y la más rápida medidas
+en la consola desde el 24 de diciembre de 2026, de unos segundos cada una, sobre las 60 que
+puede enseñar. La última columna es la última versión con la que se probó cada
+juego **en la consola**: los que no llevan 0.1.11 no se han vuelto a probar allí
+con ella; algunos se compararon en un PC, imagen por imagen, y ninguno cambió.
+
+Pegas conocidas en la consola:
+
+| Juego | Qué pasa |
+| --- | --- |
+| Golden Axe Remake | una parada corta justo antes del primer jefe |
+| Final Fight Apocalypse | paradas de hasta 1 segundo cuando aparece un enemigo nuevo, en algunas fases |
+| A Tale of Vengeance | paradas de hasta 0,8 segundos, y casi un minuto la primera vez que entras en una de sus fases avanzadas |
+| Double Dragon Gaiden | una parada de 0,5 segundos, vista en una fase |
+| Captain Commando, Double Dragon Extreme | paradas de 0,3 segundos |
+| BoR Xtra | hasta medio segundo la primera vez que eliges a un personaje |
+| Hyper Duel | a sus jefes solo se llegó en el emulador |
 
 El autor y la versión son los que enseña el propio juego o, si no los enseña,
 los que constan donde se publicó; «no consta» es que no se han encontrado.
