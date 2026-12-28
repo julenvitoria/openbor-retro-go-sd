@@ -158,7 +158,7 @@ para saber si el tuyo es el mismo:
 | Double Dragon 3: The Rosetta Stone | M-Impact | noviembre de 2015 | sin opciones | entero, con su música | 60 | 0.1.11 |
 | Rhythm of Destruction | Mr.Q | 3.0 build 3366 | sin opciones | varias fases con su música; entero sin ella | 59-60 | 0.1.11 |
 | Rage of the Streets (Streets of Rage) | no consta | edición para PS2 de Adriano_Oliveira, 2017/2023 | `--slim` | entero | 60 | 0.1.11 |
-| Teenage Mutant Ninja Turtles (Tortugas Ninja) | no consta | edición para PS2 | `--slim` | entero | 58-60 | 0.1.11 |
+| Teenage Mutant Ninja Turtles (Tortugas Ninja) | no consta | edición para PS2 | `--slim` | entero | 58-60 | 0.1.12 |
 | Xenozoic Tales (Cadillacs and Dinosaurs) | no consta | edición para PS2 | `--slim` | entero | 59-60 | 0.1.11 |
 | Night Slashers X | BonusJZ | 2008, edición para PS2 | `--slim` | entero | 59-60 | 0.1.11 |
 | BoR Xtra | Senile Team, DCEvolution.net | Xtra DC, 3.0 build 3366 | `--slim` | entero | 58-60 | 0.1.11 |
@@ -166,11 +166,11 @@ para saber si el tuyo es el mismo:
 | Knights & Dragons (Tower of Doom, Shadow over Karameikos) | no consta | edición para PS2 de Adriano_Oliveira, 2026 | `--slim` | entero | 59-60 | 0.1.11 |
 | Strider | no consta | edición para PS2 | `--slim` | entero | 59-60 | 0.1.11 |
 | Megaman Forever | no consta | V. 2022, edición para PS2 | `--slim` | entero | 58-60 | 0.1.11 |
-| Golden Axe Remake (nueve versiones de la historia y un duelo) | utunnels | Special Edition 1.0, 3.0 build 3366 | `--slim --lazy --tables` | varias fases | 35-60 | 0.1.11 |
+| Golden Axe Remake (nueve versiones de la historia y un duelo) | utunnels | Special Edition 1.0, 3.0 build 3366 | `--slim --lazy --tables` | varias fases | 35-60 | 0.1.12 |
 | He-Man (Masters of the Universe; es una demo de dos fases) [*](#he-man) | no consta | no consta | convertido a 8 bits | entero | 60 | 0.1.11 |
-| A Tale of Vengeance | AlexDC22 | no consta | `--slim --lazy` | varias fases | 41-60 | 0.1.11 |
-| Final Fight Apocalypse | Mr.Q | 2nd Edition | `--slim --lazy` | varias fases de sus dos modos | 35-60 | 0.1.11 |
-| Captain Commando and the Avengers | Gabo-Hanzo | 2008 | `--slim --lazy` | varias fases de sus dos modos | 44-60 | 0.1.11 |
+| A Tale of Vengeance | AlexDC22 | no consta | `--slim --lazy` | varias fases | 41-60 | 0.1.12 |
+| Final Fight Apocalypse | Mr.Q | 2nd Edition | `--slim --lazy` | varias fases de sus dos modos | 35-60 | 0.1.12 |
+| Captain Commando and the Avengers | Gabo-Hanzo | 2008 | `--slim --lazy` | varias fases de sus dos modos | 44-60 | 0.1.12 |
 | Double Dragon Gaiden | Gabo-Hanzo | 2007-2009, versión US | `--slim --lazy` | varias fases | 47-60 | 0.1.11 |
 | Double Dragon Extreme (Double Dragon 1, 2 y X, con tres versiones de cada uno) | Mr.Q | no consta | `--slim --lazy` | varias fases | 46-60 | 0.1.11 |
 | Hyper Final Fight 2 | Mr.Q | no consta | `--slim --lazy` | varias fases | 58-60 | 0.1.11 |
@@ -188,8 +188,8 @@ para saber si el tuyo es el mismo:
 Las imágenes por segundo son las de la parte más lenta y la más rápida medidas
 en la consola desde el 24 de diciembre de 2026, de unos segundos cada una, sobre
 las 60 que puede enseñar. La última columna es la última versión con la que se probó cada
-juego **en la consola**: el que no lleve 0.1.11 no se ha vuelto a probar allí
-con ella.
+juego **en la consola**: los que llevan 0.1.11 no se han vuelto a probar allí con
+la 0.1.12, solo en un PC o en un emulador.
 
 Lo que todavía no va del todo fino en algunos: [Detalles conocidos](#detalles-conocidos).
 
@@ -229,16 +229,7 @@ PC, y solo algunos en el emulador.
 Lo que se ha visto en la consola que todavía no va del todo fino. Nada de esto
 cierra el juego.
 
-Con la 0.1.11:
-
-| Juego | Qué pasa |
-| --- | --- |
-| Golden Axe Remake | una parada corta justo antes del primer jefe |
-| Captain Commando | una parada de medio segundo en la primera fase |
-| Final Fight Apocalypse | una parada de 0,3 segundos en una de sus fases avanzadas |
-| A Tale of Vengeance | una parada de 0,6 segundos en una de sus fases avanzadas |
-
-Visto con versiones anteriores, y sin volver a mirar con la 0.1.11:
+Visto con versiones anteriores a la 0.1.11, y sin volver a mirar desde entonces:
 
 | Juego | Qué pasa |
 | --- | --- |
@@ -254,8 +245,8 @@ of Vengeance y Crime Buster, medido en la consola.
 
 A los jefes de Hyper Duel, las pruebas solo han llegado en el emulador.
 
-**Estas pruebas son cortas:** unos segundos en cada fase y, con la 0.1.11, solo
-en dos, tres o cuatro fases de la mayoría de los juegos. En las que no se han
+**Estas pruebas son cortas:** unos segundos en cada fase y, con las dos últimas
+versiones, solo en dos, tres o cuatro fases de la mayoría de los juegos. En las que no se han
 visitado puede haber más paradas como estas.
 
 ## Qué funciona y qué no
