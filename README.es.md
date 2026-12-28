@@ -64,7 +64,8 @@ Opciones, para cuando hagan falta:
   copia. Necesita el núcleo 0.1.11 o posterior.
 
 Si los efectos de un juego vienen grabados tan flojos que la música los tapa
-(Sailor Moon, Hyper Duel), se suben solos.
+(Sailor Moon, Hyper Duel), se suben solos, y con ellos las canciones que estén
+mucho más bajas que las demás.
 
 Si un juego no puede funcionar en la consola, no lo prepara y dice por qué. Lo
 mismo, herramienta a herramienta: [docs/preparing.es.md](docs/preparing.es.md).

@@ -20,7 +20,7 @@ transparencies (64 KB each) go in the image instead of being made in RAM.
 --share is for one whose characters carry long scripts: they use one copy of
 them (pakshare.py). It needs the core 0.1.11 or later.
 A game whose effects were recorded so low that its music covers them gets them
-louder. A game the console cannot run (16/32-bit colour, a screen bigger than 320x240,
+louder, and with them the songs much lower than its others. A game the console cannot run (16/32-bit colour, a screen bigger than 320x240,
 scripts for a newer OpenBOR) is refused unless --force. The original pack is not changed.
 
 Runs the other tools, from this folder or from a build of the repository."""
@@ -259,6 +259,8 @@ def main(argv):
         if any(n.endswith('.ogg') for n in entries(now)):
             print('  ' + run('Converting the Ogg music (it may take a minute)', tool('openbor_pakmusic'), now, new).rsplit(' -> ', 1)[0])
             os.replace(new, now)
+        if n:                                           # and its music, one song against another
+            print('  ' + run('Evening out the music', tool('openbor_pakmusic'), '--even', now))
         print('  ' + run('Making the image', tool('openbor_mkimage'), now, os.path.join(tmp, 'a.gnw'), *tables))
         print('  ' + run('Cutting it in pieces', sys.executable, tool('pakchunks.py'), now, os.path.join(tmp, 'a.gnw')))
         shutil.move(now, pak)

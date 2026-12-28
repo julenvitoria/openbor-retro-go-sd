@@ -62,7 +62,8 @@ Options, for when they are needed:
   of them. It needs the core 0.1.11 or later.
 
 A game whose effects were recorded so low that its music covers them (Sailor
-Moon, Hyper Duel) gets them louder, with nothing to ask for.
+Moon, Hyper Duel) gets them louder, with nothing to ask for, and so do its songs
+much lower than the others.
 
 A game that cannot work on the console is refused, with the reason. The same,
 one tool at a time: [docs/preparing.md](docs/preparing.md).
