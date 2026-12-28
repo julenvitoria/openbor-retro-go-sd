@@ -8263,6 +8263,12 @@ void load_level(char *filename) {
 		cmd = getLevelCommand(levelcmdlist, command);
 		switch (cmd) {
 			case CMD_LEVEL_LOADINGBG:
+#ifdef GNW /* GNW: in an image made before 0.1.12 it is not there and needs RAM in one piece: without it, the level loads all the same */
+				if(!gnw_image_find_screen(GET_ARG(1)) && !gnw_room_for(videomodes.hRes * videomodes.vRes + 24 * 1024)) {
+					printf("no memory for the loading picture %s\n", GET_ARG(1));
+					break;
+				}
+#endif
 				load_background(GET_ARG(1), 0);
 				errormessage =
 				    fill_s_loadingbar(&bgPosi, GET_INT_ARG(2), GET_INT_ARG(3), GET_INT_ARG(4),
