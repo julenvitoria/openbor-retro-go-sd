@@ -1088,6 +1088,7 @@ typedef struct {
 #ifdef GNW
 	char gnw_player;	/* a playable character: 1 as its text says, 2 loaded when chosen (gnw_player_model) */
 	char gnw_secret;
+	char gnw_named;		/* a script names it: 1 this level's, 2 one that stays loaded (gnw_name_in_script); 4: this level tried it */
 #endif
 } s_modelcache;
 extern s_modelcache *model_cache;
@@ -1327,7 +1328,7 @@ typedef struct {
 	short light[2];		// x, z  light direction, for gfx shadow
 	char shadowcolor:8;	// -1 no shadow
 	int shadowalpha:8;
-	char music[128];
+	char *music;		// GNW: these three, NULL when not given: they were 210 empty bytes in nearly every entry
 	float musicfade;
 	u32 musicoffset;
 	char *name;		// must be a name in the model list, so just reference
@@ -1347,9 +1348,9 @@ typedef struct {
 	char itemplayer_count:8;	// spawn the item according to the amount of players
 	s_model *itemmodel;
 	s_model *model;
-	char alias[MAX_NAME_LEN + 1];
+	char *alias;
 	char *item;		// must be a name in the model list, so just reference
-	char itemalias[MAX_NAME_LEN + 1];
+	char *itemalias;
 	int itemhealth;
 	int health[MAX_PLAYERS];
 	int mp;			// mp's variable for mpbar by tails
@@ -1490,7 +1491,7 @@ typedef struct {
 typedef struct {
 	char *name;
 	int numspawns;
-	s_spawn_entry *spawnpoints[LEVEL_MAX_SPAWNS];	// GNW: only the ones there are, 348 bytes each
+	s_spawn_entry *spawnpoints[LEVEL_MAX_SPAWNS];	// GNW: only the ones there are, 150 bytes each
 	int numpanels;
 	int order[LEVEL_MAX_PANELS];
 	s_bglayer bglayers[LEVEL_MAX_BGLAYERS];

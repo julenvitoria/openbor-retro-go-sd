@@ -1,6 +1,7 @@
 /* openbor_pakmusic: turn the Ogg Vorbis music of a .PAK into BOR music.
  *
  * usage: openbor_pakmusic in.pak out.pak [--rate HZ] [--wav DIR]
+ *        openbor_pakmusic --even pack.pak
  *
  * The console core has no Vorbis decoder (no memory for one), so a module
  * with .ogg music plays silent. The engine tries its own ADPCM format on
@@ -13,6 +14,11 @@
  * the card). Make the flash image AFTER this: it holds the pack's offsets.
  *
  * --wav DIR writes what the engine's decoder gives back, to listen to.
+ *
+ * --even, in place and on BOR music only: a song recorded much lower than the
+ * others of its game gets as loud as the middle one, up to twice, and its own
+ * quiet parts a little more, up to four times: a song that takes 40 s to start
+ * was not heard under the effects.
  *
  * GPL-2.0-or-later. */
 #include <math.h>
@@ -129,7 +135,113 @@ static void write_wav(const char *dir, const char *name, const short *s, size_t 
     fwrite(h, 1, 44, f); fwrite(s, 2, n, f); fclose(f);
 }
 
+/* ---- a song much lower than the others ---- */
+#define EVEN_SECONDS 30         /* a shorter one is a jingle */
+#define EVEN_BELOW 0.6          /* of the middle one's rms */
+#define EVEN_MOST 2.0
+#define EVEN_PART 5             /* seconds of a part */
+#define EVEN_PART_MOST 4.0
+#define EVEN_KNEE 24000.0       /* from here on the peaks are rounded, not cut */
+
+static int by_size(const void *a, const void *b) {
+    double x = *(const double *) a, y = *(const double *) b;
+    return (x > y) - (x < y);
+}
+
+/* a BOR song's samples, NULL if it is not one or is short; *at: where its data starts */
+static short *bor_song(const uint8_t *p, uint32_t n, uint32_t *at, int *channels, double *rms) {
+    if (n < 160 || memcmp(p, "BOR music", 9)) return NULL;
+    uint32_t rate = rd32(p + 148);
+    *channels = rd32(p + 152); *at = rd32(p + 156);
+    if (*channels < 1 || *channels > 2 || !rate || *at < 160 || *at >= n) return NULL;
+    size_t m = (size_t) (n - *at) * 2;
+    if (m / *channels / rate < EVEN_SECONDS) return NULL;
+    short *s = need(malloc(m * 2 + 16));
+    adpcm_reset();
+    adpcm_decode((uint8_t *) p + *at, s, n - *at, *channels);
+    double q = 0;
+    for (size_t i = 0; i < m; i++) q += (double) s[i] * s[i];
+    *rms = sqrt(q / m);
+    return s;
+}
+
+/* louder: g times, and each part more the quieter it is than the middle one */
+static void raise_song(short *s, size_t m, size_t part, double g) {
+    int n = (int) ((m + part - 1) / part);
+    double *own = need(malloc(n * sizeof *own)), *order = need(malloc(n * sizeof *own));
+    for (int k = 0; k < n; k++) {
+        size_t a = k * part, b = a + part < m ? a + part : m; double q = 0;
+        for (size_t i = a; i < b; i++) q += (double) s[i] * s[i];
+        order[k] = own[k] = sqrt(q / (b - a)) + 1;
+    }
+    qsort(order, n, sizeof *order, by_size);
+    double middle = order[n / 2];
+    for (int k = 0; k < n; k++) {
+        own[k] = own[k] < middle ? g * sqrt(middle / own[k]) : g;
+        if (own[k] > EVEN_PART_MOST) own[k] = EVEN_PART_MOST;
+    }
+    for (size_t i = 0; i < m; i++) {            /* from the middle of a part to that of the next, little by little */
+        double at = (double) i / part - 0.5, room = 32767 - EVEN_KNEE; int k = (int) floor(at);
+        double a = own[k < 0 ? 0 : k], b = own[k + 1 < n ? k + 1 : n - 1];
+        double x = s[i] * (a + (b - a) * (at - k)), y = fabs(x);
+        if (y > EVEN_KNEE) x = copysign(EVEN_KNEE + room * tanh((y - EVEN_KNEE) / room), x);
+        s[i] = (short) lrint(x);
+    }
+    free(own); free(order);
+}
+
+static int even(const char *pak) {
+    FILE *f = fopen(pak, "r+b"); if (!f) die("cannot open", pak);
+    fseek(f, 0, SEEK_END); long size = ftell(f); rewind(f);
+    uint8_t head[4];
+    if (size < 12 || fread(head, 1, 4, f) != 4 || memcmp(head, "PACK", 4)) die("not a PACK file:", pak);
+    uint8_t *d = part(f, size - 4, 4);
+    uint32_t tab = rd32(d), end = size - 4 - tab;
+    if (tab < 8 || tab > (uint32_t) size - 4) die("damaged table in", pak);
+    free(d); d = part(f, tab, end);
+    static double all[4096], own[4096];         /* their rms: sorted, and in the table's order */
+    double middle = 0;
+    int n = 0, done = 0;
+    for (int pass = 0, k = 0; pass < 2; pass++, k = 0) {
+        for (uint32_t p = 0, ln; p + 12 <= end && (ln = rd32(d + p)); p += ln) {
+            uint32_t start = rd32(d + p + 4), len = rd32(d + p + 8), at; int ch; double rms;
+            if (ln < 13 || p + ln > end || start > (uint32_t) size || len > (uint32_t) size - start) die("damaged table in", pak);
+            if (len < 160) continue;
+            uint8_t *h = part(f, start, 9); int bor = !memcmp(h, "BOR music", 9); free(h);
+            if (!bor) continue;
+            if (pass && (k >= n || own[k] <= 0 || own[k] >= EVEN_BELOW * middle)) { k++; continue; }
+            uint8_t *file = part(f, start, len);
+            short *s = bor_song(file, len, &at, &ch, &rms);
+            if (!pass) {
+                if (n < 4096) own[n++] = s && rms > 300 ? rms : 0;
+            } else if (s) {
+                double g = middle / rms; if (g > EVEN_MOST) g = EVEN_MOST;
+                size_t m = (size_t) (len - at) * 2;
+                raise_song(s, m, (size_t) rd32(file + 148) * ch * EVEN_PART, g);
+                adpcm_reset();
+                int coded = adpcm_encode(s, file + at, m * 2, ch);
+                if (coded != (int) (len - at) || fseek(f, start + at, SEEK_SET) || fwrite(file + at, 1, coded, f) != (size_t) coded)
+                    die("cannot write", pak);
+                printf("  %.*s: %.1f times louder\n", (int) (ln - 12), (char *) d + p + 12, g);
+                done++;
+            }
+            free(s); free(file); k++;
+        }
+        if (!pass) {
+            int m = 0;
+            for (int i = 0; i < n; i++) if (own[i] > 0) all[m++] = own[i];
+            qsort(all, m, sizeof *all, by_size);
+            if (m < 3) break;
+            middle = all[m / 2];
+        }
+    }
+    if (fclose(f)) die("cannot write", pak);
+    printf("%d songs made louder\n", done);
+    return 0;
+}
+
 int main(int argc, char **argv) {
+    if (argc == 3 && !strcmp(argv[1], "--even")) return even(argv[2]);
     const char *src = NULL, *dst = NULL, *wav = NULL; long want = 22050;
     for (int i = 1; i < argc; i++) {
         if (!strcmp(argv[i], "--rate") && i + 1 < argc) want = atol(argv[++i]);

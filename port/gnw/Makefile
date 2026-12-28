@@ -75,7 +75,9 @@ OPT ?= -Os
 
 CORE_LDLIBS := -lm
 
-GNW_CORE_SDK := sdk
+# absolute: the SDK throws the objects' dependencies (*.d) away when its own
+# path is not in them, and then a changed header remakes nothing
+GNW_CORE_SDK := $(abspath sdk)
 # arm-none-eabi-gcc 15.2 (the brief's toolchain), whatever GCC_PATH the
 # environment has; `make GCC_PATH=...` still wins
 GCC_PATH := $(HOME)/arm-gnu-toolchain-15.2.rel1-x86_64-arm-none-eabi/bin

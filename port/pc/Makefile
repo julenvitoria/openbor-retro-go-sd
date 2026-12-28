@@ -55,7 +55,7 @@ $(MKIMAGE): $(MKOBJS)
 	$(CC) -Wl,--wrap=malloc -o $@ $^ $(LIBS)
 $(OUT)/port/pc/pc_platform_nomain.o: port/pc/pc_platform.c
 	@mkdir -p $(dir $@)
-	$(CC) $(CFLAGS) -DGNW_NO_MAIN -c $< -o $@
+	$(CC) $(CFLAGS) -MMD -MP -DGNW_NO_MAIN -c $< -o $@
 mkimage: $(MKIMAGE)
 
 # Ogg music of a pack -> the engine's own format, which the console plays
@@ -68,7 +68,9 @@ all: $(BIN) $(MKIMAGE) $(PAKMUSIC)
 
 $(OUT)/%.o: %.c
 	@mkdir -p $(dir $@)
-	$(CC) $(CFLAGS) -c $< -o $@
+	$(CC) $(CFLAGS) -MMD -MP -c $< -o $@
+
+-include $(patsubst %.o,%.d,$(OBJS) $(MKOBJS))
 
 clean:
 	rm -rf $(OUT) $(BIN) $(PAKMUSIC)

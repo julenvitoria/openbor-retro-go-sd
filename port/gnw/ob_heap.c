@@ -360,6 +360,8 @@ ptrdiff_t ob_heap_room(void)
     return taken < heap_size ? (ptrdiff_t)(heap_size - taken) : 0;
 }
 
+size_t gnw_room(void) { return (size_t)ob_heap_room(); }
+
 void ob_heap_stats(size_t *size, size_t *used, size_t *peak)
 {
     *size = heap_size;

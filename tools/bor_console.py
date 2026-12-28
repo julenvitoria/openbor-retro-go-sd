@@ -63,7 +63,7 @@ A.add_argument('--menus', type=float, default=90, help='seconds of GAME presses 
 A.add_argument('--teclas', default='', help="on the title, before anything else: buttons by name to press one after the other ('up down a b start select game time pause'), '.' a photo, 'k' player 1's buttons as the game has them, '=N' wait N s, '@N' wait for the core's frame N; with --play 0 the run ends there")
 A.add_argument('--encima', action='store_true', help="in the level: photos with RETRO-GO's volume and brightness bars over the game (both turned down: they are at 0 already)")
 A.add_argument('--fps', action='store_true', help="RETRO-GO's own FPS counter on for the run (/CONFIG, show_fps)")
-A.add_argument('--magia', default='', help="in the level, before the play: these presses one after the other, by name as in --teclas and at once ('start' is the special move; 'e' a wait of 1 s; '.' a photo), and the characters loaded by them")
+A.add_argument('--magia', default='', help="in the level, before the play: these presses one after the other, by name as in --teclas and at once ('start' is the special move; 'e' a wait of 1 s; '.' a photo; 'm' the late frames so far, and the magic bar full again), and the characters loaded by them")
 A.add_argument('--botones', action='store_true', help='in the level: hold each button of the console and say which action the game takes it for')
 A.add_argument('--play', type=float, default=40, help='seconds played in the level')
 A.add_argument('--emu', action='store_true', help='rehearse under gwemu on build/run/gwemu (its fw and card), no gnwmanager')
@@ -79,6 +79,7 @@ for l in subprocess.run([TOOLS + 'nm', ELF], capture_output=True, text=True).std
 NAMES = ['ob_stage', 'ob_frames', 'ob_heap_used', 'ob_heap_peak', 'ob_heap_fails', 'ob_heap_fail_size', 'ob_snd_under',
          'ob_io_opens', 'ob_io_bytes', 'level', 'ob_ro_flash']
 CAFE = SYM['__ob_flash_start__']
+CACHE = 20 if 'gnw_name_in_script' in SYM else 16     # sizeof(s_modelcache)
 ATACA = 'b' if 'gnw_buttons' in SYM else 'a'   # attack 1: A up to v0.1.5
 for n in NAMES + ['current_level', 'endgame', 'livescheat', 'healthcheat', 'vscreen', 'background']: assert n in SYM, n
 LOG = open(OUT + '/run.log', 'a')
@@ -97,7 +98,23 @@ def counters(b, tries=6):
             r = {n: b.read_uint32(SYM[n]) for n in NAMES}; r['t'] = time.monotonic()
             if 'ob_cyc' in SYM: r['cyc'] = [b.read_uint32(SYM['ob_cyc'] + 4 * i) for i in range(16)]; b.write_uint32(SYM['ob_cyc'] + 48, 0)
             if 'ob_late' in SYM: r['late'] = [b.read_uint32(SYM['ob_late'] + 4 * i) for i in range(13)]
+            if 'ob_hitch' in SYM:
+                r['hitch'] = b.read_uint32(SYM['ob_hitch'])
+                for k in range(max(max(HITCHES, default=-1) + 1, r['hitch'] - 64), r['hitch']): HITCHES[k] = b.read_uint32(SYM['ob_hitch'] + 4 + 4 * (k & 63))
             if 'ob_vblanks' in SYM: r['vbl'] = b.read_uint32(SYM['ob_vblanks'])
+            if 'ob_lz' in SYM:     # a measuring core: each character read, the boss's song and the changes of palette
+                n = b.read_uint32(SYM['ob_lz_n'])
+                for k in range(max(len(LEIDOS), n - 64), n):
+                    v = struct.unpack('<6i', bytes(b.read_memory(SYM['ob_lz'] + 24 * (k & 63), 24))); LEIDOS.append(v)
+                    w = {-1: 'MUSICA', -2: 'COLORES'}.get(v[0]) or bytes(b.read_memory(b.read_uint32(b.read_uint32(SYM['model_cache']) + CACHE * v[0]), 24)).split(b'\0')[0].decode('latin1')
+                    say('leido %-14s entrada %2d: %4d ms, sitio %d -> %d, cuadro %d' % ((w,) + v[1:]))
+            if 'ob_fade_log' in SYM:     # a measuring core: what the sound took in each fade
+                n = b.read_uint32(SYM['ob_fade_n'])
+                for k in range(max(len(FUNDIDOS), n - 16), n):
+                    v = [b.read_uint32(SYM['ob_fade_log'] + 16 * (k & 15) + 4 * i) for i in range(4)]; FUNDIDOS.append(v)
+                    say('fundido %d: %d ms, muestras %d de %d, espera mayor %d ms, miradas %d' % (k + 1, v[0], v[1], v[0] * 44100 // 1000, v[2], v[3]))
+            if 'ob_heap_sites' in SYM and r['ob_stage'] == 5:     # a core that counts the memory of each caller (OB_HEAP_SITES)
+                with open(OUT + '/sitios.bin', 'ab') as g: g.write(struct.pack('<4I', r['ob_heap_used'], r['level'], r['ob_frames'], r['ob_heap_fails']) + bytes(b.read_memory(SYM['ob_heap_sites'], 1536)))
             if 'ob_pc' in SYM:
                 v = r['trozos'] = [b.read_uint32(SYM['ob_pc'] + 4 * i) for i in range(10)]
                 if 0 < v[9] < 100 and r['ob_stage'] < 6 and v[0] not in BARRAS and len(BARRAS) < 8:     # one picture of the bar for each piece
@@ -108,7 +125,7 @@ def counters(b, tries=6):
     raise SystemExit('the target does not answer')
 
 
-BARRAS = []
+BARRAS = []; FUNDIDOS = []; LEIDOS = []
 COPIA = 1 if 'ob_pc' not in SYM else 4 if a.emu else 2     # the waits that may have a copy in them, so many times longer: the console writes 1 MB of its flash in 5 s, gwemu in 15
 def trozos(v):      # the image's pieces (ob_pc)
     return dict(copiados=v[0], kb=v[1], ms=v[2], estaban=v[3], ms_buscar=v[4], mal_leidos=v[5], sin_sitio=v[6], ultimo='%d en 0x%08x' % (v[7], v[8]))
@@ -194,7 +211,7 @@ def jugables(b):
     # the playable characters in memory (s_modelcache: name, path, model, then loadflag, selectable, gnw_player, gnw_secret)
     p, v = b.read_uint32(SYM['model_cache']), []
     for i in range(b.read_uint32(SYM['models_cached'])):
-        n, _, m, fl = (b.read_uint32(p + 16 * i + 4 * k) for k in range(4))
+        n, _, m, fl = (b.read_uint32(p + CACHE * i + 4 * k) for k in range(4))
         if m and (fl >> 16) & 255: v.append(bytes(b.read_memory(n, 24)).split(b'\0')[0].decode('latin1'))
     return v
 
@@ -203,7 +220,7 @@ def cargados(b):
     # the names of the models in memory
     p, v = b.read_uint32(SYM['model_cache']), []
     for i in range(b.read_uint32(SYM['models_cached'])):
-        if b.read_uint32(p + 16 * i + 8): v.append(bytes(b.read_memory(b.read_uint32(p + 16 * i), 24)).split(b'\0')[0].decode('latin1'))
+        if b.read_uint32(p + CACHE * i + 8): v.append(bytes(b.read_memory(b.read_uint32(p + CACHE * i), 24)).split(b'\0')[0].decode('latin1'))
     return v
 
 
@@ -212,10 +229,15 @@ def magia(b, teclas):
     e = b.read_uint32(SYM['player'] + 48); mp, tope = b.read_uint32(e + 292), b.read_uint32(e + 960); vida = b.read_uint32(e + 288)
     if vida <= 1000 and mp <= tope <= 1000: b.write_uint32(e + 292, tope); say('barra de magia', mp, '->', tope, '| vida', vida)
     else: say('barra de magia: no la reconozco', vida, mp, tope)
-    c0, m0, k = cargados(b), counters(b), 0
+    c0, m0, k = cargados(b), counters(b), 0; c2, n, h0 = c0, 1, max(HITCHES, default=-1) + 1
     for x in teclas.split():
         if x == 'e': time.sleep(1); continue
         if x == '.': shot(b, 'magia-%02d' % k); k += 1; continue
+        if x == 'm':        # what has happened since the last one: characters loaded, late frames; and the bar full again
+            c = cargados(b); counters(b); h = [HITCHES[i] & 0xFFFF for i in sorted(HITCHES) if i >= h0]; h0 = max(HITCHES, default=-1) + 1
+            say('magia', '%d:' % n, 'nuevos', [y for y in c if y not in c2], 'tirones', h, 'barra', b.read_uint32(b.read_uint32(SYM['player'] + 48) + 292)); c2 = c; n += 1
+            if tope <= 1000: b.write_uint32(b.read_uint32(SYM['player'] + 48) + 292, tope)
+            continue
         f = b.read_uint32(SYM['ob_frames']); press(b, 1 << BITS[x]); t = time.monotonic()
         while b.read_uint32(SYM['ob_frames']) < f + 5 and time.monotonic() - t < 20: time.sleep(0.02)
         press(b, 0); f = b.read_uint32(SYM['ob_frames']); t = time.monotonic()
@@ -502,6 +524,10 @@ def press(b, mask):
     raise SystemExit('the target does not answer')
 
 
+HITCHES = {}
+def HITCH(k): return HITCHES.get(k, 0)
+
+
 def window(rows, name, R):
     q = [r for r in rows if not r.get('cap')]
     if len(q) < 2: return
@@ -521,6 +547,9 @@ def window(rows, name, R):
             gap = max(gap, r['t'] - last['t'])
     v['parada_max_s'] = round(gap, 2)
     if 'trozos' in y: v['trozos'] = trozos(y['trozos'])
+    if 'hitch' in x:                                    # the frames of 60 ms or more: ms each, and its number in the window
+        n = y['hitch'] - x['hitch']; h = [HITCH(k) for k in range(max(x['hitch'], y['hitch'] - 64), y['hitch'])]
+        v['tirones'] = dict(n=n, ms=sorted((a & 0xFFFF for a in h), reverse=True)[:20], cuadro=[(a >> 16) - (x['ob_frames'] & 0xFFFF) for a in h][:20])
     if 'cyc' in x:
         # GNW_TIMING: ms per frame of each kind of work (counters wrap: sum
         # the steps between reads, each well under a wrap)
@@ -650,6 +679,7 @@ try:
             say('fase', c['ob_stage'], 'a los %.1f s' % (c['t'] - t0)); R['fases'][c['ob_stage']] = round(c['t'] - t0, 1)
             last = c['ob_stage']
         if last == 5 and c['ob_frames'] > 3: R['arranca'] = True; break
+        if a.emu and b.read_uint32(0xE000ED28): break      # CFSR: it has faulted
     R['carga_s'] = round(time.monotonic() - t0, 1)
     if not R['arranca']:
         say('NO ARRANCA, fase', last); shot(b, 'noarranca')
@@ -667,6 +697,11 @@ try:
             try: open(OUT + '/logbuf-fallo.txt', 'wb').write(bytes(b.read_memory(0x30000008, 0x1000)).replace(b'\0', b''))
             except Exception as e: say('log', repr(e))
             say('fallo', fx); R['fallo'] = fx
+            if a.emu:      # all its memory, to look into afterwards (1.3 MB)
+                b.halt()
+                for n, at, size in (('itcm', 0, 0x10000), ('dtcm', 0x20000000, 0x20000), ('axi', 0x24000000, 0x100000), ('ahb', 0x30000000, 0x20000)):
+                    with open(f'{OUT}/fallo-{n}.bin', 'wb') as g:
+                        for k in range(0, size, 0x1000): g.write(bytes(b.read_memory(at + k, 0x1000)))
             json.dump(R, open(OUT + '/run.json', 'w'), indent=1)
         except Exception as e: say('lectura del fallo', repr(e))
         sys.exit(3)
@@ -947,7 +982,13 @@ try:
                 time.sleep(0.25); rows.append(counters(b))
                 r0, r1 = rows[-2], rows[-1]
                 if r1['ob_frames'] < r0['ob_frames'] or r1['ob_io_bytes'] < r0['ob_io_bytes']:
-                    say('REINICIO en el tramo', k + 1); R['incidente'] = {'tipo': 'reinicio-tramo', 'tramo': k + 1}; break
+                    say('REINICIO en el tramo', k + 1); R['incidente'] = {'tipo': 'reinicio-tramo', 'tramo': k + 1, 'rcc_rsr': hex(b.read_uint32(0x58024530))}
+                    if a.emu: open(OUT + '/logbuf-reinicio.txt', 'wb').write(antes[1]); say('antes:', antes[0]); say('contadores', r0)
+                    break
+                if a.emu:      # the log and where it was, from just before a reset
+                    b.halt()
+                    try: antes = ([hex(b.read_register(x)) for x in ('pc', 'lr', 'sp')] + [hex(b.read_uint32(0xE000ED28))], bytes(b.read_memory(0x30000008, 0x1000)).replace(b'\0', b''))
+                    finally: b.resume()
                 if len(rows) > 4 * a.parada_tramo and rows[-4 * a.parada_tramo]['ob_frames'] == r1['ob_frames']:
                     say('PARADA de %d s en el tramo' % a.parada_tramo, k + 1); R['incidente'] = {'tipo': 'parada-tramo', 'tramo': k + 1}; shot(b, 'incidente'); break
                 if r1['ob_heap_fails'] > r0['ob_heap_fails']:

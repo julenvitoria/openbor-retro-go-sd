@@ -58,6 +58,7 @@ s32 ImportNode_Init(ImportNode * node, const char *path) {
 	node->numRefs = 0;
 
 	Interpreter_Init(&node->interpreter, "#import", &theFunctionList);
+	node->interpreter.isImport = TRUE;
 	scriptText = readscript(path);
 	if(scriptText == NULL)
 		goto error;

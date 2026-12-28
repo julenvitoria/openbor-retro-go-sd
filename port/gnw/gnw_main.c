@@ -238,6 +238,12 @@ static void audio_fill_(void)
     }
 }
 
+/* for a loop that draws less than a picture a frame (fade_out) */
+void gnw_sound_poll(void)
+{
+    if (ring_fill() < FRAME_SAMPLES) audio_fill();
+}
+
 int SB_playstart(int bits, int samplerate)
 {
     /* the engine's default, 44.1 kHz 16-bit: what the ring plays */
@@ -454,6 +460,7 @@ static __attribute__((noinline)) void behind_bar(void)
 
 #ifdef GNW_TIMING
 volatile uint32_t ob_late[13];
+volatile uint32_t ob_hitch[1 + 64];      /* how many frames of 60 ms or more; and the last 64: its number << 16 | its ms */
 #endif
 int video_copy_screen(s_screen *src)
 {
@@ -481,6 +488,7 @@ int video_copy_screen(s_screen *src)
         if (ob_cyc[13]) {
             if (dm >= 25) ob_cyc[14]++;
             if (dm >= 42) ob_cyc[15]++;
+            if (dm >= 60) ob_hitch[1 + (ob_hitch[0]++ & 63)] = ob_frames << 16 | (dm > 0xFFFF ? 0xFFFF : dm);
             uint32_t dt = borTime - prevt;
             if (dt > 100) dt = 0;               /* borTime restarted */
             if (dm >= 25) {

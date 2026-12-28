@@ -71,6 +71,7 @@ Script *pcurrentscript = NULL;	//used by local script functions
 List theFunctionList;
 static List scriptheap;
 static s_spawn_entry spawnentry;
+static char spawnentry_alias[MAX_NAME_LEN + 1], spawnentry_itemalias[MAX_NAME_LEN + 1];
 static s_drawmethod drawmethod;
 
 int max_global_var_index = -1;
@@ -7117,7 +7118,8 @@ s32 openbor_setspawnentry(ScriptVariant ** varlist, ScriptVariant ** pretvar, in
 		case _sse_alias:
 			if(arg->vt != VT_STR)
 				goto setspawnentry_error;
-			strcpy(spawnentry.alias, (char *) StrCache_Get(arg->strVal));
+			strncpy(spawnentry_alias, (char *) StrCache_Get(arg->strVal), MAX_NAME_LEN);
+			spawnentry.alias = spawnentry_alias;
 			break;
 		case _sse_item:
 			if(arg->vt != VT_STR)
@@ -7165,7 +7167,8 @@ s32 openbor_setspawnentry(ScriptVariant ** varlist, ScriptVariant ** pretvar, in
 		case _sse_itemalias:
 			if(arg->vt != VT_STR)
 				return E_FAIL;
-			strcpy(spawnentry.itemalias, (char *) StrCache_Get(arg->strVal));
+			strncpy(spawnentry_itemalias, (char *) StrCache_Get(arg->strVal), MAX_NAME_LEN);
+			spawnentry.itemalias = spawnentry_itemalias;
 			break;
 		case _sse_2phealth:
 			if(SUCCEEDED(ScriptVariant_IntegerValue(arg, &ltemp)))

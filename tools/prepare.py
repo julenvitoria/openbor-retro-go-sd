@@ -2,7 +2,7 @@
 """Prepare an OpenBOR game for the console in one go.
 
 usage: prepare.py <game.pak> [--name NAME] [--out DIR] [--slim] [--lazy]
-                  [--tables] [--drop PREFIX]... [--force]
+                  [--tables] [--share] [--drop PREFIX]... [--force]
 
 Leaves in DIR (default: card), ready to be copied to the root of the SD card:
 
@@ -17,8 +17,10 @@ data/models.txt has the engine read most characters at the start ("load"), and
 with it each one but the playable ones is read when it first appears ("know").
 --tables is for one still short of memory: the tables for shadows and
 transparencies (64 KB each) go in the image instead of being made in RAM.
+--share is for one whose characters carry long scripts: they use one copy of
+them (pakshare.py). It needs the core 0.1.11 or later.
 A game whose effects were recorded so low that its music covers them gets them
-louder. A game the console cannot run (16/32-bit colour, a screen bigger than 320x240,
+louder, and with them the songs much lower than its others. A game the console cannot run (16/32-bit colour, a screen bigger than 320x240,
 scripts for a newer OpenBOR) is refused unless --force. The original pack is not changed.
 
 Runs the other tools, from this folder or from a build of the repository."""
@@ -152,12 +154,19 @@ def lazy(pak):
 
 
 def louder(pak):
-    """In place: the effects of a game that has nearly all of them recorded very low, up to
+    """In place: the effects of a game that has the ones it plays recorded very low, up to
     four times as loud. Returns how many, 0 for a game like the rest: the middle one of its
-    effects at 0.2 to 0.6 of full scale (rms, 27 games), Sailor Moon's at 0.07"""
-    found = []
+    effects, each counted once per text that names it, at 0.19 to 0.64 of full scale (rms, 28
+    games); Sailor Moon's at 0.08 and Hyper Duel's, its shot and its explosion, at 0.06"""
+    found, files, named = [], entries(pak), {}
     with open(pak, 'r+b') as f:
-        for name, (start, size) in entries(pak).items():
+        for name, (start, size) in files.items():
+            if name.endswith('.txt'):
+                f.seek(start)
+                text = f.read(size).decode('latin-1').lower().replace('\\', '/')
+                for wav in set(re.findall(r'[^\s"]+\.wav', text)):
+                    named[wav] = named.get(wav, 0) + 1
+        for name, (start, size) in files.items():
             if not name.endswith('.wav'):
                 continue
             f.seek(start)
@@ -173,13 +182,14 @@ def louder(pak):
                         far = [data.count(128 + i) + (data.count(128 - i) if i else 0) for i in range(128)] + [data.count(0)]
                         rms = (sum(i * i * c for i, c in enumerate(far)) / len(data)) ** .5 / 128
                         if rms > .02:
-                            found.append((rms, start + at + 8, data, far))
+                            found.append((rms, named.get(name, 0), start + at + 8, data, far))
                     break
                 at += 8 + n + (n & 1)
-        if not found or sorted(x[0] for x in found)[len(found) // 2] >= .15:
+        played = sorted(rms for rms, times, *_ in found for _ in range(times)) or sorted(x[0] for x in found)
+        if not played or played[len(played) // 2] >= .15:
             return 0
         done = 0
-        for rms, at, data, far in found:
+        for rms, times, at, data, far in found:
             top, over = 128, 0                          # what all but its 1 % loudest samples stay under
             while over + far[top] <= len(data) / 100:
                 over += far[top]
@@ -193,7 +203,7 @@ def louder(pak):
 
 
 def main(argv):
-    src, name, out, slim, force, late, tables, i = None, None, 'card', [], False, False, [], 0
+    src, name, out, slim, force, late, tables, share, i = None, None, 'card', [], False, False, [], False, 0
     while i < len(argv):
         a = argv[i]
         if a in ('--name', '--out', '--drop'):
@@ -207,6 +217,7 @@ def main(argv):
         elif a == '--force': force = True
         elif a == '--lazy': late = True
         elif a == '--tables': tables = ['-t']
+        elif a == '--share': share = True
         elif a.startswith('-') or src: raise SystemExit(__doc__)
         else: src = a
         i += 1
@@ -239,12 +250,17 @@ def main(argv):
             os.replace(new, now)
         if late:
             print('  ' + lazy(now))
+        if share:
+            print('  ' + run('Sharing the scripts', sys.executable, tool('pakshare.py'), now, new).split(' -> ')[0])
+            os.replace(new, now)
         n = louder(now)
         if n:
             print(f'  Its effects were recorded very low: {n} made louder')
         if any(n.endswith('.ogg') for n in entries(now)):
             print('  ' + run('Converting the Ogg music (it may take a minute)', tool('openbor_pakmusic'), now, new).rsplit(' -> ', 1)[0])
             os.replace(new, now)
+        if n:                                           # and its music, one song against another
+            print('  ' + run('Evening out the music', tool('openbor_pakmusic'), '--even', now))
         print('  ' + run('Making the image', tool('openbor_mkimage'), now, os.path.join(tmp, 'a.gnw'), *tables))
         print('  ' + run('Cutting it in pieces', sys.executable, tool('pakchunks.py'), now, os.path.join(tmp, 'a.gnw')))
         shutil.move(now, pak)

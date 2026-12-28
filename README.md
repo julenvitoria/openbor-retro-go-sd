@@ -54,12 +54,16 @@ Options, for when they are needed:
 
 - `--slim` leaves out what the game carries and never uses: a smaller file.
 - `--lazy`, if the game closes with "out of memory". Many read all their
-  characters at the start; with it, each is read when it first appears.
+  characters at the start; with it, those of a stage are read when it loads, as
+  many as fit, and the rest when they first appear.
 - `--tables`, if it still closes: the tables for shadows and transparencies go
   in the image, not in the console's memory.
+- `--share`, for a game whose characters carry long scripts: they use one copy
+  of them. It needs the core 0.1.11 or later.
 
 A game whose effects were recorded so low that its music covers them (Sailor
-Moon) gets them louder, with nothing to ask for.
+Moon, Hyper Duel) gets them louder, with nothing to ask for, and so do its songs
+much lower than the others.
 
 A game that cannot work on the console is refused, with the reason. The same,
 one tool at a time: [docs/preparing.md](docs/preparing.md).
@@ -152,6 +156,8 @@ know if yours is the same one: [docs/games-tried.md](docs/games-tried.md).
 | Splatterhouse 1: Deception of the Mask | Krauser | 2007-2008 | `--slim --lazy` | several stages |
 | Splatterhouse 2: Journey Through Hell | Krauser | 2007-2008 | `--slim --lazy` | several stages |
 | Splatterhouse 3: Back to Light | Krauser | 2007-2008 | `--slim --lazy` | several stages |
+| Hyper Duel | BonusJZ | 1.0 | `--lazy --tables --share` | several stages |
+| Castlevania: Moonlit Nocturne [*](#he-man) | not stated | not stated | converted to 8 bits | several stages |
 | Sailor Moon | Kung Pow Productions | not stated | `--slim --lazy` | several stages |
 | X-Men vs Street Fighter: Galaxy Clash | not stated | not stated | `--slim --lazy` | several stages |
 | Crime Buster | Bloodbane | not stated | `--slim --lazy` | several stages |
@@ -161,10 +167,10 @@ those given where it was published; "not stated" is that neither was found.
 "3.0 build 3366" is the version of OpenBOR the pack was published for.
 "PS2 edition" is a version cut down for OpenBOR on the PS2.
 
-<a id="he-man"></a>**He-Man cannot be prepared with these tools.** The original
-is in 32-bit colour and `prepare.py` refuses it. What was tried is a copy of it
-converted to 8-bit colour for these tests; neither the copy nor the converter is
-published.
+<a id="he-man"></a>**He-Man and Moonlit Nocturne cannot be prepared with these
+tools.** The originals are in 32 and 16-bit colour and `prepare.py` refuses
+them. What was tried is a copy of each converted to 8-bit colour for these
+tests; neither the copies nor the converter are published.
 
 <a id="do-not-work"></a>These do not work:
 
@@ -176,9 +182,7 @@ published.
 | X-Men: Hunter for Mutants | 32-bit colour and a 480×272 screen |
 | Ghosts'n Demons | a 480×272 screen |
 | Contra: Locked 'N' Loaded | 16-bit colour |
-| Castlevania: Moonlight Nocturne | 16-bit colour; converted to 8 bits, its scripts do not fit in the memory |
 | Castlevania: Vampire Hunters | the engine closes it: a script asks for something this version does not have |
-| Hyper Duel | its scripts do not fit in the memory |
 
 "Whole" is every stage entered and walked for a while, up to the ending, by
 the test tools: nobody has played them all from start to finish.
@@ -198,9 +202,8 @@ PC, and only some of them in the emulator.
 - The engine is that of 2011 (r3318). A game whose scripts use functions added
   later stops with an error on the screen:
   [docs/engine-base.md](docs/engine-base.md) lists them.
-- The first time a character appears, the game may stop for an instant while it
-  is read. In Golden Axe a magic not used before can stop it for some four
-  seconds, while its piece is copied to the flash.
+- A stage's characters are read while it loads, as many as fit in the memory.
+  The game may stop for an instant when one of the rest first appears.
 - RETRO-GO's slots cannot be used while the game records or plays a film (Movie
   Mode).
 
