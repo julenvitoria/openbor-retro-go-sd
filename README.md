@@ -167,19 +167,7 @@ console since 24 December 2026, of a few seconds each, out of the 60 the console
 can show. The last column is the last release each game was tried with **on the
 console**: one without 0.1.11 has not been tried there again with it.
 
-Known snags on the console:
-
-| Game | What happens |
-| --- | --- |
-| Golden Axe Remake | a short stop just before the first boss |
-| Final Fight Apocalypse | stops of up to 1 second when a new enemy appears, in some stages |
-| A Tale of Vengeance | stops of up to 0.8 seconds, and almost a minute the first time you enter one of its late stages |
-| Double Dragon Gaiden | a stop of 0.5 seconds seen in one stage |
-| Captain Commando | a stop of half a second in its first stage |
-| Double Dragon Extreme | stops of 0.3 seconds |
-| Splatterhouse 1 | almost a minute the first time you enter one of its late stages |
-| BoR Xtra | up to half a second the first time you choose a character |
-| Hyper Duel | its bosses were only reached in the emulator |
+What is not quite right yet in some of them: [Known details](#known-details).
 
 Authors and versions are those the game itself shows or, when it shows none,
 those given where it was published; "not stated" is that neither was found.
@@ -210,6 +198,34 @@ Some of these games have more than one mode, up to ten in Golden Axe and in
 Double Dragon Extreme, and some modes stay locked until you finish the game.
 The table is about the first one; the others were gone through whole on the
 PC, and only some of them in the emulator.
+
+## Known details
+
+What has been seen on the console that is not quite right yet. None of it closes
+the game.
+
+With 0.1.11:
+
+| Game | What happens |
+| --- | --- |
+| Golden Axe Remake | a short stop just before the first boss |
+| Captain Commando | a stop of half a second in the first stage |
+| Final Fight Apocalypse | a stop of 0.3 seconds in one of its late stages |
+| A Tale of Vengeance | a stop of 0.6 seconds in one of its late stages |
+| Splatterhouse 1, A Tale of Vengeance | almost a minute of waiting, with its bar, the first time you enter a late stage; other games wait less |
+
+Seen with earlier releases, and not looked at again with 0.1.11:
+
+| Game | What happens |
+| --- | --- |
+| Double Dragon Gaiden | stops of 0.3 and 0.5 seconds in two of its late stages |
+| BoR Xtra | up to half a second the first time you choose a character; one or two tenths in most of the other games |
+
+Hyper Duel's bosses were only reached by the tests in the emulator.
+
+**These tests are short:** a few seconds in each stage, and with 0.1.11 only in
+two to four stages of most games. There may be more stops like these in the
+stages that were not visited.
 
 ## What works and what does not
 

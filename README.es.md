@@ -168,24 +168,12 @@ para saber si el tuyo es el mismo:
 | Crime Buster | Bloodbane | no consta | `--slim --lazy` | varias fases | 60 | 0.1.9 |
 
 Las imágenes por segundo son las de la parte más lenta y la más rápida medidas
-en la consola desde el 24 de diciembre de 2026, de unos segundos cada una, sobre las 60 que
-puede enseñar. La última columna es la última versión con la que se probó cada
+en la consola desde el 24 de diciembre de 2026, de unos segundos cada una, sobre
+las 60 que puede enseñar. La última columna es la última versión con la que se probó cada
 juego **en la consola**: el que no lleve 0.1.11 no se ha vuelto a probar allí
 con ella.
 
-Pegas conocidas en la consola:
-
-| Juego | Qué pasa |
-| --- | --- |
-| Golden Axe Remake | una parada corta justo antes del primer jefe |
-| Final Fight Apocalypse | paradas de hasta 1 segundo cuando aparece un enemigo nuevo, en algunas fases |
-| A Tale of Vengeance | paradas de hasta 0,8 segundos, y casi un minuto la primera vez que entras en una de sus fases avanzadas |
-| Double Dragon Gaiden | una parada de 0,5 segundos, vista en una fase |
-| Captain Commando | una parada de medio segundo en su primera fase |
-| Double Dragon Extreme | paradas de 0,3 segundos |
-| Splatterhouse 1 | casi un minuto la primera vez que entras en una de sus fases avanzadas |
-| BoR Xtra | hasta medio segundo la primera vez que eliges a un personaje |
-| Hyper Duel | a sus jefes solo se llegó en el emulador |
+Lo que todavía no va del todo fino en algunos: [Detalles conocidos](#detalles-conocidos).
 
 El autor y la versión son los que enseña el propio juego o, si no los enseña,
 los que constan donde se publicó; «no consta» es que no se han encontrado.
@@ -217,6 +205,34 @@ Algunos de estos juegos traen más de un modo, hasta diez en Golden Axe y en
 Double Dragon Extreme, y hay modos que salen bloqueados hasta que acabas el
 juego. La tabla habla del primero; los demás se han recorrido enteros en el
 PC, y solo algunos en el emulador.
+
+## Detalles conocidos
+
+Lo que se ha visto en la consola que todavía no va del todo fino. Nada de esto
+cierra el juego.
+
+Con la 0.1.11:
+
+| Juego | Qué pasa |
+| --- | --- |
+| Golden Axe Remake | una parada corta justo antes del primer jefe |
+| Captain Commando | una parada de medio segundo en la primera fase |
+| Final Fight Apocalypse | una parada de 0,3 segundos en una de sus fases avanzadas |
+| A Tale of Vengeance | una parada de 0,6 segundos en una de sus fases avanzadas |
+| Splatterhouse 1 y A Tale of Vengeance | casi un minuto de espera, con su barra, la primera vez que entras en una fase avanzada; otros juegos esperan menos |
+
+Visto con versiones anteriores, y sin volver a mirar con la 0.1.11:
+
+| Juego | Qué pasa |
+| --- | --- |
+| Double Dragon Gaiden | paradas de 0,3 y 0,5 segundos en dos de sus fases avanzadas |
+| BoR Xtra | hasta medio segundo la primera vez que eliges a un personaje; una o dos décimas en la mayoría de los demás |
+
+A los jefes de Hyper Duel, las pruebas solo han llegado en el emulador.
+
+**Estas pruebas son cortas:** unos segundos en cada fase y, con la 0.1.11, solo
+en dos, tres o cuatro fases de la mayoría de los juegos. En las que no se han
+visitado puede haber más paradas como estas.
 
 ## Qué funciona y qué no
 
