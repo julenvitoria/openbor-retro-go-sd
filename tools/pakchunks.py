@@ -92,6 +92,10 @@ class Game:
                 self.named[it.plain].add(i)
                 self.named[it.plain.rpartition('.')[0] or it.plain].add(i)
         self.models, self.order, self.seen = {}, [], {}
+        self.tables = collections.defaultdict(set)      # the blend tables of each palette
+        for i, it in enumerate(items):
+            if it.name[0] == '^':
+                self.tables[it.name[:17]].add(i)
         for w in map(str.split, self.text('data/models.txt').split('\n')):
             if len(w) >= 3 and w[0] in ('load', 'know'):
                 self.models.setdefault(w[1], []).append(w[2])           # one name may be two models'
@@ -120,6 +124,8 @@ class Game:
                     w = line.split() + w
                 if not script and w and w[0] in ('name', 'alias'):
                     continue
+                if w and w[0] == 'palette' and len(w) > 1 and self.files.get(w[1], (0, 0))[1] >= 768:
+                    items |= self.tables.get(self.table(bytes(3) + self.pak.read(self.files[w[1]][0] + 3, 765)), set())
                 for i, x in enumerate(w):
                     x = x.strip('"').split('|')[0]
                     items |= self.named.get(x, set())
@@ -167,30 +173,30 @@ class Game:
             if sum(self.items[i].total for i in own) <= SMALL:
                 common |= own
         # a palette's blend tables go with the backgrounds that have it
-        tables = collections.defaultdict(set)
-        for i, it in enumerate(self.items):
-            if it.name[0] == '^':
-                tables[it.name[:17]].add(i)
-        if tables:
-            free = set(tables)
+        # (names() has put those of a level's "palette" lines in it), the rest are common
+        if self.tables:
             for i, it in enumerate(self.items):
                 k = self.palette(it)
-                if k in tables:
-                    free.discard(k)
+                if k in self.tables:
                     for s in (common, *players.values(), *levels.values()):
                         if i in s:
-                            s |= tables[k]
-            common |= {i for k in free for i in tables[k]}
+                            s |= self.tables[k]
+            common |= set().union(*self.tables.values()) - named - set().union(*players.values(), *levels.values())
         return common, players, levels
 
     def palette(self, it):
-        """a background's palette, as gnw_image_table_name() calls it"""
+        """the name of the tables of a background's palette"""
         if it.name[0] != '=' or not it.pal:
             return None
-        a, b = 2166136261, 5381
         at, size = self.files.get('data/pal.act', (0, 0))       # its first 128 colours go over every level's
         own = bytes(3) + self.pak.read(at + 3, 381) if size >= 768 else b''
-        for c in own + self.gnw[it.pal + len(own):it.pal + 768]:
+        return self.table(own + self.gnw[it.pal + len(own):it.pal + 768])
+
+    @staticmethod
+    def table(pal):
+        """as gnw_image_table_name(), without its last digit"""
+        a, b = 2166136261, 5381
+        for c in pal:
             a = (a ^ c) * 16777619 & 0xFFFFFFFF
             b = b * 33 + c & 0xFFFFFFFF
         return f'^{a:08x}{b:08x}'

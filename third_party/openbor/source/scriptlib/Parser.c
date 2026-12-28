@@ -1248,6 +1248,9 @@ void Parser_Constant(Parser * pparser) {
 		Parser_AddInstructionViaToken(pparser, CONSTDBL, &(pparser->theNextToken), NULL);
 		Parser_Match(pparser);
 	} else if(Parser_Check(pparser, TOKEN_STRING_LITERAL)) {
+#ifdef GNW
+		{ void gnw_name_in_script(char *name); gnw_name_in_script(pparser->theNextToken.theSource); }
+#endif
 		Parser_AddInstructionViaToken(pparser, CONSTSTR, &(pparser->theNextToken), NULL);
 		Parser_Match(pparser);
 	} else

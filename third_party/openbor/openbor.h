@@ -1088,6 +1088,7 @@ typedef struct {
 #ifdef GNW
 	char gnw_player;	/* a playable character: 1 as its text says, 2 loaded when chosen (gnw_player_model) */
 	char gnw_secret;
+	char gnw_named;		/* a script names it: 1 this level's, 2 one that stays loaded (gnw_name_in_script); 4: this level tried it */
 #endif
 } s_modelcache;
 extern s_modelcache *model_cache;

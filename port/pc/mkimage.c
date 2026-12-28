@@ -224,6 +224,20 @@ static void add_palette(const unsigned char *p) {
 		memcpy(palettes[npalettes++], p, 768);
 }
 
+/* a background's: the engine puts data/pal.act's first 128 colours over it
+   (standard_palette()), and not over those of a level's "palette" lines */
+static void add_background_palette(const unsigned char *p) {
+	static unsigned char std[768];
+	static int own = -1;
+	unsigned char pal[768];
+	if(own < 0)
+		own = load_palette(std, "data/pal.act");
+	memcpy(pal, p, 768);
+	if(own)
+		memcpy(pal, std, 384);
+	add_palette(pal);
+}
+
 static void scan_blends(const char *name, const uint8_t *t, uint32_t size) {
 	static int is_set;
 	uint32_t i = 0;
@@ -540,7 +554,7 @@ int main(int argc, char **argv) {
 			it->pal = malloc(768);
 			memcpy(it->pal, palbuf, 768);
 			it->pal_size = 768;
-			add_palette(palbuf);
+			add_background_palette(palbuf);
 			screen_total += it->e.blob_size + 768;
 			freescreen(&scr);
 			nscreens_done++;
@@ -563,12 +577,6 @@ int main(int argc, char **argv) {
 
 	/* blend tables */
 	blend_used[BLEND_MULTIPLY] = 1;	/* the shadows, always */
-	if(tables_wanted) {		/* as standard_palette(): a level's first 128 colours are pal.act's */
-		unsigned char std[768];
-		if(load_palette(std, "data/pal.act"))
-			for(i = 0; i < npalettes; i++)
-				memcpy(palettes[i], std, 384);
-	}
 	for(i = 0; tables_wanted && i < npalettes; i++) {
 		unsigned char *tables[MAX_BLENDINGS] = { NULL };
 		int j;

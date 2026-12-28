@@ -336,6 +336,7 @@ void gnw_free_unused_models(int keep);
 static s_model *gnw_lazy_model(int index);
 static s_model *gnw_player_model(int index);
 static void gnw_preload_models(void);
+static char gnw_naming = 2;	/* what the scripts being compiled mark (gnw_name_in_script) */
 #endif
 entity *self;
 int ent_count = 0;		// log count of entites
@@ -3387,6 +3388,16 @@ int get_cached_model_index(char *name) {
 	return -1;
 }
 
+#ifdef GNW
+/* A string of a script that is a character's name: it may spawn it, so it is
+   read on the loading screen too (gnw_preload_models) */
+void gnw_name_in_script(char *name) {
+	int i = get_cached_model_index(name);
+	if(i >= 0)
+		model_cache[i].gnw_named |= gnw_naming;
+}
+#endif
+
 char *get_cached_model_path(char *name) {
 	int i;
 	for(i = 0; i < models_cached; i++) {
@@ -4685,6 +4696,7 @@ s_model *load_cached_model(char *name, char *owner, char unload) {
 	int atk_cmd;	// GNW: an enum is one unsigned byte on ARM, where -1 was 255: "defense all" wrote 1 KB past its tables
 #ifdef GNW
 	int gnw_owner_saved = -1;
+	char gnw_naming_saved = 2;
 #endif
 	s_scripts tempscripts;
 	int *int_ptr;
@@ -4734,6 +4746,8 @@ s_model *load_cached_model(char *name, char *owner, char unload) {
 #ifdef GNW
 	gnw_owner_saved = gnw_sprite_owner;
 	gnw_sprite_owner = unload == GNW_LAZY ? cacheindex : -1;
+	gnw_naming_saved = gnw_naming;
+	gnw_naming = unload == GNW_LAZY && model_cache[cacheindex].gnw_player != 2 ? 1 : 2;
 #endif
 	//newchar->name = name;
 
@@ -6420,6 +6434,7 @@ s_model *load_cached_model(char *name, char *owner, char unload) {
 	freeAndNull((void**) &scriptbuf);
 #ifdef GNW
 	gnw_sprite_owner = gnw_owner_saved;
+	gnw_naming = gnw_naming_saved;
 #endif
 
 #ifdef GNW
@@ -8156,6 +8171,9 @@ void load_level(char *filename) {
 	unload_level();
 #ifdef GNW	/* GNW: the characters seen in the select screen that do not play */
 	gnw_free_unused_models(0);
+	for(i = 0; i < models_cached; i++)
+		model_cache[i].gnw_named &= 2;
+	gnw_naming = 1;
 #endif
 
 	printf("Level Loading:   '%s'\n", filename);
@@ -9028,6 +9046,7 @@ void load_level(char *filename) {
 		advancey = (float) (panel_height - videomodes.vRes);
 
 #ifdef GNW
+	gnw_naming = 2;
 	gnw_preload_models();
 #endif
 	if(crlf)
@@ -10563,7 +10582,7 @@ static void gnw_preload(int index) {
 
 static void gnw_preload_models(void) {
 	int i, k, playing = 0;
-	s_model *m;
+	s_model *m, *w;
 	for(i = 0; i < MAX_PLAYERS; i++) {
 		if(player[i].lives <= 0)
 			continue;
@@ -10579,7 +10598,20 @@ static void gnw_preload_models(void) {
 		gnw_preload(level->spawnpoints[i]->index);
 		gnw_preload(level->spawnpoints[i]->itemindex);
 		gnw_preload(level->spawnpoints[i]->weaponindex);
+		/* what it carries may be another of it: a rider and its mount */
+		if((k = level->spawnpoints[i]->weaponindex) >= 0 && (w = model_cache[k].model) && w->weapnum > 0 && w->weapnum <= MAX_WEAPONS &&
+		   (k = level->spawnpoints[i]->index) >= 0 && (m = model_cache[k].model) && m->weapon)
+			gnw_preload((*m->weapon)[w->weapnum - 1]);
 	}
+	/* and what the scripts of all those name, and the scripts of these: first
+	   the enemies', then the players' */
+	for(k = 1; k <= 2; k++)
+		for(i = 0; i < models_cached; i++)
+			if((model_cache[i].gnw_named & (k | 4)) == k && !model_cache[i].model && !model_cache[i].gnw_player && gnw_room() >= GNW_PRELOAD_ROOM) {
+				model_cache[i].gnw_named |= 4;
+				gnw_preload(i);
+				i = -1;
+			}
 }
 
 s_model *gnw_find_model(char *name) {
