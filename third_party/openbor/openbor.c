@@ -337,6 +337,7 @@ static s_model *gnw_lazy_model(int index);
 static s_model *gnw_player_model(int index);
 static void gnw_preload_models(void);
 static char gnw_naming = 2;	/* what the scripts being compiled mark (gnw_name_in_script) */
+static u32 gnw_boss_song;	/* borTime + 1 when the level's boss song was last started */
 #endif
 entity *self;
 int ent_count = 0;		// log count of entites
@@ -8009,6 +8010,9 @@ void unload_level() {
 	advancey = 0;
 	nojoin = 0;
 	current_spawn = 0;
+#ifdef GNW
+	gnw_boss_song = 0;
+#endif
 	groupmin = 100;
 	groupmax = 100;
 	scrollminz = 0;
@@ -10498,29 +10502,46 @@ static void free_lazy_model(s_model *m) {
 }
 
 /* Unused ones stay loaded while there are GNW_LAZY_KEEP lazy models or
-   fewer, or GNW_LAZY_ROOM of memory left: an enemy that comes back soon is
+   fewer, or gnw_lazy_room() of memory left: an enemy that comes back soon is
    not loaded again. The one spawned least recently goes first. Hyper Duel
    goes through more than ten kinds at a time, and with the number alone it
    read the same ones from the card again and again, a quarter of a second
-   each. */
+   each. What the level has still to spawn goes last: read ahead for the boss,
+   it has not been spawned at all. */
 #ifndef GNW_LAZY_KEEP
 #define GNW_LAZY_KEEP 10
 #endif
-#ifndef GNW_LAZY_ROOM
-#define GNW_LAZY_ROOM (96 * 1024)
-#endif
+/* That memory is what the biggest character read so far took, from 48 to 96
+   KB: a game of small ones keeps more of them. */
+static size_t gnw_biggest;
+static size_t gnw_lazy_room(void) {
+	return gnw_biggest < 48 * 1024 ? 48 * 1024 : gnw_biggest > 96 * 1024 ? 96 * 1024 : gnw_biggest;
+}
+static int gnw_still_to_come(int index) {
+	int i;
+	if(level)
+		for(i = current_spawn; i < level->numspawns; i++)
+			if(level->spawnpoints[i]->index == index || level->spawnpoints[i]->itemindex == index || level->spawnpoints[i]->weaponindex == index)
+				return 1;
+	return 0;
+}
+
 void gnw_free_unused_models(int keep) {
 	s_model *m, *old;
-	int lazy = 0;
+	int lazy = 0, late = 0, l;
 	for(m = getFirstModel(); m; m = getNextModel())
 		if(m->unload == GNW_LAZY)
 			lazy++;
-	while(lazy >= keep && (!keep || gnw_room() < GNW_LAZY_ROOM)) {
+	while(lazy >= keep && (!keep || gnw_room() < gnw_lazy_room())) {
 		old = NULL;
 		for(m = getFirstModel(); m; m = getNextModel())
-			if(m->unload == GNW_LAZY && !model_in_use(m) &&
-			   (!old || m->gnw_last_spawn < old->gnw_last_spawn))
-				old = m;
+			if(m->unload == GNW_LAZY && !model_in_use(m)) {
+				l = keep && gnw_still_to_come(m->index);
+				if(!old || l < late || (l == late && m->gnw_last_spawn < old->gnw_last_spawn)) {
+					old = m;
+					late = l;
+				}
+			}
 		if(!old)
 			break;
 		free_lazy_model(old);
@@ -10554,35 +10575,50 @@ static void gnw_late_blendings(void) {
 
 static s_model *gnw_lazy_model(int index) {
 	s_model *m;
+	size_t room;
 	Script *running = pcurrentscript;	/* a script may be spawning this: loading makes others the current one */
 	if(index < 0 || index >= models_cached)
 		return NULL;
 	if(model_cache[index].model)
 		return model_cache[index].model;
 	gnw_free_unused_models(GNW_LAZY_KEEP);
+	room = gnw_room();
 	gnw_lazy_depth++;
 	m = load_cached_model(model_cache[index].name, "spawn", GNW_LAZY);
 	gnw_lazy_depth--;
+	if(!gnw_lazy_depth && !model_cache[index].gnw_player && room > gnw_room() && room - gnw_room() > gnw_biggest)
+		gnw_biggest = room - gnw_room();
 	pcurrentscript = running;
 	gnw_late_blendings();
 	return m;
 }
 
 /* The end of load_level: what the level spawns is loaded now, behind the
-   loading screen, in the order it appears and while GNW_PRELOAD_ROOM of
-   memory is left; the rest, when it appears. The weapons of who plays too:
-   each is a whole character in some games. */
-#ifndef GNW_PRELOAD_ROOM
-#define GNW_PRELOAD_ROOM (128 * 1024)
-#endif
+   loading screen, in the order it appears and while there is memory for one
+   more as big as the biggest; the rest, when it appears. One that leaves
+   less than GNW_PRELOAD_LEFT goes again: a level never starts without that.
+   The weapons of who plays too: each is a whole character in some games. */
+#define GNW_PRELOAD_LEFT (32 * 1024)
+static int gnw_preload_full;
+static int gnw_preload_room(void) {
+	return !gnw_preload_full && gnw_room() >= gnw_lazy_room() + 16 * 1024;
+}
+
 static void gnw_preload(int index) {
-	if(index >= 0 && index < (int) models_cached && !model_cache[index].model && gnw_room() >= GNW_PRELOAD_ROOM)
-		gnw_lazy_model(index);
+	s_model *m;
+	if(index < 0 || index >= (int) models_cached || model_cache[index].model || !gnw_preload_room())
+		return;
+	m = gnw_lazy_model(index);
+	if(m && gnw_room() < GNW_PRELOAD_LEFT && m->unload == GNW_LAZY && !model_in_use(m)) {
+		free_lazy_model(m);
+		gnw_preload_full = 1;
+	}
 }
 
 static void gnw_preload_models(void) {
 	int i, k, playing = 0;
 	s_model *m, *w;
+	gnw_preload_full = 0;
 	for(i = 0; i < MAX_PLAYERS; i++) {
 		if(player[i].lives <= 0)
 			continue;
@@ -10607,7 +10643,7 @@ static void gnw_preload_models(void) {
 	   the enemies', then the players' */
 	for(k = 1; k <= 2; k++)
 		for(i = 0; i < models_cached; i++)
-			if((model_cache[i].gnw_named & (k | 4)) == k && !model_cache[i].model && !model_cache[i].gnw_player && gnw_room() >= GNW_PRELOAD_ROOM) {
+			if((model_cache[i].gnw_named & (k | 4)) == k && !model_cache[i].model && !model_cache[i].gnw_player && gnw_preload_room()) {
 				model_cache[i].gnw_named |= 4;
 				gnw_preload(i);
 				i = -1;
@@ -18469,7 +18505,13 @@ entity *smartspawn(s_spawn_entry * props) {	// 7-1-2005 Entire section replaced 
 	e->boss = props->boss;
 
 	if(props->boss && level && level->bossmusic[0]) {
+#ifdef GNW /* GNW: four bosses at once opened the song four times */
+		if(gnw_boss_song != borTime + 1)
+#endif
 		music(level->bossmusic, 1, level->bossmusic_offset);
+#ifdef GNW
+		gnw_boss_song = borTime + 1;
+#endif
 	}
 	// give the entity a weapon item
 	if(props->weapon) {
