@@ -335,9 +335,20 @@ def lanzador(b, t0, solo=''):
     def igual(f, g):
         from PIL import Image, ImageChops
         return sum(v > 24 for v in ImageChops.difference(Image.open(f'{OUT}/{f}.png'), Image.open(f'{OUT}/{g}.png')).convert('L').crop((60, 40, 260, 180)).getdata()) < 300
+    def en_openbor():   # the bar at the bottom is OpenBOR's: OB_PESTANA names a picture of its list (the tabs' numbers change with the cores and games on the card: 28-12-2026, a Mega-CD game was opened)
+        from PIL import Image, ImageChops
+        shot(b, 'lz-pestana'); pie = lambda f: Image.open(f).convert('L').crop((0, 196, 230, 238))
+        return sum(v > 40 for v in ImageChops.difference(pie(OUT + '/lz-pestana.png'), pie(os.environ['OB_PESTANA'])).getdata()) < 300
+    def pestana():
+        if a.emu and 'OB_PESTANA' not in os.environ: return
+        for d in [None] + ['right'] * 3 + ['left'] * 8:
+            if d: tap(d, 1.5)
+            if en_openbor(): return
+        raise SystemExit('no encuentro la pestaña de OpenBOR: no pulso nada')
     def abre():     # the game's dialog in the list: a tap may get lost while the launcher draws
         from PIL import Image, ImageChops
         for k in range(4):
+            if not a.emu and not en_openbor(): raise SystemExit('esta no es la pestaña de OpenBOR: no pulso nada')
             foto('lista'); x = Image.open(f'{OUT}/lz{n[0]:02d}-lista.png'); tap('a'); foto('dialogo')
             y = Image.open(f'{OUT}/lz{n[0]:02d}-dialogo.png')
             d = ImageChops.difference(x, y).convert('L').crop((60, 40, 260, 180))
@@ -448,7 +459,7 @@ def lanzador(b, t0, solo=''):
         foto('sin-linea'); raise SystemExit('no llego a la línea %d del menú' % q)
     time.sleep(max(0, (25 if a.emu else 12) - (time.monotonic() - t0)))
     # CONFIG's cursor is not always taken: walk to the game. The launcher repeats a key held for 30 turns of its loop: 0.25 s was sometimes two games (24-12-2026)
-    cursor = int(a.lanzador.split(':')[1])
+    pestana(); cursor = int(a.lanzador.split(':')[1])
     for k in range(abs(cursor)): press(b, 1 << BITS['down' if cursor > 0 else 'up']); time.sleep(.45 if a.emu else .13); press(b, 0); time.sleep(1.5 if a.emu else .6)
     if solo == 'solo':                                                   # a slot made by a run that booted straight into the game
         abre(); tap('a', 1.5); elige(0); motor(); L['reanudar'] = cargada(); L['reanudar_nivel'] = rd('current_level'); L['reanudar_img'] = sigue(); foto('reanudado')

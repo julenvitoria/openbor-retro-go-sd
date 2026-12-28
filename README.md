@@ -153,7 +153,7 @@ file, to know if yours is the same one: [docs/games-tried.md](docs/games-tried.m
 | Double Dragon 3: The Rosetta Stone | M-Impact | November 2015 | no options | whole, music included | 60 | 0.1.11 |
 | Rhythm of Destruction | Mr.Q | 3.0 build 3366 | no options | several stages, music included; whole without it | 59-60 | 0.1.11 |
 | Rage of the Streets (Streets of Rage) | not stated | PS2 edition by Adriano_Oliveira, 2017/2023 | `--slim` | whole | 60 | 0.1.11 |
-| Teenage Mutant Ninja Turtles | not stated | PS2 edition | `--slim` | whole | 58-60 | 0.1.11 |
+| Teenage Mutant Ninja Turtles | not stated | PS2 edition | `--slim` | whole | 58-60 | 0.1.12 |
 | Xenozoic Tales (Cadillacs and Dinosaurs) | not stated | PS2 edition | `--slim` | whole | 59-60 | 0.1.11 |
 | Night Slashers X | BonusJZ | 2008, PS2 edition | `--slim` | whole | 59-60 | 0.1.11 |
 | BoR Xtra | Senile Team, DCEvolution.net | Xtra DC, 3.0 build 3366 | `--slim` | whole | 58-60 | 0.1.11 |
@@ -161,11 +161,11 @@ file, to know if yours is the same one: [docs/games-tried.md](docs/games-tried.m
 | Knights & Dragons (Tower of Doom, Shadow over Karameikos) | not stated | PS2 edition by Adriano_Oliveira, 2026 | `--slim` | whole | 59-60 | 0.1.11 |
 | Strider | not stated | PS2 edition | `--slim` | whole | 59-60 | 0.1.11 |
 | Megaman Forever | not stated | V. 2022, PS2 edition | `--slim` | whole | 58-60 | 0.1.11 |
-| Golden Axe Remake (nine versions of the story and a duel) | utunnels | Special Edition 1.0, 3.0 build 3366 | `--slim --lazy --tables` | several stages | 35-60 | 0.1.11 |
+| Golden Axe Remake (nine versions of the story and a duel) | utunnels | Special Edition 1.0, 3.0 build 3366 | `--slim --lazy --tables` | several stages | 35-60 | 0.1.12 |
 | He-Man (Masters of the Universe; a demo with two stages) [*](#he-man) | not stated | not stated | converted to 8 bits | whole | 60 | 0.1.11 |
-| A Tale of Vengeance | AlexDC22 | not stated | `--slim --lazy` | several stages | 41-60 | 0.1.11 |
-| Final Fight Apocalypse | Mr.Q | 2nd Edition | `--slim --lazy` | several stages of both its modes | 35-60 | 0.1.11 |
-| Captain Commando and the Avengers | Gabo-Hanzo | 2008 | `--slim --lazy` | several stages of both its modes | 44-60 | 0.1.11 |
+| A Tale of Vengeance | AlexDC22 | not stated | `--slim --lazy` | several stages | 41-60 | 0.1.12 |
+| Final Fight Apocalypse | Mr.Q | 2nd Edition | `--slim --lazy` | several stages of both its modes | 35-60 | 0.1.12 |
+| Captain Commando and the Avengers | Gabo-Hanzo | 2008 | `--slim --lazy` | several stages of both its modes | 44-60 | 0.1.12 |
 | Double Dragon Gaiden | Gabo-Hanzo | 2007-2009, US version | `--slim --lazy` | several stages | 47-60 | 0.1.11 |
 | Double Dragon Extreme (Double Dragon 1, 2 and X, three versions of each) | Mr.Q | not stated | `--slim --lazy` | several stages | 46-60 | 0.1.11 |
 | Hyper Final Fight 2 | Mr.Q | not stated | `--slim --lazy` | several stages | 58-60 | 0.1.11 |
@@ -183,7 +183,8 @@ file, to know if yours is the same one: [docs/games-tried.md](docs/games-tried.m
 The frames per second are the slowest and the fastest part measured on the
 console since 24 December 2026, of a few seconds each, out of the 60 the console
 can show. The last column is the last release each game was tried with **on the
-console**: one without 0.1.11 has not been tried there again with it.
+console**: those with 0.1.11 have not been tried there again with 0.1.12, only
+on a PC or in an emulator.
 
 What is not quite right yet in some of them: [Known details](#known-details).
 
@@ -222,16 +223,7 @@ PC, and only some of them in the emulator.
 What has been seen on the console that is not quite right yet. None of it closes
 the game.
 
-With 0.1.11:
-
-| Game | What happens |
-| --- | --- |
-| Golden Axe Remake | a short stop just before the first boss |
-| Captain Commando | a stop of half a second in the first stage |
-| Final Fight Apocalypse | a stop of 0.3 seconds in one of its late stages |
-| A Tale of Vengeance | a stop of 0.6 seconds in one of its late stages |
-
-Seen with earlier releases, and not looked at again with 0.1.11:
+Seen with releases before 0.1.11, and not looked at again since:
 
 | Game | What happens |
 | --- | --- |
@@ -247,9 +239,9 @@ Vengeance and Crime Buster, timed on the console.
 
 Hyper Duel's bosses were only reached by the tests in the emulator.
 
-**These tests are short:** a few seconds in each stage, and with 0.1.11 only in
-two to four stages of most games. There may be more stops like these in the
-stages that were not visited.
+**These tests are short:** a few seconds in each stage, and with the last two
+releases only in two to four stages of most games. There may be more stops like
+these in the stages that were not visited.
 
 ## What works and what does not
 

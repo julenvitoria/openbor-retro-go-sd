@@ -16,7 +16,7 @@
  *
  * Backgrounds are also kept as screens (gnw_image.h): the images directly
  * in data/bgs/ (title, select, hiscore...) and those a .txt names in a
- * background, bglayer or fglayer line (layers with transparency or alpha
+ * background, loadingbg, bglayer or fglayer line (layers with transparency or alpha
  * are sprites: one named both ways is kept twice). The engine draws them from
  * the flash.
  * And each remap a .txt names, as its colour map (load_colourmap()).
@@ -158,7 +158,7 @@ static int is_panel(const char *name) {
 	return 0;
 }
 
-/* the background, bglayer and fglayer lines of a text file */
+/* the background, loadingbg, bglayer and fglayer lines of a text file */
 static void scan_text(const uint8_t *t, uint32_t size, char **lnames, int n) {
 	uint32_t i = 0;
 	while(i < size) {
@@ -185,7 +185,7 @@ static void scan_text(const uint8_t *t, uint32_t size, char **lnames, int n) {
 				add_panel(full);
 			continue;
 		}
-		if(!strcasecmp(tok[0], "background") || !strcasecmp(tok[0], "bglayer") || !strcasecmp(tok[0], "fglayer"))
+		if(!strcasecmp(tok[0], "background") || !strcasecmp(tok[0], "loadingbg") || !strcasecmp(tok[0], "bglayer") || !strcasecmp(tok[0], "fglayer"))
 			add_screen(tok[1], lnames, n);
 		if(!strcasecmp(tok[0], "panel") || !strcasecmp(tok[0], "frontpanel")) {
 			int k;
