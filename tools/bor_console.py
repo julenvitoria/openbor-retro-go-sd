@@ -9,7 +9,7 @@ Over the debug probe, through DosAT's gnwmanager and the shared probe rules
 the probe is opened only when no openocd runs, the try comes right after the
 open, the remote input word is set to 0 and the probe closed whatever happens.
 
-1. /CONFIG = CONFIG_SESION with ONLY startup_file, volume (--volume) and backlight 0 (the minimum)
+1. /CONFIG = CONFIG_SESION with ONLY startup_file, volume (--volume) and backlight (--backlight)
    changed (the owner's rule), written and read back; /data/off.sav, if
    there, copied to OUT first and removed (it would resume another game).
 2. A clean restart; the core's counters (ob_stage, ob_frames...) are read
@@ -61,7 +61,8 @@ A.add_argument('--continua', type=int, default=0,
 A.add_argument('--carpeta', default='', help="after the play, make this folder on the card (gnwmanager writes files but makes no folders): the core's own odroid_sdcard_mkdir, called by hand")
 A.add_argument('--menus', type=float, default=90, help='seconds of GAME presses to reach the level')
 A.add_argument('--teclas', default='', help="on the title, before anything else: buttons by name to press one after the other ('up down a b start select game time pause'), '.' a photo, 'k' player 1's buttons as the game has them, '=N' wait N s, '@N' wait for the core's frame N; with --play 0 the run ends there")
-A.add_argument('--encima', action='store_true', help="in the level: photos with RETRO-GO's volume and brightness bars over the game (both turned down: they are at 0 already)")
+A.add_argument('--encima', action='store_true', help="in the level: photos with RETRO-GO's volume and brightness bars over the game (both turned down)")
+A.add_argument('--backlight', type=int, choices=range(10), default=8, help='brightness of the screen, 0 to 9')
 A.add_argument('--fps', action='store_true', help="RETRO-GO's own FPS counter on for the run (/CONFIG, show_fps)")
 A.add_argument('--magia', default='', help="in the level, before the play: these presses one after the other, by name as in --teclas and at once ('start' is the special move; 'e' a wait of 1 s; '.' a photo; 'm' the late frames so far, and the magic bar full again), and the characters loaded by them")
 A.add_argument('--botones', action='store_true', help='in the level: hold each button of the console and say which action the game takes it for')
@@ -635,7 +636,7 @@ if a.emu:
     if os.environ.get('GWEMU_RUN'):   # the folder for the emulator's own copies of the card and the flash (335 MB a run), on another disk
         import common.target; common.target.RUN_ROOT = os.environ['GWEMU_RUN']
     G = os.environ.get('GWEMU_DIR', REPO + '/build/run/gwemu'); fw = G + '/fw'; card = G + '/sd_bor_cached.img'
-    blob = patch(own, startup_file='' if a.menu or a.lanzador else a.pak, volume=a.volume, backlight=0, **LZ); assert blob
+    blob = patch(own, startup_file='' if a.menu or a.lanzador else a.pak, volume=a.volume, backlight=a.backlight, **LZ); assert blob
     open(OUT + '/CONFIG.emu', 'wb').write(blob)
     env = dict(os.environ, PATH=os.path.expanduser('~/.local/opt/mtools/usr/bin:') + os.environ['PATH'])
     subprocess.run(['mcopy', '-o', '-i', card + '@@1M', OUT + '/CONFIG.emu', '::/CONFIG'], check=True, env=env)
@@ -655,9 +656,9 @@ try:
         d = bytes(g.sd_read_file('/data/off.sav')); k = f'{OUT}/off.sav.{int(time.time())}'
         open(k, 'wb').write(d); assert open(k, 'rb').read() == d
         g.sd_unlink('/data/off.sav'); say('off.sav copiado a', k, 'y quitado')
-    blob = patch(own, startup_file='' if a.menu or a.lanzador else a.pak, volume=a.volume, backlight=0, **LZ); assert blob, 'CONFIG not recognised'
+    blob = patch(own, startup_file='' if a.menu or a.lanzador else a.pak, volume=a.volume, backlight=a.backlight, **LZ); assert blob, 'CONFIG not recognised'
     g.sd_write_file('/CONFIG', blob); assert bytes(g.sd_read_file('/CONFIG')) == blob
-    say('CONFIG de prueba escrito: inicio', a.pak, 'volumen', a.volume, 'brillo 0 (mínimo)')
+    say('CONFIG de prueba escrito: inicio', a.pak, 'volumen', a.volume, 'brillo', a.backlight)
     sonda.reinicia(b); fase = 'lanzado'; t0 = time.monotonic()
   if a.menu:
     menu_shot(b, t0)
