@@ -23,9 +23,15 @@ Not every OpenBOR game fits: see [what does not work](#what-works-and-what-does-
 - The two files of the [latest release](https://github.com/julenvitoria/openbor-retro-go-sd/releases):
   `openbor-sd.zip`, for the card, and `openbor-tools-linux-x86_64.zip`, to
   prepare the games.
-- A PC with Linux (x86-64) and Python 3, with libpng, libvorbisfile and zlib;
-  and Python's Pillow, if you want covers.
-- An OpenBOR game: its `.pak` file.
+- A PC with Linux (x86-64, with glibc 2.34 or later, as Ubuntu 22.04 has) and
+  Python 3, with libpng, libvorbisfile and zlib; and Python's Pillow, if you
+  want covers. There are no tools for Windows or Mac yet. On Ubuntu and Debian
+  this installs what is missing:
+
+      sudo apt install python3 libpng16-16 libvorbisfile3 zlib1g python3-pil
+
+- An OpenBOR game: its `.pak` file. In a game downloaded for the PC it is
+  usually in the folder `Paks`.
 
 ## Installing
 
@@ -50,7 +56,9 @@ copy what is inside to the root of the SD card.
 /covers/openbor/Beats of Rage.img   its cover
 ```
 
-Options, for when they are needed:
+Options, for when they are needed. The table of [games tried](#games-tried) says
+which ones each game was prepared with; for one that is not there, begin with
+`--slim --lazy`:
 
 - `--slim` leaves out what the game carries and never uses: a smaller file.
 - `--lazy`, if the game closes with "out of memory". Many read all their
@@ -263,6 +271,7 @@ How it was made to fit: [docs/console-fit.md](docs/console-fit.md).
   [Neo Geo core](https://github.com/sylverb/gngeo-retro-go-sd).
 - [Matthew Conte](https://github.com/mattconte/tlsf): TLSF, which shares out the
   memory.
+- The OpenBOR name and emblem that RETRO-GO's menu shows are those of OpenBOR.
 - The authors of each game.
 
 ## License
