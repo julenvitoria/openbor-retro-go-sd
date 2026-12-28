@@ -102,6 +102,17 @@ def counters(b, tries=6):
                 r['hitch'] = b.read_uint32(SYM['ob_hitch'])
                 for k in range(max(max(HITCHES, default=-1) + 1, r['hitch'] - 64), r['hitch']): HITCHES[k] = b.read_uint32(SYM['ob_hitch'] + 4 + 4 * (k & 63))
             if 'ob_vblanks' in SYM: r['vbl'] = b.read_uint32(SYM['ob_vblanks'])
+            if 'ob_lz' in SYM:     # a measuring core: each character read, the boss's song and the changes of palette
+                n = b.read_uint32(SYM['ob_lz_n'])
+                for k in range(max(len(LEIDOS), n - 64), n):
+                    v = struct.unpack('<6i', bytes(b.read_memory(SYM['ob_lz'] + 24 * (k & 63), 24))); LEIDOS.append(v)
+                    w = {-1: 'MUSICA', -2: 'COLORES'}.get(v[0]) or bytes(b.read_memory(b.read_uint32(b.read_uint32(SYM['model_cache']) + CACHE * v[0]), 24)).split(b'\0')[0].decode('latin1')
+                    say('leido %-14s entrada %2d: %4d ms, sitio %d -> %d, cuadro %d' % ((w,) + v[1:]))
+            if 'ob_fade_log' in SYM:     # a measuring core: what the sound took in each fade
+                n = b.read_uint32(SYM['ob_fade_n'])
+                for k in range(max(len(FUNDIDOS), n - 16), n):
+                    v = [b.read_uint32(SYM['ob_fade_log'] + 16 * (k & 15) + 4 * i) for i in range(4)]; FUNDIDOS.append(v)
+                    say('fundido %d: %d ms, muestras %d de %d, espera mayor %d ms, miradas %d' % (k + 1, v[0], v[1], v[0] * 44100 // 1000, v[2], v[3]))
             if 'ob_heap_sites' in SYM and r['ob_stage'] == 5:     # a core that counts the memory of each caller (OB_HEAP_SITES)
                 with open(OUT + '/sitios.bin', 'ab') as g: g.write(struct.pack('<4I', r['ob_heap_used'], r['level'], r['ob_frames'], r['ob_heap_fails']) + bytes(b.read_memory(SYM['ob_heap_sites'], 1536)))
             if 'ob_pc' in SYM:
@@ -114,7 +125,7 @@ def counters(b, tries=6):
     raise SystemExit('the target does not answer')
 
 
-BARRAS = []
+BARRAS = []; FUNDIDOS = []; LEIDOS = []
 COPIA = 1 if 'ob_pc' not in SYM else 4 if a.emu else 2     # the waits that may have a copy in them, so many times longer: the console writes 1 MB of its flash in 5 s, gwemu in 15
 def trozos(v):      # the image's pieces (ob_pc)
     return dict(copiados=v[0], kb=v[1], ms=v[2], estaban=v[3], ms_buscar=v[4], mal_leidos=v[5], sin_sitio=v[6], ultimo='%d en 0x%08x' % (v[7], v[8]))
