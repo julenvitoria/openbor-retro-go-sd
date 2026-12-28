@@ -23,12 +23,15 @@ the form asks for what is needed. Please do not attach games.
   v2.0.0-rc1 or later. The tests were made on a console with 64 MB of flash and
   the buttons of the Zelda one; those of the Mario one were only checked in an
   emulator.
-- The two files of the [latest release](https://github.com/julenvitoria/openbor-retro-go-sd/releases):
-  `openbor-sd.zip`, for the card, and `openbor-tools-linux-x86_64.zip`, to
-  prepare the games.
-- A PC with Linux (x86-64, with glibc 2.34 or later, as Ubuntu 22.04 has) and
+- `openbor-sd.zip`, for the card, from the
+  [latest release](https://github.com/julenvitoria/openbor-retro-go-sd/releases).
+- To prepare the games, a browser: the [G&W Game Prep](https://julenvitoria.github.io/game-prep-retro-go-sd/)
+  page does it without installing anything, and your files do not leave your
+  computer.
+- Or, to prepare them without the page, `openbor-tools-linux-x86_64.zip`, from
+  the same release, and a PC with Linux (x86-64, with glibc 2.34 or later, as Ubuntu 22.04 has) and
   Python 3, with libpng, libvorbisfile and zlib; and Python's Pillow, if you
-  want covers. There are no tools for Windows or Mac yet. On Ubuntu and Debian
+  want covers. On Ubuntu and Debian
   this installs what is missing:
 
       sudo apt install python3 libpng16-16 libvorbisfile3 zlib1g python3-pil
@@ -46,7 +49,11 @@ the form asks for what is needed. Please do not attach games.
 
 ## Preparing a game
 
-Unzip the tools on the PC and, from their folder:
+In the browser: open [G&W Game Prep](https://julenvitoria.github.io/game-prep-retro-go-sd/),
+give it the game's `.pak` and unzip what it returns at the root of the SD card.
+It knows several of the games tried and chooses their options.
+
+On a PC with Linux: unzip the tools and, from their folder:
 
     python3 prepare.py BOR.PAK --name "Beats of Rage"
 
