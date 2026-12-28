@@ -165,7 +165,7 @@ para saber si el tuyo es el mismo:
 | Castlevania: Moonlit Nocturne [*](#he-man) | no consta | no consta | convertido a 8 bits | varias fases | 60 | 0.1.11 |
 | Sailor Moon | Kung Pow Productions | no consta | `--slim --lazy` | varias fases | 58-60 | 0.1.11 |
 | X-Men vs Street Fighter: Galaxy Clash | no consta | no consta | `--slim --lazy` | varias fases | 58-60 | 0.1.11 |
-| Crime Buster | Bloodbane | no consta | `--slim --lazy` | varias fases | 60 | 0.1.9 |
+| Crime Buster | Bloodbane | no consta | `--slim --lazy` | varias fases | 60 | 0.1.11 |
 
 Las imágenes por segundo son las de la parte más lenta y la más rápida medidas
 en la consola desde el 24 de diciembre de 2026, de unos segundos cada una, sobre
@@ -219,7 +219,7 @@ Con la 0.1.11:
 | Captain Commando | una parada de medio segundo en la primera fase |
 | Final Fight Apocalypse | una parada de 0,3 segundos en una de sus fases avanzadas |
 | A Tale of Vengeance | una parada de 0,6 segundos en una de sus fases avanzadas |
-| Splatterhouse 1 y A Tale of Vengeance | casi un minuto de espera, con su barra, la primera vez que entras en una fase avanzada; otros juegos esperan menos |
+| Splatterhouse 1, A Tale of Vengeance y Crime Buster | casi un minuto de espera, con su barra, la primera vez que entras en una fase avanzada; otros juegos esperan menos |
 
 Visto con versiones anteriores, y sin volver a mirar con la 0.1.11:
 

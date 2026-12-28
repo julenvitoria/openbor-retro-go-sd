@@ -160,7 +160,7 @@ file, to know if yours is the same one: [docs/games-tried.md](docs/games-tried.m
 | Castlevania: Moonlit Nocturne [*](#he-man) | not stated | not stated | converted to 8 bits | several stages | 60 | 0.1.11 |
 | Sailor Moon | Kung Pow Productions | not stated | `--slim --lazy` | several stages | 58-60 | 0.1.11 |
 | X-Men vs Street Fighter: Galaxy Clash | not stated | not stated | `--slim --lazy` | several stages | 58-60 | 0.1.11 |
-| Crime Buster | Bloodbane | not stated | `--slim --lazy` | several stages | 60 | 0.1.9 |
+| Crime Buster | Bloodbane | not stated | `--slim --lazy` | several stages | 60 | 0.1.11 |
 
 The frames per second are the slowest and the fastest part measured on the
 console since 24 December 2026, of a few seconds each, out of the 60 the console
@@ -212,7 +212,7 @@ With 0.1.11:
 | Captain Commando | a stop of half a second in the first stage |
 | Final Fight Apocalypse | a stop of 0.3 seconds in one of its late stages |
 | A Tale of Vengeance | a stop of 0.6 seconds in one of its late stages |
-| Splatterhouse 1, A Tale of Vengeance | almost a minute of waiting, with its bar, the first time you enter a late stage; other games wait less |
+| Splatterhouse 1, A Tale of Vengeance, Crime Buster | almost a minute of waiting, with its bar, the first time you enter a late stage; other games wait less |
 
 Seen with earlier releases, and not looked at again with 0.1.11:
 
