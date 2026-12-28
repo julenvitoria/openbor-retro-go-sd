@@ -130,43 +130,42 @@ file, to know if yours is the same one: [docs/games-tried.md](docs/games-tried.m
 
 | Game | Author | Version | Prepared with | On the console | Frames per second | Last tried with |
 | --- | --- | --- | --- | --- | --- | --- |
-| Beats of Rage | Senile Team | the original | no options | whole | 58-60 | 0.1.9 |
-| Double Dragon Advance | Hungryman | 3.0 build 3366 | no options | whole | 59-60 | 0.1.9 |
-| Double Dragon 3: The Rosetta Stone | M-Impact | November 2015 | no options | whole, music included | 60 | 0.1.9 |
-| Rhythm of Destruction | Mr.Q | 3.0 build 3366 | no options | several stages, music included; whole without it | 59-60 | 0.1.9 |
-| Rage of the Streets (Streets of Rage) | not stated | PS2 edition by Adriano_Oliveira, 2017/2023 | `--slim` | whole | 60 | 0.1.8 |
+| Beats of Rage | Senile Team | the original | no options | whole | 58-60 | 0.1.11 |
+| Double Dragon Advance | Hungryman | 3.0 build 3366 | no options | whole | 59-60 | 0.1.11 |
+| Double Dragon 3: The Rosetta Stone | M-Impact | November 2015 | no options | whole, music included | 60 | 0.1.11 |
+| Rhythm of Destruction | Mr.Q | 3.0 build 3366 | no options | several stages, music included; whole without it | 59-60 | 0.1.11 |
+| Rage of the Streets (Streets of Rage) | not stated | PS2 edition by Adriano_Oliveira, 2017/2023 | `--slim` | whole | 60 | 0.1.11 |
 | Teenage Mutant Ninja Turtles | not stated | PS2 edition | `--slim` | whole | 58-60 | 0.1.11 |
-| Xenozoic Tales (Cadillacs and Dinosaurs) | not stated | PS2 edition | `--slim` | whole | 59-60 | 0.1.9 |
-| Night Slashers X | BonusJZ | 2008, PS2 edition | `--slim` | whole | 59-60 | 0.1.9 |
-| BoR Xtra | Senile Team, DCEvolution.net | Xtra DC, 3.0 build 3366 | `--slim` | whole | 58-60 | 0.1.8 |
-| Battletoads | bWWd | PS2 edition | `--slim` | whole | 58-60 | 0.1.8 |
-| Knights & Dragons (Tower of Doom, Shadow over Karameikos) | not stated | PS2 edition by Adriano_Oliveira, 2026 | `--slim` | whole | 59-60 | 0.1.8 |
+| Xenozoic Tales (Cadillacs and Dinosaurs) | not stated | PS2 edition | `--slim` | whole | 59-60 | 0.1.11 |
+| Night Slashers X | BonusJZ | 2008, PS2 edition | `--slim` | whole | 59-60 | 0.1.11 |
+| BoR Xtra | Senile Team, DCEvolution.net | Xtra DC, 3.0 build 3366 | `--slim` | whole | 58-60 | 0.1.11 |
+| Battletoads | bWWd | PS2 edition | `--slim` | whole | 58-60 | 0.1.11 |
+| Knights & Dragons (Tower of Doom, Shadow over Karameikos) | not stated | PS2 edition by Adriano_Oliveira, 2026 | `--slim` | whole | 59-60 | 0.1.11 |
 | Strider | not stated | PS2 edition | `--slim` | whole | 59-60 | 0.1.11 |
-| Megaman Forever | not stated | V. 2022, PS2 edition | `--slim` | whole | 58-60 | 0.1.8 |
+| Megaman Forever | not stated | V. 2022, PS2 edition | `--slim` | whole | 58-60 | 0.1.11 |
 | Golden Axe Remake (nine versions of the story and a duel) | utunnels | Special Edition 1.0, 3.0 build 3366 | `--slim --lazy --tables` | several stages | 35-60 | 0.1.11 |
-| He-Man (Masters of the Universe; a demo with two stages) [*](#he-man) | not stated | not stated | converted to 8 bits | whole | 60 | 0.1.10 |
+| He-Man (Masters of the Universe; a demo with two stages) [*](#he-man) | not stated | not stated | converted to 8 bits | whole | 60 | 0.1.11 |
 | A Tale of Vengeance | AlexDC22 | not stated | `--slim --lazy` | several stages | 41-60 | 0.1.11 |
 | Final Fight Apocalypse | Mr.Q | 2nd Edition | `--slim --lazy` | several stages of both its modes | 35-60 | 0.1.11 |
-| Captain Commando and the Avengers | Gabo-Hanzo | 2008 | `--slim --lazy` | several stages of both its modes | 47-60 | 0.1.8 |
-| Double Dragon Gaiden | Gabo-Hanzo | 2007-2009, US version | `--slim --lazy` | several stages | 47-60 | 0.1.8 |
-| Double Dragon Extreme (Double Dragon 1, 2 and X, three versions of each) | Mr.Q | not stated | `--slim --lazy` | several stages | 46-60 | 0.1.8 |
-| Hyper Final Fight 2 | Mr.Q | not stated | `--slim --lazy` | several stages | 58-60 | 0.1.8 |
-| Mortal Kombat Trilogy | bWWd | not stated | `--slim --lazy` | several stages of two of its three modes | 60 | 0.1.8 |
-| Mortal Kombat Unlimited | Magggas | 2009 | `--slim --lazy` | several stages | 57-60 | 0.1.8 |
-| Splatterhouse 1: Deception of the Mask | Krauser | 2007-2008 | `--slim --lazy` | several stages | 45-60 | 0.1.8 |
-| Splatterhouse 2: Journey Through Hell | Krauser | 2007-2008 | `--slim --lazy` | several stages | 45-60 | 0.1.8 |
-| Splatterhouse 3: Back to Light | Krauser | 2007-2008 | `--slim --lazy` | several stages | 45-60 | 0.1.8 |
+| Captain Commando and the Avengers | Gabo-Hanzo | 2008 | `--slim --lazy` | several stages of both its modes | 44-60 | 0.1.11 |
+| Double Dragon Gaiden | Gabo-Hanzo | 2007-2009, US version | `--slim --lazy` | several stages | 47-60 | 0.1.11 |
+| Double Dragon Extreme (Double Dragon 1, 2 and X, three versions of each) | Mr.Q | not stated | `--slim --lazy` | several stages | 46-60 | 0.1.11 |
+| Hyper Final Fight 2 | Mr.Q | not stated | `--slim --lazy` | several stages | 58-60 | 0.1.11 |
+| Mortal Kombat Trilogy | bWWd | not stated | `--slim --lazy` | several stages of two of its three modes | 59-60 | 0.1.11 |
+| Mortal Kombat Unlimited | Magggas | 2009 | `--slim --lazy` | several stages | 57-60 | 0.1.11 |
+| Splatterhouse 1: Deception of the Mask | Krauser | 2007-2008 | `--slim --lazy` | several stages | 45-60 | 0.1.11 |
+| Splatterhouse 2: Journey Through Hell | Krauser | 2007-2008 | `--slim --lazy` | several stages | 45-60 | 0.1.11 |
+| Splatterhouse 3: Back to Light | Krauser | 2007-2008 | `--slim --lazy` | several stages | 45-60 | 0.1.11 |
 | Hyper Duel | BonusJZ | 1.0 | `--lazy --tables --share` | several stages | 59-60 | 0.1.11 |
 | Castlevania: Moonlit Nocturne [*](#he-man) | not stated | not stated | converted to 8 bits | several stages | 60 | 0.1.11 |
 | Sailor Moon | Kung Pow Productions | not stated | `--slim --lazy` | several stages | 58-60 | 0.1.11 |
-| X-Men vs Street Fighter: Galaxy Clash | not stated | not stated | `--slim --lazy` | several stages | 58-60 | 0.1.9 |
+| X-Men vs Street Fighter: Galaxy Clash | not stated | not stated | `--slim --lazy` | several stages | 58-60 | 0.1.11 |
 | Crime Buster | Bloodbane | not stated | `--slim --lazy` | several stages | 60 | 0.1.9 |
 
 The frames per second are the slowest and the fastest part measured on the
 console since 24 December 2026, of a few seconds each, out of the 60 the console
 can show. The last column is the last release each game was tried with **on the
-console**: those without 0.1.11 have not been tried there again with it, only
-some of them compared with it on a PC, picture by picture, where none changed.
+console**: one without 0.1.11 has not been tried there again with it.
 
 Known snags on the console:
 
@@ -176,7 +175,9 @@ Known snags on the console:
 | Final Fight Apocalypse | stops of up to 1 second when a new enemy appears, in some stages |
 | A Tale of Vengeance | stops of up to 0.8 seconds, and almost a minute the first time you enter one of its late stages |
 | Double Dragon Gaiden | a stop of 0.5 seconds seen in one stage |
-| Captain Commando, Double Dragon Extreme | stops of 0.3 seconds |
+| Captain Commando | a stop of half a second in its first stage |
+| Double Dragon Extreme | stops of 0.3 seconds |
+| Splatterhouse 1 | almost a minute the first time you enter one of its late stages |
 | BoR Xtra | up to half a second the first time you choose a character |
 | Hyper Duel | its bosses were only reached in the emulator |
 
