@@ -1,0 +1,119 @@
+name: "Bug report / Fallo"
+description: "A game closes, hangs, stops or does not start / Un juego se cierra, se cuelga, se para o no arranca"
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **EN:** Thanks for reporting. The most useful things are the exact game and what the screen says, word for word or in a photo. Before you write, have a look at the [games tried and the known details](https://github.com/julenvitoria/openbor-retro-go-sd#games-tried).
+        **ES:** Gracias por avisar. Lo más útil es saber qué juego es exactamente y qué pone en la pantalla, copiado tal cual o en una foto. Antes de escribir, mira los [juegos probados y los detalles conocidos](https://github.com/julenvitoria/openbor-retro-go-sd/blob/main/README.es.md#juegos-probados).
+
+        **Do NOT upload games, nor any `.pak` or `.gnw` file. / NO subas juegos ni ningún archivo `.pak` o `.gnw`.**
+
+  - type: input
+    id: game
+    attributes:
+      label: "Game and version of the .pak / Juego y versión del .pak"
+      description: "Its name, its version or year and the size of the original .pak, without links to download it / Su nombre, su versión o año y el tamaño del .pak original, sin enlaces de descarga"
+      placeholder: "Double Dragon Advance, 3.0 build 3366, 31,827,534 bytes"
+    validations:
+      required: true
+
+  - type: input
+    id: options
+    attributes:
+      label: "Options it was prepared with / Opciones con las que lo preparaste"
+      description: "What you gave to prepare.py / Las que le diste a prepare.py"
+      placeholder: "--slim --lazy"
+    validations:
+      required: true
+
+  - type: input
+    id: core
+    attributes:
+      label: "Core version / Versión del núcleo"
+      description: "The release you downloaded / La versión que descargaste"
+      placeholder: "v0.1.11"
+    validations:
+      required: true
+
+  - type: input
+    id: firmware
+    attributes:
+      label: "Retro-Go SD firmware version / Versión del firmware Retro-Go SD"
+      placeholder: "v2.0.0"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: console
+    attributes:
+      label: "Console / Consola"
+      options:
+        - "Zelda"
+        - "Mario"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: when
+    attributes:
+      label: "When does it happen? / ¿Cuándo pasa?"
+      options:
+        - "When the game starts / Al arrancar el juego"
+        - "Entering a stage / Al entrar en una fase"
+        - "While playing / Durante la partida"
+        - "Saving or loading a RETRO-GO slot / Al guardar o cargar una ranura de RETRO-GO"
+        - "Saving or loading from the game's own menu / Al guardar o cargar desde el menú del juego"
+        - "Preparing the game on the PC / Al preparar el juego en el PC"
+        - "Other / Otro"
+    validations:
+      required: true
+
+  - type: textarea
+    id: what
+    attributes:
+      label: "What you did and what happened, and in which stage / Qué hiciste, qué pasó y en qué fase"
+      placeholder: |
+        1. I begin a new game with ... / Empiezo una partida nueva con ...
+        2. In the second stage, when ... appears / En la segunda fase, cuando sale ...
+        3. The game closes / El juego se cierra
+    validations:
+      required: true
+
+  - type: textarea
+    id: screen
+    attributes:
+      label: "What the screen says / Qué pone en la pantalla"
+      description: "The whole message, or a photo; \"nothing\" if there is none / El mensaje entero, o una foto; «nada» si no sale ninguno"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: again
+    attributes:
+      label: "Does it happen again? / ¿Se repite?"
+      options:
+        - "Always, in the same place / Siempre, en el mismo sitio"
+        - "Sometimes / A veces"
+        - "Only once / Solo una vez"
+        - "I have not tried again / No lo he vuelto a probar"
+    validations:
+      required: true
+
+  - type: dropdown
+    id: pc
+    attributes:
+      label: "Does the game work in OpenBOR on a PC? / ¿Va bien el juego en OpenBOR en un PC?"
+      options:
+        - "Yes / Sí"
+        - "No, it fails there too / No, allí también falla"
+        - "I have not tried / No lo he probado"
+    validations:
+      required: true
+
+  - type: textarea
+    id: extra
+    attributes:
+      label: "More (optional) / Más información (opcional)"
+      description: "Size of the flash, what other games do, anything else that may help / Tamaño de la flash, qué hacen otros juegos, cualquier otra cosa que ayude"
