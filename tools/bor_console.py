@@ -79,6 +79,7 @@ for l in subprocess.run([TOOLS + 'nm', ELF], capture_output=True, text=True).std
 NAMES = ['ob_stage', 'ob_frames', 'ob_heap_used', 'ob_heap_peak', 'ob_heap_fails', 'ob_heap_fail_size', 'ob_snd_under',
          'ob_io_opens', 'ob_io_bytes', 'level', 'ob_ro_flash']
 CAFE = SYM['__ob_flash_start__']
+CACHE = 20 if 'gnw_name_in_script' in SYM else 16     # sizeof(s_modelcache)
 ATACA = 'b' if 'gnw_buttons' in SYM else 'a'   # attack 1: A up to v0.1.5
 for n in NAMES + ['current_level', 'endgame', 'livescheat', 'healthcheat', 'vscreen', 'background']: assert n in SYM, n
 LOG = open(OUT + '/run.log', 'a')
@@ -199,7 +200,7 @@ def jugables(b):
     # the playable characters in memory (s_modelcache: name, path, model, then loadflag, selectable, gnw_player, gnw_secret)
     p, v = b.read_uint32(SYM['model_cache']), []
     for i in range(b.read_uint32(SYM['models_cached'])):
-        n, _, m, fl = (b.read_uint32(p + 16 * i + 4 * k) for k in range(4))
+        n, _, m, fl = (b.read_uint32(p + CACHE * i + 4 * k) for k in range(4))
         if m and (fl >> 16) & 255: v.append(bytes(b.read_memory(n, 24)).split(b'\0')[0].decode('latin1'))
     return v
 
@@ -208,7 +209,7 @@ def cargados(b):
     # the names of the models in memory
     p, v = b.read_uint32(SYM['model_cache']), []
     for i in range(b.read_uint32(SYM['models_cached'])):
-        if b.read_uint32(p + 16 * i + 8): v.append(bytes(b.read_memory(b.read_uint32(p + 16 * i), 24)).split(b'\0')[0].decode('latin1'))
+        if b.read_uint32(p + CACHE * i + 8): v.append(bytes(b.read_memory(b.read_uint32(p + CACHE * i), 24)).split(b'\0')[0].decode('latin1'))
     return v
 
 
