@@ -15,6 +15,9 @@ No todos los juegos de OpenBOR caben: mira [qué no funciona](#qué-funciona-y-q
 **No se incluye ningún juego**, ni aquí ni en las versiones publicadas. El
 `.pak` lo pones tú.
 
+¿Has encontrado un fallo? [Abre un issue](https://github.com/julenvitoria/openbor-retro-go-sd/issues/new?template=bug_report.yml):
+el formulario pide lo que hace falta. Por favor, no adjuntes juegos.
+
 ## Qué necesitas
 
 - Una Game & Watch con tarjeta SD y el

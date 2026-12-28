@@ -13,6 +13,9 @@ Not every OpenBOR game fits: see [what does not work](#what-works-and-what-does-
 
 **No game is included**, here or in the releases. You bring the `.pak`.
 
+Have you found a problem? [Open an issue](https://github.com/julenvitoria/openbor-retro-go-sd/issues/new?template=bug_report.yml):
+the form asks for what is needed. Please do not attach games.
+
 ## What you need
 
 - A Game & Watch with an SD card and the
