@@ -384,6 +384,9 @@ static void sound_close(void) {
 	}
 }
 
+/* here the sound goes with the pictures */
+void gnw_sound_poll(void) { }
+
 int SB_playstart(int bits, int samplerate) {
 	const char *path = getenv("OPENBOR_WAV");
 	snd_bits = bits;

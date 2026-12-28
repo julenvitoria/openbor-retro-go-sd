@@ -238,6 +238,12 @@ static void audio_fill_(void)
     }
 }
 
+/* for a loop that draws less than a picture a frame (fade_out) */
+void gnw_sound_poll(void)
+{
+    if (ring_fill() < FRAME_SAMPLES) audio_fill();
+}
+
 int SB_playstart(int bits, int samplerate)
 {
     /* the engine's default, 44.1 kHz 16-bit: what the ring plays */

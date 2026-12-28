@@ -19570,6 +19570,9 @@ static void _fade_screen(s_screen * screen, int gr, int gg, int gb, int br, int 
 }
 
 // Simple palette fade / vscreen fade
+#ifdef GNW
+void gnw_sound_poll(void);
+#endif
 void fade_out(int type, int speed) {
 	int i, j = 0;
 	int b, g = 0;
@@ -19604,6 +19607,9 @@ void fade_out(int type, int speed) {
 				sound_volume_music(savedata.musicvol * (64 - j) / 64,
 						   savedata.musicvol * (64 - j) / 64);
 		}
+#ifdef GNW /* GNW: a picture every 42 ms, and the sound of only two frames (33 ms) was ready */
+		gnw_sound_poll();
+#endif
 		interval = timer_getinterval(current);
 		if(interval > current)
 			interval = current / 60;
