@@ -227,7 +227,6 @@ Con la 0.1.11:
 | Captain Commando | una parada de medio segundo en la primera fase |
 | Final Fight Apocalypse | una parada de 0,3 segundos en una de sus fases avanzadas |
 | A Tale of Vengeance | una parada de 0,6 segundos en una de sus fases avanzadas |
-| Splatterhouse 1, A Tale of Vengeance y Crime Buster | casi un minuto de espera, con su barra, la primera vez que entras en una fase avanzada; otros juegos esperan menos |
 
 Visto con versiones anteriores, y sin volver a mirar con la 0.1.11:
 
@@ -235,6 +234,13 @@ Visto con versiones anteriores, y sin volver a mirar con la 0.1.11:
 | --- | --- |
 | Double Dragon Gaiden | paradas de 0,3 y 0,5 segundos en dos de sus fases avanzadas |
 | BoR Xtra | hasta medio segundo la primera vez que eliges a un personaje; una o dos décimas en la mayoría de los demás |
+
+**Esperas al entrar en una fase por primera vez.** Son los trozos que se copian,
+con su barra. Jugando en orden, la mayoría de las fases nuevas tardan de 5 a 10
+segundos y la más larga unos 20, calculado con lo que trae cada una y la
+velocidad medida en la consola. Ir directamente a una fase avanzada tarda más,
+porque no está nada de las anteriores: casi un minuto en Splatterhouse 1, A Tale
+of Vengeance y Crime Buster, medido en la consola.
 
 A los jefes de Hyper Duel, las pruebas solo han llegado en el emulador.
 

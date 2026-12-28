@@ -220,7 +220,6 @@ With 0.1.11:
 | Captain Commando | a stop of half a second in the first stage |
 | Final Fight Apocalypse | a stop of 0.3 seconds in one of its late stages |
 | A Tale of Vengeance | a stop of 0.6 seconds in one of its late stages |
-| Splatterhouse 1, A Tale of Vengeance, Crime Buster | almost a minute of waiting, with its bar, the first time you enter a late stage; other games wait less |
 
 Seen with earlier releases, and not looked at again with 0.1.11:
 
@@ -228,6 +227,13 @@ Seen with earlier releases, and not looked at again with 0.1.11:
 | --- | --- |
 | Double Dragon Gaiden | stops of 0.3 and 0.5 seconds in two of its late stages |
 | BoR Xtra | up to half a second the first time you choose a character; one or two tenths in most of the other games |
+
+**Waits on entering a stage for the first time.** They are the pieces being
+copied, with their bar. Playing in order, most new stages take 5 to 10 seconds
+and the longest about 20, worked out from what each one brings and the speed
+measured on the console. Going straight to a late stage takes longer, as nothing
+of the earlier ones is there: almost a minute in Splatterhouse 1, A Tale of
+Vengeance and Crime Buster, timed on the console.
 
 Hyper Duel's bosses were only reached by the tests in the emulator.
 
