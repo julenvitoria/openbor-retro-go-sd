@@ -1,9 +1,63 @@
-# Preparing a game, step by step
+# Preparing a game
 
-[Español](preparing.es.md)
+**English** | [Español](preparing.es.md)
 
-`prepare.py` does all of this in one go (see the [README](../README.md)); this
-is what it does, one tool at a time. The tools are in the release's
+Back to the [README](../README.md). Without installing anything, in the browser:
+[G&W Game Prep](https://julenvitoria.github.io/game-prep-retro-go-sd/).
+
+- [On a PC with Linux](#on-a-pc-with-linux)
+- [Options](#options)
+- [Step by step, one tool at a time](#step-by-step-one-tool-at-a-time)
+- [Images from an older version](#images-from-an-older-version)
+
+## On a PC with Linux
+
+You need `openbor-tools-linux-x86_64.zip`, from the
+[latest release](https://github.com/julenvitoria/openbor-retro-go-sd/releases), and a
+PC with Linux (x86-64, with glibc 2.34 or later, as Ubuntu 22.04 has) and
+Python 3, with libpng, libvorbisfile and zlib; and Python's Pillow, if you want
+covers. On Ubuntu and Debian this installs what is missing:
+
+    sudo apt install python3 libpng16-16 libvorbisfile3 zlib1g python3-pil
+
+Unzip the tools and, from their folder:
+
+    python3 prepare.py BOR.PAK --name "Beats of Rage"
+
+`--name` is what the console's list shows. It leaves a folder called `card`:
+copy what is inside to the root of the SD card.
+
+```
+/roms/openbor/Beats of Rage.pak     the game
+/roms/openbor/Beats of Rage.gnw     its image: always with that .pak
+/covers/openbor/Beats of Rage.img   its cover
+```
+
+A game that cannot work on the console is refused, with the reason.
+
+## Options
+
+For when they are needed. The table of [games tried](games.md#the-table) says
+which ones each game was prepared with; for one that is not there, begin with
+`--slim --lazy`:
+
+- `--slim` leaves out what the game carries and never uses: a smaller file.
+- `--lazy`, if the game closes with "out of memory". Many read all their
+  characters at the start; with it, those of a stage are read when it loads, as
+  many as fit, and the rest when they first appear.
+- `--tables`, if it still closes: the tables for shadows and transparencies go
+  in the image, not in the console's memory.
+- `--share`, for a game whose characters carry long scripts: they use one copy
+  of them. It needs the core 0.1.11 or later.
+
+A game whose effects were recorded so low that its music covers them (Sailor
+Moon, Hyper Duel) gets them louder, with nothing to ask for, and so do its songs
+much lower than the others.
+
+## Step by step, one tool at a time
+
+`prepare.py` does all of this in one go, as above; this is what
+it does, one tool at a time. The tools are in the release's
 `openbor-tools-linux-x86_64.zip`, or are built with
 `make -f port/pc/Makefile mkimage pakmusic`.
 

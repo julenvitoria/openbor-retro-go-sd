@@ -1,6 +1,6 @@
 # The games tried: which file each one is
 
-The table in the [README](../README.md#games-tried) says how far each game was
+The table in [Games tried](games.md) says how far each game was
 tried. This one identifies the original `.pak`, before preparing it. No game is
 included in this repository or in its releases.
 
@@ -50,4 +50,4 @@ signs the other two with, but not a name. The author of Sailor Moon and that of
 Crime Buster are those of their opening screens.
 
 He-Man and Moonlit Nocturne were tried converted to 8-bit colour, not as these
-files are: see the [README](../README.md#he-man).
+files are: see [Games tried](games.md#he-man-and-moonlit-nocturne).

@@ -1,9 +1,63 @@
-# Preparar un juego, paso a paso
+# Preparar un juego
 
-[English](preparing.md)
+[English](preparing.md) | **Español**
 
-`prepare.py` hace todo esto de una vez (está en el [LÉEME](../README.es.md));
-aquí va lo que hace, herramienta a herramienta. Las herramientas están en el
+Volver al [LÉEME](../README.es.md). Sin instalar nada, en el navegador:
+[G&W Game Prep](https://julenvitoria.github.io/game-prep-retro-go-sd/).
+
+- [En un PC con Linux](#en-un-pc-con-linux)
+- [Opciones](#opciones)
+- [Paso a paso, herramienta a herramienta](#paso-a-paso-herramienta-a-herramienta)
+- [Imágenes de una versión anterior](#imágenes-de-una-versión-anterior)
+
+## En un PC con Linux
+
+Necesitas `openbor-tools-linux-x86_64.zip`, de la
+[última versión](https://github.com/julenvitoria/openbor-retro-go-sd/releases), y
+un PC con Linux (x86-64, con glibc 2.34 o posterior, como la de Ubuntu 22.04) y
+Python 3, con libpng, libvorbisfile y zlib; y Pillow, de Python, si quieres
+portadas. En Ubuntu y Debian, esto instala lo que falte:
+
+    sudo apt install python3 libpng16-16 libvorbisfile3 zlib1g python3-pil
+
+Descomprime las herramientas y, desde su carpeta:
+
+    python3 prepare.py BOR.PAK --name "Beats of Rage"
+
+`--name` es el nombre que saldrá en la lista de la consola. Deja una carpeta
+llamada `card`: copia lo que hay dentro a la raíz de la tarjeta SD.
+
+```
+/roms/openbor/Beats of Rage.pak     el juego
+/roms/openbor/Beats of Rage.gnw     su imagen: siempre con ese .pak
+/covers/openbor/Beats of Rage.img   su portada
+```
+
+Si un juego no puede funcionar en la consola, no lo prepara y dice por qué.
+
+## Opciones
+
+Para cuando hagan falta. La tabla de [juegos probados](games.es.md#la-tabla)
+dice con cuáles se preparó cada uno; para uno que no esté, empieza con
+`--slim --lazy`:
+
+- `--slim` quita lo que el juego lleva dentro y no usa: ocupa menos.
+- `--lazy`, si el juego se cierra con «out of memory». Muchos leen todos sus
+  personajes al empezar; así, los de cada fase se leen mientras carga, los que
+  quepan, y los demás cuando aparecen.
+- `--tables`, si aun así se cierra: las tablas de sombras y transparencias van
+  en la imagen y no en la memoria de la consola.
+- `--share`, para un juego cuyos personajes llevan scripts largos: usan una sola
+  copia. Necesita el núcleo 0.1.11 o posterior.
+
+Si los efectos de un juego vienen grabados tan flojos que la música los tapa
+(Sailor Moon, Hyper Duel), se suben solos, y con ellos las canciones que estén
+mucho más bajas que las demás.
+
+## Paso a paso, herramienta a herramienta
+
+`prepare.py` hace todo esto de una vez, como se explica arriba; aquí va lo
+que hace, herramienta a herramienta. Las herramientas están en el
 `openbor-tools-linux-x86_64.zip` de la versión publicada, o se compilan con
 `make -f port/pc/Makefile mkimage pakmusic`.
 

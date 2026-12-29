@@ -1,0 +1,123 @@
+# Juegos probados
+
+[English](games.md) | **Español**
+
+Volver al [LÉEME](../README.es.md).
+
+- [La tabla](#la-tabla)
+- [Cómo leerla](#cómo-leerla)
+- [He-Man y Moonlit Nocturne](#he-man-y-moonlit-nocturne)
+- [Juegos que no funcionan](#juegos-que-no-funcionan)
+- [Detalles conocidos](#detalles-conocidos)
+
+## La tabla
+
+Todos estos se han recorrido enteros en el PC y en un emulador de la consola (de
+los tres últimos, solo unas fases en el emulador); «En la consola» es lo
+que se ha probado en la propia consola. El tamaño y el SHA-1 de cada archivo,
+para saber si el tuyo es el mismo:
+[games-tried.md](games-tried.md) (en inglés).
+
+| Juego | Autor | Versión | Preparado con | En la consola | Imágenes por segundo | Última versión probada |
+| --- | --- | --- | --- | --- | --- | --- |
+| Beats of Rage | Senile Team | el original | sin opciones | entero | 58-60 | 0.1.11 |
+| Double Dragon Advance | Hungryman | 3.0 build 3366 | sin opciones | entero | 59-60 | 0.1.11 |
+| Double Dragon 3: The Rosetta Stone | M-Impact | noviembre de 2015 | sin opciones | entero, con su música | 60 | 0.1.11 |
+| Rhythm of Destruction | Mr.Q | 3.0 build 3366 | sin opciones | varias fases con su música; entero sin ella | 59-60 | 0.1.11 |
+| Rage of the Streets (Streets of Rage) | no consta | edición para PS2 de Adriano_Oliveira, 2017/2023 | `--slim` | entero | 60 | 0.1.11 |
+| Teenage Mutant Ninja Turtles (Tortugas Ninja) | no consta | edición para PS2 | `--slim` | entero | 58-60 | 0.1.12 |
+| Xenozoic Tales (Cadillacs and Dinosaurs) | no consta | edición para PS2 | `--slim` | entero | 59-60 | 0.1.11 |
+| Night Slashers X | BonusJZ | 2008, edición para PS2 | `--slim` | entero | 59-60 | 0.1.11 |
+| BoR Xtra | Senile Team, DCEvolution.net | Xtra DC, 3.0 build 3366 | `--slim` | entero | 58-60 | 0.1.11 |
+| Battletoads | bWWd | edición para PS2 | `--slim` | entero | 58-60 | 0.1.11 |
+| Knights & Dragons (Tower of Doom, Shadow over Karameikos) | no consta | edición para PS2 de Adriano_Oliveira, 2026 | `--slim` | entero | 59-60 | 0.1.11 |
+| Strider | no consta | edición para PS2 | `--slim` | entero | 59-60 | 0.1.11 |
+| Megaman Forever | no consta | V. 2022, edición para PS2 | `--slim` | entero | 58-60 | 0.1.11 |
+| Golden Axe Remake (nueve versiones de la historia y un duelo) | utunnels | Special Edition 1.0, 3.0 build 3366 | `--slim --lazy --tables` | varias fases | 35-60 | 0.1.12 |
+| He-Man (Masters of the Universe; es una demo de dos fases) [*](#he-man) | no consta | no consta | convertido a 8 bits | entero | 60 | 0.1.11 |
+| A Tale of Vengeance | AlexDC22 | no consta | `--slim --lazy` | varias fases | 41-60 | 0.1.12 |
+| Final Fight Apocalypse | Mr.Q | 2nd Edition | `--slim --lazy` | varias fases de sus dos modos | 35-60 | 0.1.12 |
+| Captain Commando and the Avengers | Gabo-Hanzo | 2008 | `--slim --lazy` | varias fases de sus dos modos | 44-60 | 0.1.12 |
+| Double Dragon Gaiden | Gabo-Hanzo | 2007-2009, versión US | `--slim --lazy` | varias fases | 47-60 | 0.1.11 |
+| Double Dragon Extreme (Double Dragon 1, 2 y X, con tres versiones de cada uno) | Mr.Q | no consta | `--slim --lazy` | varias fases | 46-60 | 0.1.11 |
+| Hyper Final Fight 2 | Mr.Q | no consta | `--slim --lazy` | varias fases | 58-60 | 0.1.11 |
+| Mortal Kombat Trilogy | bWWd | no consta | `--slim --lazy` | varias fases de dos de sus tres modos | 59-60 | 0.1.11 |
+| Mortal Kombat Unlimited | Magggas | 2009 | `--slim --lazy` | varias fases | 57-60 | 0.1.11 |
+| Splatterhouse 1: Deception of the Mask | Krauser | 2007-2008 | `--slim --lazy` | varias fases | 45-60 | 0.1.11 |
+| Splatterhouse 2: Journey Through Hell | Krauser | 2007-2008 | `--slim --lazy` | varias fases | 45-60 | 0.1.11 |
+| Splatterhouse 3: Back to Light | Krauser | 2007-2008 | `--slim --lazy` | varias fases | 45-60 | 0.1.11 |
+| Hyper Duel | BonusJZ | 1.0 | `--lazy --tables --share` | varias fases | 59-60 | 0.1.11 |
+| Castlevania: Moonlit Nocturne [*](#he-man) | no consta | no consta | convertido a 8 bits | varias fases | 60 | 0.1.11 |
+| Sailor Moon | Kung Pow Productions | no consta | `--slim --lazy` | varias fases | 58-60 | 0.1.11 |
+| X-Men vs Street Fighter: Galaxy Clash | no consta | no consta | `--slim --lazy` | varias fases | 58-60 | 0.1.11 |
+| Crime Buster | Bloodbane | no consta | `--slim --lazy` | varias fases | 60 | 0.1.11 |
+
+## Cómo leerla
+
+«Entero» es que las herramientas de prueba han entrado en todas las fases y
+han andado un rato por cada una, hasta el final: nadie los ha jugado todos de
+principio a fin.
+
+Algunos de estos juegos traen más de un modo, hasta diez en Golden Axe y en
+Double Dragon Extreme, y hay modos que salen bloqueados hasta que acabas el
+juego. La tabla habla del primero; los demás se han recorrido enteros en el
+PC, y solo algunos en el emulador.
+
+Las imágenes por segundo son las de la parte más lenta y la más rápida medidas
+en la consola desde el 24 de diciembre de 2026, de unos segundos cada una, sobre
+las 60 que puede enseñar. La última columna es la última versión con la que se probó cada
+juego **en la consola**: los que llevan 0.1.11 no se han vuelto a probar allí con
+la 0.1.12, solo en un PC o en un emulador.
+
+Lo que todavía no va del todo fino en algunos: [Detalles conocidos](#detalles-conocidos).
+
+El autor y la versión son los que enseña el propio juego o, si no los enseña,
+los que constan donde se publicó; «no consta» es que no se han encontrado.
+«3.0 build 3366» es la versión de OpenBOR para la que se publicó el paquete.
+«Edición para PS2» es una versión recortada para el OpenBOR de la PS2.
+
+## He-Man y Moonlit Nocturne
+
+<a id="he-man"></a>**He-Man y Moonlit Nocturne no se pueden preparar con estas
+herramientas.** Los originales usan color de 32 y de 16 bits y `prepare.py` los
+rechaza. Lo que se probó es una copia de cada uno convertida a color de 8 bits
+para estas pruebas; ni las copias ni el conversor están publicados.
+
+## Juegos que no funcionan
+
+<a id="no-funcionan"></a>Estos no funcionan:
+
+| Juego | Por qué |
+| --- | --- |
+| Golden Axe: The Curse of Death Adder 3.0 | color de 32 bits |
+| He-Man (2020) | color de 32 bits |
+| TMNT Rescue Palooza | color de 32 bits, y guiones para un OpenBOR más nuevo |
+| X-Men: Hunter for Mutants | color de 32 bits y pantalla de 480×272 |
+| Ghosts'n Demons | pantalla de 480×272 |
+| Contra: Locked 'N' Loaded | color de 16 bits |
+| Castlevania: Vampire Hunters | el motor lo cierra: un guion pide algo que esta versión no tiene |
+
+## Detalles conocidos
+
+Lo que se ha visto en la consola que todavía no va del todo fino. Nada de esto
+cierra el juego.
+
+Visto con versiones anteriores a la 0.1.11, y sin volver a mirar desde entonces:
+
+| Juego | Qué pasa |
+| --- | --- |
+| Double Dragon Gaiden | paradas de 0,3 y 0,5 segundos en dos de sus fases avanzadas |
+| BoR Xtra | hasta medio segundo la primera vez que eliges a un personaje; una o dos décimas en la mayoría de los demás |
+
+**Esperas al entrar en una fase por primera vez.** Son los trozos que se copian,
+con su barra. Jugando en orden, la mayoría de las fases nuevas tardan de 5 a 10
+segundos y la más larga unos 20, calculado con lo que trae cada una y la
+velocidad medida en la consola. Ir directamente a una fase avanzada tarda más,
+porque no está nada de las anteriores: casi un minuto en Splatterhouse 1, A Tale
+of Vengeance y Crime Buster, medido en la consola.
+
+A los jefes de Hyper Duel, las pruebas solo han llegado en el emulador.
+
+**Estas pruebas son cortas:** unos segundos en cada fase y, con las dos últimas
+versiones, solo en dos, tres o cuatro fases de la mayoría de los juegos. En las que no se han
+visitado puede haber más paradas como estas.

@@ -5,8 +5,8 @@ body:
   - type: markdown
     attributes:
       value: |
-        **EN:** Thanks for reporting. The most useful things are the exact game and what the screen says, word for word or in a photo. Before you write, have a look at the [games tried and the known details](https://github.com/julenvitoria/openbor-retro-go-sd#games-tried).
-        **ES:** Gracias por avisar. Lo más útil es saber qué juego es exactamente y qué pone en la pantalla, copiado tal cual o en una foto. Antes de escribir, mira los [juegos probados y los detalles conocidos](https://github.com/julenvitoria/openbor-retro-go-sd/blob/main/README.es.md#juegos-probados).
+        **EN:** Thanks for reporting. The most useful things are the exact game and what the screen says, word for word or in a photo. Before you write, have a look at the [games tried and the known details](https://github.com/julenvitoria/openbor-retro-go-sd/blob/main/docs/games.md).
+        **ES:** Gracias por avisar. Lo más útil es saber qué juego es exactamente y qué pone en la pantalla, copiado tal cual o en una foto. Antes de escribir, mira los [juegos probados y los detalles conocidos](https://github.com/julenvitoria/openbor-retro-go-sd/blob/main/docs/games.es.md).
 
         **Do NOT upload games, nor any `.pak` or `.gnw` file. / NO subas juegos ni ningún archivo `.pak` o `.gnw`.**
 
