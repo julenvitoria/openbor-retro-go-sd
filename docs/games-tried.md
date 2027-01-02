@@ -7,18 +7,18 @@ included in this repository or in its releases.
 | Game | Bytes | SHA-1 |
 | --- | --- | --- |
 | Beats of Rage | 62,663,611 | `76d2adc1915be5a0a98405061122eb8b4972610f` |
-| Double Dragon Advance | 31,827,534 | `702fa0c13ec8d332259802869daf7b40614069c3` |
-| Double Dragon 3: The Rosetta Stone | 25,608,844 | `b6ad5b9630aff2505ec9c585fc44465e829f643b` |
-| Rhythm of Destruction | 115,460,961 | `72e1c6da236046859d1e3d9b51002955a0705bfb` |
-| Rage of the Streets (Streets of Rage) | 43,000,270 | `69cd128676948b267bff9e7f955f8c8f2e8dbf99` |
-| Teenage Mutant Ninja Turtles | 10,473,346 | `ea1c91ec00db4896c131323c655476befbbd3835` |
-| Xenozoic Tales (Cadillacs and Dinosaurs) | 19,014,088 | `79e6787b984da83764f89d9c4fc6ca56254e3a88` |
-| Night Slashers X | 21,606,795 | `a238af88335b6e3a52cdc202778b774bff798597` |
-| BoR Xtra | 132,471,668 | `8e59430ed9f713b0ca7088326260a0a3d4126e05` |
-| Battletoads | 25,350,398 | `5494af8de15ab4cb7ce8ff4c8e2aac55e4f28eec` |
-| Knights & Dragons (Tower of Doom, Shadow over Karameikos) | 31,305,101 | `0c0b7fc87b330d33200212556cfa37bd1b7b0ebf` |
-| Strider | 26,126,605 | `851f264ae22cd8a14d4b4cefd5fac2433362c930` |
-| Megaman Forever | 21,151,570 | `6d05f26276e6f04c005ff4e6273383a5cb96b9f1` |
+| Double Dragon Advance | 31,827,534 | `c6f3e1d7a9a6329c2326b1bac1c18ccf58cca80c` |
+| Double Dragon 3: The Rosetta Stone | 25,608,844 | `fd5ea732d76333f5d94f14116fbef38484307fb6` |
+| Rhythm of Destruction | 115,460,961 | `6308606a59193ec94152d9511e782a335b309173` |
+| Rage of the Streets (Streets of Rage) | 43,000,270 | `621d37b836ebf57c3ac9a3e039466278dd60b558` |
+| Teenage Mutant Ninja Turtles | 10,473,346 | `b8cd71efdfdd8042c371b481d31f1a397ede7c2c` |
+| Xenozoic Tales (Cadillacs and Dinosaurs) | 19,014,088 | `a64ce7cda90d395c3836cd8a176d8d9ab2f50176` |
+| Night Slashers X | 21,606,795 | `c181d05a184f6110df7d26c3dd476dcc77258478` |
+| BoR Xtra | 132,471,668 | `577c31cfb133a8a99ed48fee1a0aa5d1a708e8bf` |
+| Battletoads | 25,350,398 | `d2b10c5aabc518249b1120cc7f8374d4fe5174bd` |
+| Knights & Dragons (Tower of Doom, Shadow over Karameikos) | 31,305,101 | `c30bbebd5f92f68e9f181b59ce89efd19c86b875` |
+| Strider | 26,126,605 | `2dfaf5678fea95164215611da182036b86f77e5a` |
+| Megaman Forever | 21,151,570 | `093515fbfe7b4557b6dee33dbe1adfae260bb650` |
 | Golden Axe Remake (nine versions of the story and a duel) | 217,464,024 | `cfbc4bf3767cb4a6ad592f4d8c77e7633cb9dae3` |
 | He-Man (Masters of the Universe; a demo with two stages) | 36,332,420 | `5158cadc03b5e37f2b28680243aa5a7773badac3` |
 | A Tale of Vengeance | 146,749,880 | `06b609eefa455db14587bc3ae6c6fb21278c9472` |
